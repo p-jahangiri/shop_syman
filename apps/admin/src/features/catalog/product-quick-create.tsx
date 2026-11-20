@@ -206,6 +206,7 @@ export function ProductQuickCreate({
                   Select: 'انتخاب یک گزینه',
                   MultiSelect: 'انتخاب چند گزینه',
                   Number: 'عدد',
+                  Date: 'تاریخ',
                   Bool: 'بله / خیر',
                   Text: 'متن',
                 }).map(([value, label]) => (

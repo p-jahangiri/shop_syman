@@ -146,6 +146,7 @@ export function ProductAttributeField({
           Bool: 'بله/خیر',
           Select: 'انتخاب یک گزینه',
           MultiSelect: 'انتخاب چند گزینه',
+          Date: 'تاریخ تقویمی',
         }[definition.dataType] +
         ' است. نوع، گزینه‌ها و اجباری‌بودن از تنظیمات فیلدهای همین دسته مدیریت می‌شوند.',
   };
@@ -212,10 +213,10 @@ export function ProductAttributeField({
   return (
     <ProductTextField
       {...base}
-      type={definition.dataType === 'Number' ? 'number' : 'text'}
+      type={definition.dataType === 'Number' ? 'number' : definition.dataType === 'Date' ? 'date' : 'text'}
       value={definition.dataType === 'Number' ? (value?.number ?? '') : (value?.textFa ?? '')}
       slotProps={{
-        htmlInput: definition.dataType === 'Number' ? { step: 'any' } : { maxLength: 2000 },
+        htmlInput: definition.dataType === 'Number' ? { step: 'any' } : definition.dataType === 'Date' ? {} : { maxLength: 2000 },
       }}
       onChange={(event) => {
         const next = event.target.value;
@@ -224,6 +225,8 @@ export function ProductAttributeField({
             ? null
             : definition.dataType === 'Number'
               ? { attributeId: definition.id, number: Number(next) }
+              : definition.dataType === 'Date'
+                ? { attributeId: definition.id, textFa: next, textEn: next }
               : { attributeId: definition.id, textFa: next, textEn: value?.textEn || next },
         );
       }}

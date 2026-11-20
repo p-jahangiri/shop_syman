@@ -22,6 +22,11 @@ import {
 } from '@sayman/web-shared/lib/catalog/used-condition-contract.ts';
 import { UsedConditionReport } from '@sayman/web-shared/components/catalog/used-condition';
 import { adminViewRevision } from '../../auth/admin-view-authority';
+import Dialog from '@mui/material/Dialog';
+import DialogContent from '@mui/material/DialogContent';
+import DialogTitle from '@mui/material/DialogTitle';
+import IconButton from '@mui/material/IconButton';
+import { X } from 'lucide-react';
 type Command = { id: string; input: ReturnType<typeof usedInput.parse> };
 const names = {
   unknown: 'نامشخص',
@@ -233,16 +238,34 @@ export function UsedItemsPage({
       )}
       {selected && detail.isPending && <Busy />}
       {selected && detail.data && (
-        <InspectionEditor
-          key={`${viewerId}:${detail.data.variantId}:${detail.data.variantVersion}:${revision}`}
-          detail={detail.data}
-          writable={writable}
-          onReload={(wasSaved) => {
-            setSaved(wasSaved);
-            void detail.refetch().then(() => setRevision((v) => v + 1));
-            void client.invalidateQueries({ queryKey: ['admin', 'used-choices'] });
-          }}
-        />
+        <Dialog
+          open
+          fullWidth
+          maxWidth="lg"
+          className="used-inspection-dialog"
+          aria-labelledby="used-inspection-title"
+          onClose={() => setSelected('')}
+        >
+          <DialogTitle id="used-inspection-title" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            گزارش سلامت دستگاه
+            <span style={{ flex: 1 }} />
+            <IconButton aria-label="بستن گزارش" onClick={() => setSelected('')}>
+              <X aria-hidden="true" />
+            </IconButton>
+          </DialogTitle>
+          <DialogContent dividers>
+            <InspectionEditor
+              key={`${viewerId}:${detail.data.variantId}:${detail.data.variantVersion}:${revision}`}
+              detail={detail.data}
+              writable={writable}
+              onReload={(wasSaved) => {
+                setSaved(wasSaved);
+                void detail.refetch().then(() => setRevision((v) => v + 1));
+                void client.invalidateQueries({ queryKey: ['admin', 'used-choices'] });
+              }}
+            />
+          </DialogContent>
+        </Dialog>
       )}
     </section>
   );
@@ -392,10 +415,16 @@ function InspectionEditor({
     );
   }
   return (
-    <div>
+    <div className="used-inspection-editor">
       <h3>
         <bdi>{detail.sku}</bdi>
       </h3>
+      <p className="notice">
+        هر ثبت، یک نسخهٔ مستقل و غیرقابل‌ویرایش از گزارش همین SKU می‌سازد. برای افزودن مشخصات
+        سلامت اختصاصی (برای نمونه سلامت گرافیک، وضعیت Face ID یا شمار چرخهٔ باتری)، ویژگیِ نوع‌دار
+        را برای دستهٔ کالا تعریف کنید؛ مقدار آن روی همان SKU ثبت و کنار مشخصات کالا نمایش داده
+        می‌شود.
+      </p>
       <UsedConditionReport condition={detail.inspection ?? undefined} mediaPrefix="/api" />
       <ErrorBox error={error} />
       {uncertain && (
@@ -500,6 +529,10 @@ function InspectionEditor({
           این عکس‌ها عمومی و مخصوص همین دستگاه و همین نسخهٔ گزارش‌اند. IMEI، سریال، برچسب مشتری،
           اطلاعات حساب، چهره، آدرس و مدارک شخصی را قبل از بارگذاری از تصویر حذف کنید. حذف عکس از
           نسخهٔ تازه، عکس‌های ثبت‌شده در سفارش یا گزارش قبلی را تغییر نمی‌دهد.
+        </p>
+        <p className="notice">
+          برای ویدیوی همین دستگاه، از ویرایش کالا و بخش «ویدیوهای محصول» استفاده کنید و ویدیو را
+          به همین SKU وصل کنید. فقط MP4 یا WebM آماده و بررسی‌شده نمایش عمومی می‌گیرد.
         </p>
         <ImageEditor
           label="عکس‌های عمومی همین دستگاه"

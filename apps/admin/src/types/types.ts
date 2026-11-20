@@ -20,7 +20,7 @@ export interface AttributeValue {
 }
 export interface AttributeDefinition extends Versioned {
   key: string;
-  dataType: 'Text' | 'Number' | 'Bool' | 'Select' | 'MultiSelect';
+  dataType: 'Text' | 'Number' | 'Bool' | 'Select' | 'MultiSelect' | 'Date';
   unit?: string;
   translations: Translation[];
   options: { id: string; value: string; labelFa: string; labelEn: string; sortOrder: number }[];
@@ -39,6 +39,7 @@ export interface Category extends Versioned {
   slug: string;
   parentId?: string;
   imageUrl: string;
+  icon?: string;
   sortOrder: number;
   isActive: boolean;
   translations: Translation[];
@@ -123,7 +124,7 @@ export interface Inventory {
   }[];
 }
 export interface ContentDocument {
-  key: 'site' | 'auth' | 'support';
+  key: 'site' | 'auth' | 'support' | 'category-returns';
   locale: 'fa' | 'en';
   draftJson: string;
   publishedJson?: string;

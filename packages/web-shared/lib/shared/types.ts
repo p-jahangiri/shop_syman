@@ -1,3 +1,5 @@
+import type { SiteDesign } from '../content/site-design.ts';
+import type { CategoryReturnGuidance } from '../content/category-return-guidance.ts';
 import type { UsedCondition } from '../catalog/used-condition-contract';
 import type { StoreIdentity } from '../content/store-identity';
 import type { SitePalette } from '../content/site-palette';
@@ -57,6 +59,7 @@ export interface Category {
   name: string;
   description: string;
   image: string;
+  icon?: string;
   filters: { key: string; label: string }[];
   attributeRules?: {
     key: string;
@@ -170,9 +173,11 @@ export interface SiteContent {
   logoUrl?: string;
   font?: 'vazirmatn' | 'noto-arabic' | 'system';
   appearance?: SiteAppearance;
+  design?: SiteDesign;
   palette?: SitePalette;
   contact?: { phone?: string; email?: string; address?: string; hours?: string };
   storeIdentity?: StoreIdentity;
+  categoryReturnGuidance?: CategoryReturnGuidance;
 }
 export interface StorefrontSnapshot {
   version: number;

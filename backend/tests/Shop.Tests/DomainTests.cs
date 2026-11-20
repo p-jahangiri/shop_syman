@@ -33,6 +33,13 @@ public sealed class DomainTests
         Assert.Throws<BusinessException>(() => CatalogRules.AttributeValue(select, new("storage", OptionIds: ["128", "128"])));
         CatalogRules.AttributeValue(select, new("storage", OptionIds: ["128"]));
     }
+    [Fact] public void StoresDatesAsCanonicalDateOnlyFacts()
+    {
+        var date = new AttributeDefinition { Key = "release-date", DataType = AttributeDataType.Date };
+        CatalogRules.AttributeValue(date, new("release-date", TextFa: "2026-11-10", TextEn: "2026-11-10"));
+        Assert.Throws<BusinessException>(() => CatalogRules.AttributeValue(date, new("release-date", TextFa: "1405/08/19", TextEn: "1405/08/19")));
+        Assert.Throws<BusinessException>(() => CatalogRules.AttributeValue(date, new("release-date", TextFa: "2026-11-10", TextEn: "2026-11-11")));
+    }
     [Fact] public void RequiresBothLanguageNames() { Assert.Throws<BusinessException>(() => CatalogRules.Translations([new("fa", "گوشی")])); CatalogRules.Translations([new("fa", "گوشی"), new("en", "Phone")]); }
     [Fact] public void RejectsStaleVersion() { Assert.Throws<BusinessException>(() => CatalogRules.Version([1, 2], "AQM=")); CatalogRules.Version([1, 2], "AQI="); }
     [Theory][InlineData(0,1,100,3000)][InlineData(6,4,100,3000)][InlineData(6,1,-1,3000)][InlineData(6,1,100,10001)]
@@ -42,7 +49,7 @@ public sealed class DomainTests
     {
         using var catalog = new CatalogDbContext(DesignTimeOptions.Create<CatalogDbContext>("catalog"));
         var sql = catalog.Database.GenerateCreateScript();
-        Assert.Contains("[ValueNumber] decimal(28,8)", sql); Assert.Contains("rowversion", sql); Assert.Contains("IX_Variants_Sku", sql); Assert.DoesNotContain("Discriminator", sql);
+        Assert.Contains("[ValueNumber] decimal(28,8)", sql); Assert.Contains("[Icon] nvarchar(120)", sql); Assert.Contains("rowversion", sql); Assert.Contains("IX_Variants_Sku", sql); Assert.DoesNotContain("Discriminator", sql);
         using var inventory = new InventoryDbContext(DesignTimeOptions.Create<InventoryDbContext>("inventory")); Assert.Contains("[Reserved] <= [OnHand]", inventory.Database.GenerateCreateScript());
         using var cms = new CmsDbContext(DesignTimeOptions.Create<CmsDbContext>("cms")); Assert.Contains("[PublishedJson]", cms.Database.GenerateCreateScript());
         using var credit = new CreditDbContext(DesignTimeOptions.Create<CreditDbContext>("credit")); Assert.Contains("CK_Plan_Terms", credit.Database.GenerateCreateScript());

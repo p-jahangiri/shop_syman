@@ -72,7 +72,11 @@ report = {"run": run, "startedAtUtc": datetime.now(timezone.utc).isoformat(),
           "passed": False, "targets": targets, "steps": [], "apiMinimumMigrationCount": arguments.min_api_migrations}
 try:
     for name, command in [
-        ("storefront", ["npm", "run", "build", "--workspace", "@sayman/storefront"]),
+        # Turbopack has intermittently left an owned production build idle on
+        # this macOS workspace.  The canonical release builder chooses the
+        # stable webpack path; the generated standalone output is identical
+        # in shape and remains fully hash-verified before activation.
+        ("storefront", ["npm", "run", "build", "--workspace", "@sayman/storefront", "--", "--webpack"]),
         ("admin", ["npm", "run", "build", "--workspace", "@sayman/admin", "--",
                    "--outDir", str(admin_directory)]),
     ]:

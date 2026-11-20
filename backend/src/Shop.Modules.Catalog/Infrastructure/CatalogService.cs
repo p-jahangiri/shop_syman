@@ -69,7 +69,7 @@ public sealed partial class CatalogService(CatalogDbContext db, IInventoryReader
         }
         var categoryDtos = categories.Select(c => {
             var tr = c.Translations.FirstOrDefault(x => x.Locale == locale) ?? c.Translations.First(x => x.Locale == "fa");
-            return new CategoryDto(c.Id, tr.Name, tr.Description, c.ImageUrl, c.Attributes.Where(a => a.IsFilterable).OrderBy(a => a.SortOrder).Select(a => new FilterDto(definitionMap[a.AttributeId].Key, Name(definitionMap[a.AttributeId]))).ToArray(), c.ParentId, c.Attributes.OrderBy(a=>a.SortOrder).Select(a=>new CategoryAttributeRuleDto(definitionMap[a.AttributeId].Key,a.IsComparable,a.ShowInSpecs,a.IsVariantAxis)).ToArray());
+            return new CategoryDto(c.Id, tr.Name, tr.Description, c.ImageUrl, c.Attributes.Where(a => a.IsFilterable).OrderBy(a => a.SortOrder).Select(a => new FilterDto(definitionMap[a.AttributeId].Key, Name(definitionMap[a.AttributeId]))).ToArray(), c.ParentId, c.Attributes.OrderBy(a=>a.SortOrder).Select(a=>new CategoryAttributeRuleDto(definitionMap[a.AttributeId].Key,a.IsComparable,a.ShowInSpecs,a.IsVariantAxis)).ToArray(), c.Icon);
         }).ToArray();
         var productDtos = products.Select(p => {
             var tr = p.Translations.FirstOrDefault(x => x.Locale == locale) ?? p.Translations.First(x => x.Locale == "fa");
@@ -119,13 +119,40 @@ public sealed partial class CatalogService(CatalogDbContext db, IInventoryReader
         if (input.Attributes.Any(a => !known.Contains(a.AttributeId))) throw new BusinessException("unknown_attribute", "An attribute is not defined.");
         var axes=input.Attributes.Where(a=>a.IsVariantAxis).Select(a=>a.AttributeId).ToArray();
         if(await db.AttributeDefinitions.AnyAsync(d=>axes.Contains(d.Id)&&d.DataType==AttributeDataType.MultiSelect,ct))throw new BusinessException("invalid_variant_axis","A multi-select specification cannot be a single SKU axis.");
+        if(await db.AttributeDefinitions.AnyAsync(d=>input.Attributes.Where(a=>a.IsFilterable).Select(a=>a.AttributeId).Contains(d.Id)&&d.DataType==AttributeDataType.Date,ct))throw new BusinessException("invalid_date_filter","Date attributes are not storefront filters. Use them as a form and specification field.");
         await ValidateUploadedImagesAsync([input.ImageUrl],ct);
-        entity.Slug = input.Slug; entity.ParentId = input.ParentId; entity.ImageUrl = SafeImage(input.ImageUrl); entity.SortOrder = input.SortOrder; entity.IsActive = input.IsActive; Touch(entity, id is null);
+        var icon=Iconify(input.Icon);
+        entity.Slug = input.Slug; entity.ParentId = input.ParentId; entity.ImageUrl = SafeImage(input.ImageUrl); entity.Icon = icon; entity.SortOrder = input.SortOrder; entity.IsActive = input.IsActive; Touch(entity, id is null);
         foreach (var tr in input.Translations) { var target = entity.Translations.FirstOrDefault(x => x.Locale == tr.Locale); if (target is null) { target = new() { Locale = tr.Locale }; entity.Translations.Add(target); } target.Name = tr.Name.Trim(); target.Description = tr.Description; }
         foreach (var old in entity.Attributes.Where(a => input.Attributes.All(i => i.AttributeId != a.AttributeId)).ToList()) { db.Remove(old); entity.Attributes.Remove(old); }
         foreach (var a in input.Attributes) { var target = entity.Attributes.FirstOrDefault(x => x.AttributeId == a.AttributeId); if (target is null) { target = new() { AttributeId = a.AttributeId }; entity.Attributes.Add(target); } target.IsRequired = a.IsRequired; target.IsFilterable = a.IsFilterable; target.IsComparable = a.IsComparable; target.ShowInSpecs = a.ShowInSpecs; target.IsVariantAxis = a.IsVariantAxis; target.SortOrder = a.SortOrder; target.GroupName = a.GroupName; }
         if (id is null) db.Categories.Add(entity);
         await db.SaveChangesAsync(ct); if(transaction is not null)await transaction.CommitAsync(ct); return entity.Id;
+    }
+
+    public async Task DeleteCategoryAsync(string id,string version,CancellationToken ct)
+    {
+        if(string.IsNullOrWhiteSpace(id)||id.Length>64)throw new BusinessException("not_found","Category was not found.");
+        await using var transaction=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
+        var category=await db.Categories.SingleOrDefaultAsync(c=>c.Id==id,ct)??throw new BusinessException("not_found","Category was not found.");
+        CatalogRules.Version(category.Version,version);
+        var children=await db.Categories.CountAsync(c=>c.ParentId==id,ct);
+        var products=await db.Products.CountAsync(p=>p.CategoryId==id,ct);
+        if(children>0||products>0)throw new BusinessException("category_in_use",$"Category is used by {products} product(s) and {children} child category(s). Move or archive them before deletion.");
+        db.Categories.Remove(category);await db.SaveChangesAsync(ct);await transaction.CommitAsync(ct);
+    }
+
+    public async Task DeleteAttributeAsync(string id,string version,CancellationToken ct)
+    {
+        if(string.IsNullOrWhiteSpace(id)||id.Length>64)throw new BusinessException("not_found","Attribute was not found.");
+        await using var transaction=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
+        var attribute=await db.AttributeDefinitions.SingleOrDefaultAsync(a=>a.Id==id,ct)??throw new BusinessException("not_found","Attribute was not found.");
+        CatalogRules.Version(attribute.Version,version);
+        var categories=await db.CategoryAttributes.CountAsync(a=>a.AttributeId==id,ct);
+        var products=await db.Set<ProductAttributeValue>().CountAsync(a=>a.AttributeId==id,ct);
+        var variants=await db.Set<VariantAttributeValue>().CountAsync(a=>a.AttributeId==id,ct);
+        if(categories>0||products>0||variants>0)throw new BusinessException("attribute_delete_in_use",$"Attribute is used in {categories} category rule(s), {products} product value(s), and {variants} SKU value(s). Remove or migrate those references before deletion.");
+        db.AttributeDefinitions.Remove(attribute);await db.SaveChangesAsync(ct);await transaction.CommitAsync(ct);
     }
 
     public async Task<string> SaveAttributeAsync(string? id, AttributeInput input, CancellationToken ct)
@@ -239,6 +266,13 @@ public sealed partial class CatalogService(CatalogDbContext db, IInventoryReader
     {
         if (!PublicImageUrlRules.IsValid(url)) throw new BusinessException("invalid_image_url", "Use an issued public image path, a bundled product image or an HTTPS image URL without credentials or a fragment.");
         return url;
+    }
+    private static string? Iconify(string? value)
+    {
+        if(string.IsNullOrWhiteSpace(value))return null;
+        value=value.Trim();
+        if(value.Length>120||!System.Text.RegularExpressions.Regex.IsMatch(value,"^[a-z0-9-]+:[a-z0-9-]+$",System.Text.RegularExpressions.RegexOptions.CultureInvariant))throw new BusinessException("invalid_category_icon","Choose a valid Iconify icon.");
+        return value;
     }
 
     public async Task SeedAsync(string seedPath, CancellationToken ct)

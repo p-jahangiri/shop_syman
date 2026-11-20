@@ -53,6 +53,7 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
         b.Entity<CatalogMarketModelV1>(e=>{e.HasNoKey();e.ToView("MarketModelsV1","catalog");foreach(var name in new[]{"ModelId","CategoryId","BrandId"})e.Property(name).HasMaxLength(64);e.Property(x=>x.Slug).HasMaxLength(150);e.Property(x=>x.Brand).HasMaxLength(120);e.Property(x=>x.NameFa).HasMaxLength(250);e.Property(x=>x.NameEn).HasMaxLength(250);e.Property(x=>x.SearchFa).HasMaxLength(500);e.Property(x=>x.SearchEn).HasMaxLength(500);e.Property(x=>x.Version).HasColumnType("varbinary(8)");});
         b.Entity<Category>(e => {
             e.Property(x => x.Slug).HasMaxLength(150);
+            e.Property(x => x.Icon).HasMaxLength(120);
             e.HasIndex(x => x.Slug).IsUnique();
             e.HasOne<Category>().WithMany().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(x => x.Translations).WithOne().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Cascade);

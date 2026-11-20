@@ -187,6 +187,10 @@ namespace Shop.Api.Migrations.Catalog
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("Icon")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
                     b.Property<string>("ImageUrl")
                         .IsRequired()
                         .HasMaxLength(2000)

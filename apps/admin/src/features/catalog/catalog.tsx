@@ -109,6 +109,16 @@ function AttributeFields({
                   onChange={(textEn) => update(d.id, { textFa: current?.textFa, textEn })}
                 />
               </div>
+            ) : d.dataType === 'Date' ? (
+              <input
+                aria-label={nameOf(d)}
+                type="date"
+                value={current?.textFa ?? ''}
+                onChange={(e) => {
+                  if (e.target.value === '') onChange(value.filter((v) => v.attributeId !== d.id));
+                  else update(d.id, { textFa: e.target.value, textEn: e.target.value });
+                }}
+              />
             ) : d.dataType === 'Number' ? (
               <input
                 aria-label={nameOf(d)}

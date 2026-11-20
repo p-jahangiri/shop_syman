@@ -1,77 +1,190 @@
 {
   "schemaVersion": 1,
-  "asOf": "2026-11-07",
+  "asOf": "2026-11-10",
   "scope": "canonical-local",
   "ownerDecision": "D44",
-  "latestProductSlice": "D109",
+  "latestProductSlice": "D136",
   "database": {
     "name": "Sayman",
     "engine": "SQL Server",
     "port": 11433,
-    "migrationCount": 94,
-    "tableCount": 245,
+    "migrationCount": 96,
+    "tableCount": 246,
     "source": "tmp/api-runtime-current.json"
   },
   "services": {
     "storefront": {
       "port": 3000,
       "descriptor": "tmp/storefront-runtime-current.json",
-      "artifactId": "5ca3f01d96ff4ed3845c40f43366f133",
-      "releaseEvidence": "artifacts/checks/frontend-quality-5ca3f01d96ff4ed3845c40f43366f133-main-release.json",
+      "artifactId": "bb9fdaf737f842328e1ae7a42f504e9a",
+      "releaseEvidence": "artifacts/checks/frontend-quality-bb9fdaf737f842328e1ae7a42f504e9a-main-release.json",
       "observedHttp": {
         "/fa": 200,
-        "/en": 200
+        "/fa/catalog": 200,
+        "/fa/product/d83-used-laptop": 200,
+        "/fa/cart": 200,
+        "/en": 200,
+        "/en/catalog": 200,
+        "/en/product/d83-used-laptop": 200,
+        "/en/cart": 200,
+        "/fa/account/contributions": 200,
+        "/fa/support/tickets": 200,
+        "/en/support/tickets": 200,
+        "/fa/purchase-requests": 200,
+        "/en/purchase-requests": 200,
+        "/fa/product/d70-sample-iphone-15": 200,
+        "/en/product/d70-sample-iphone-15": 200,
+        "/fa/checkout": 200,
+        "/en/checkout": 200
       }
     },
     "api": {
       "port": 5080,
       "descriptor": "tmp/api-runtime-current.json",
-      "artifactId": "c713ffaf19e043cf82a90519b49b703c",
-      "releaseEvidence": "artifacts/checks/d109-motion/api-c713ffaf19e043cf82a90519b49b703c-release.json",
+      "artifactId": "b75a8397619a4553ba7e0bf9ed1f37df",
+      "releaseEvidence": "artifacts/checks/d136-cart/api-b75a8397619a4553ba7e0bf9ed1f37df-release.json",
       "observedHttp": {
-        "/health/ready": 200
+        "/health/ready": 200,
+        "/api/content/news": 200,
+        "/api/content/product-help/fa/p1": 200,
+        "/api/admin/content/product-help/fa/p1": 401,
+        "/api/content/news/fa": 200,
+        "/api/reviews/products/p1/watch": 200,
+        "/api/admin/catalog/warranty-templates": 401,
+        "/api/cart/fa/v2": 200,
+        "/api/cart/en/v2": 200
       }
     },
     "admin": {
       "port": 3173,
       "descriptor": "tmp/admin-runtime-current.json",
-      "artifactId": "5ca3f01d96ff4ed3845c40f43366f133",
-      "releaseEvidence": "artifacts/checks/frontend-quality-5ca3f01d96ff4ed3845c40f43366f133-main-release.json",
+      "artifactId": "fb084675ebff4618a16e8c6eb20700db",
+      "releaseEvidence": "artifacts/checks/frontend-quality-fb084675ebff4618a16e8c6eb20700db-main-release.json",
       "observedHttp": {
         "/": 200
       }
     }
   },
   "acceptance": {
-    "slice": "D109",
+    "slice": "D126",
     "built": true,
     "unitTested": {
-      "storefront": 923,
-      "admin": 439,
-      "backend": 39
+      "storefront": 931
     },
-    "sqlTested": {
-      "passed": 3,
-      "cleanupVerified": true,
-      "evidence": "artifacts/checks/d109-motion/sql.trx"
-    },
+    "sqlTested": 0,
     "activeOnMain": true,
-    "browserVerified": {
-      "adminPresets": 3,
-      "storefrontCases": 7,
-      "disabledCases": 6,
-      "publishedMotion": "none",
-      "evidence": "artifacts/checks/d109-motion/browser.json",
-      "previewGif": "artifacts/checks/d109-motion/motion-preview.gif"
-    },
     "ownerVerified": false,
     "production": false,
-    "notVerified": [
-      "authenticated CMS publication on main",
-      "physical devices",
-      "owner acceptance",
-      "production"
-    ]
+    "browserVerified": {
+      "scope": "desktop and mobile anonymous browsing on Arvan HTTPS",
+      "evidence": "artifacts/checks/d126-arvan/browser.json"
+    },
+    "d127": {
+      "scope": "canonical-local",
+      "evidence": "artifacts/checks/d127-community",
+      "freshScannerSignatures": false,
+      "deployedToArvan": false
+    },
+    "d128": {
+      "scope": "canonical-local",
+      "evidence": "artifacts/checks/d128-community",
+      "browserReviewData": "intercepted test responses",
+      "deployedToArvan": false
+    },
+    "d129": {
+      "scope": "canonical-local",
+      "evidence": "artifacts/checks/d129-participation",
+      "sqlTests": 10,
+      "browserActivityData": "intercepted test responses",
+      "arvan": {
+        "tag": "test-v0.1.7",
+        "guestChecks": 21,
+        "evidence": "artifacts/checks/d129-participation/arvan-verification.log"
+      }
+    },
+    "d130": {
+      "scope": "canonical-local",
+      "evidence": "artifacts/checks/d130-review-album",
+      "sqlTests": 10,
+      "reviewRuleTests": 14,
+      "storefrontTests": 933,
+      "adminContractTests": 448,
+      "adminServerTests": 59,
+      "browserActivityData": "intercepted customer responses",
+      "deployedToArvan": true,
+      "arvanRelease": "test-v0.1.8"
+    },
+    "d131": {
+      "scope": "canonical-local",
+      "evidence": "artifacts/checks/d131-phone-color-picker",
+      "storefrontTests": 936,
+      "browserActivityData": "public catalog and intercepted cart requests",
+      "deployedToArvan": true,
+      "arvanRelease": "test-v0.1.8"
+    },
+    "d132": {
+      "scope": "canonical-local",
+      "evidence": "artifacts/checks/d132-product-presentation",
+      "sqlTests": 2,
+      "storefrontTests": 937,
+      "adminContractTests": 449,
+      "knownBaselineSqlFailure": "SiteDependenciesRoundTripOnlyAfterPublishRespectCasAndRestoreWithoutChangingAnotherLocale",
+      "deployedToArvan": true,
+      "arvanRelease": "test-v0.1.8"
+    },
+    "d133": {
+      "scope": "canonical-local",
+      "evidence": "artifacts/checks/d133-purchase-requests",
+      "storefrontTests": 937,
+      "adminContractTests": 449,
+      "adminServerTests": 59,
+      "sqlTests": 3,
+      "browserActivityData": "public catalog with isolated customer session and receipt fixtures",
+      "deployedToArvan": true,
+      "arvanRelease": "test-v0.1.8",
+      "arvanEvidence": "artifacts/checks/d133-purchase-requests/arvan-verification.log",
+      "arvanBrowserEvidence": "artifacts/checks/d133-purchase-requests/browser-arvan.json"
+    },
+    "d134": {
+      "scope": "arvan-team",
+      "tag": "test-v0.1.10",
+      "source": "db622606d45d048eaad72447125b5508349cb68b",
+      "catalogueExamples": 22,
+      "variants": 42,
+      "reviews": 5,
+      "cmsItems": 5,
+      "sampleCustomers": 8,
+      "sampleTickets": 8,
+      "evidence": "artifacts/checks/d134-arvan-full"
+    },
+    "d135": {
+      "scope": "canonical-local-storefront",
+      "tests": 937,
+      "browserEvidence": "artifacts/checks/d135-purchase-and-data/browser-local.json",
+      "backendBuildPassed": true,
+      "arvan": {
+        "tag": "test-v0.1.11",
+        "evidence": "artifacts/checks/d135-purchase-and-data",
+        "newCatalogueExamples": 16,
+        "newVariants": 32,
+        "sampleCatalogueTotal": 38,
+        "sampleVariantsTotal": 74,
+        "sampleReviewsTotal": 11,
+        "sampleTicketsTotal": 12,
+        "serverBuildCacheBytes": 0
+      }
+    },
+    "d136": {
+      "scope": "canonical-local",
+      "storefrontTests": 950,
+      "adminTests": 449,
+      "sqlTests": 53,
+      "schemaMigrationsApplied": 0,
+      "deployedToArvan": true,
+      "evidence": "artifacts/checks/d136-cart",
+      "browserEvidence": "artifacts/checks/d136-cart/browser.json",
+      "arvanEvidence": "artifacts/checks/d136-arvan"
+    }
   },
   "openDependencies": [
     "payment-contracts",
@@ -94,7 +207,7 @@
     "plan": "docs/PLAN.md",
     "decisionIndex": "docs/DECISIONS-INDEX.md",
     "changelog": "docs/changelog/README.md",
-    "latestProductChangelog": "docs/changelog/D109.md",
+    "latestProductChangelog": "docs/changelog/D136.md",
     "deploymentProcedure": "docs/DEPLOYMENT.md",
     "deploymentState": "docs/DEPLOYMENT-STATE.md"
   },
@@ -103,5 +216,68 @@
     "authenticated-palette-flow",
     "similar-product-browser-flow",
     "digital-and-mixed-fulfillment-end-to-end"
-  ]
+  ],
+  "arvanTest": {
+    "slice": "D117",
+    "scope": "remote-isolated-test",
+    "host": "94.101.186.45",
+    "resources": {
+      "cpu": 2,
+      "memoryMiB": 3916
+    },
+    "active": true,
+    "production": false,
+    "sql": {
+      "edition": "Express",
+      "version": "16.0.4305.5",
+      "tableCount": 246,
+      "migrationHistoryTables": 12,
+      "seedProducts": 12,
+      "seedCategories": 4,
+      "migrationCount": 96
+    },
+    "tls": "self-signed-test-leaf-ip-and-hostname",
+    "ci": {
+      "branch": "codex/arvan-test-deploy",
+      "tag": "test-v0.1.12",
+      "runner": "sayman-arvan-test",
+      "autoDeployEnabled": true,
+      "run": "https://github.com/p-jahangiri/shop_syman/actions/runs/42799442270",
+      "runAttempt": 1,
+      "deployedCommit": "005cc0767f7bee23731e0d991315f8d00408c68e",
+      "permissionDecision": "D118",
+      "sudoProvider": "/usr/bin/sudo.ws",
+      "releaseEvidence": "artifacts/checks/d136-arvan/release-health.log"
+    },
+    "currentSlice": "D136",
+    "origins": {
+      "storefront": "https://94.101.186.45:8443",
+      "admin": "https://94.101.186.45",
+      "httpRedirect": "http://94.101.186.45"
+    },
+    "settingsGuide": "docs/STOREFRONT-SHARED-SETTINGS.md",
+    "pwa": {
+      "publicInstallable": false,
+      "certificateBlocker": "external-http01-timeout",
+      "httpMode": "https-redirect",
+      "evidence": "artifacts/checks/d124-mobile/tls.json"
+    },
+    "auth": {
+      "customerOtp": "enabled",
+      "smsProvider": "smsIr",
+      "providerCredentialAccepted": true,
+      "otpDeliveryVerified": false,
+      "adminPasswordVerifierMatchesLocal": true,
+      "adminMfaEnrollmentPending": true
+    },
+    "reviewPhotoScannerConfigured": false,
+    "access": "https-full-application-with-customer-and-staff-authentication"
+  },
+  "designSystem": {
+    "phase": 1,
+    "nextPhase": 2,
+    "nextPhaseStatus": "needs-owner",
+    "ownerDecision": "D121",
+    "latestRefinement": "D122"
+  }
 }

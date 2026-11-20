@@ -103,6 +103,69 @@ public sealed class CmsPurchaseDependencySqlTests(OrderFixture fixture) : IClass
         Assert.Equal(en.ToJsonString(), (await Json(await anonymous.GetAsync("/api/content/support/en"))).ToJsonString());
     }
 
+    [Fact]
+    public async Task CategoryReturnsPublishByLocaleWithoutChangingOperationalPolicy()
+    {
+        const string key = "category-returns";
+        const string path = "/api/admin/content/category-returns/fa";
+        using var anonymous = fixture.Sql.Factory.CreateClient(new() { HandleCookies = false });
+        var before = await Site(anonymous, "fa");
+        var english = await Site(anonymous, "en");
+        var policy = await Json(await anonymous.GetAsync("/api/returns/policy"));
+        var note = JsonNode.Parse("""{"items":[{"categoryId":"phones","text":"بسته‌بندی را برای بررسی نگه دارید."}]}""")!.AsObject();
+        var input = new ContentInput(note, null);
+        using var denied = await anonymous.PutAsJsonAsync(path, input);
+        Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+        await Save(key, "fa", input);
+        Assert.True(JsonNode.DeepEquals(before, await Site(anonymous, "fa")));
+        await Rejected(await fixture.Admin.PutAsJsonAsync(path, input), HttpStatusCode.Conflict, "version_conflict");
+        await Publish(key, "fa");
+        Assert.True(JsonNode.DeepEquals(note["items"], (await Site(anonymous, "fa"))["categoryReturnGuidance"]));
+        Assert.True(JsonNode.DeepEquals(english, await Site(anonymous, "en")));
+        Assert.True(JsonNode.DeepEquals(policy, await Json(await anonymous.GetAsync("/api/returns/policy"))));
+
+        var revision = Revision(await All(), key, "fa", 1)["id"]!.GetValue<string>();
+        var version = Document(await All(), key, "fa")["version"]!.GetValue<string>();
+        var duplicate = note.DeepClone().AsObject();
+        duplicate["items"]!.AsArray().Add(new JsonObject { ["categoryId"] = "PHONES", ["text"] = "Duplicate" });
+        await Rejected(await fixture.Admin.PutAsJsonAsync(path, new ContentInput(duplicate, version)),
+            HttpStatusCode.BadRequest, "invalid_category_return_guidance");
+        await Save(key, "fa", new(new() { ["items"] = new JsonArray() }, version));
+        await Publish(key, "fa");
+        Assert.True(JsonNode.DeepEquals(before, await Site(anonymous, "fa")));
+        await Publish(key, "fa", revision);
+        Assert.True(JsonNode.DeepEquals(note["items"], (await Site(anonymous, "fa"))["categoryReturnGuidance"]));
+        version = Document(await All(), key, "fa")["version"]!.GetValue<string>();
+        await Save(key, "fa", new(new() { ["items"] = new JsonArray() }, version));
+        await Publish(key, "fa");
+    }
+
+    [Fact]
+    public async Task WarrantyTemplatesAreVersionedPrivateAndRequireOneDefaultPerCategory()
+    {
+        const string path = "/api/admin/catalog/warranty-templates";
+        using var anonymous = fixture.Sql.Factory.CreateClient(new() { HandleCookies = false });
+        using var denied = await anonymous.GetAsync(path);
+        Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+        var siteBefore = await Site(anonymous, "fa");
+        var item = new WarrantyTemplate(Guid.NewGuid().ToString("N"), "گارانتی آزمون", "Fixture warranty",
+            "برای آزمون موقت", "", ["phones"], ["phones"]);
+        var input = new WarrantyTemplateLibrary(null, [item]);
+        using var saved = await fixture.Admin.PutAsJsonAsync(path, input);
+        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        await Rejected(await fixture.Admin.PutAsJsonAsync(path, input), HttpStatusCode.Conflict, "version_conflict");
+        var current = await Json(await fixture.Admin.GetAsync(path));
+        var version = current["version"]!.GetValue<string>();
+        Assert.Equal(item.NameFa, current["items"]![0]!["nameFa"]!.GetValue<string>());
+        Assert.Equal("phones", current["items"]![0]!["defaultCategoryIds"]![0]!.GetValue<string>());
+        var duplicate = item with { Id = Guid.NewGuid().ToString("N") };
+        await Rejected(await fixture.Admin.PutAsJsonAsync(path, new WarrantyTemplateLibrary(version, [item, duplicate])),
+            HttpStatusCode.BadRequest, "invalid_warranty_templates");
+        Assert.True(JsonNode.DeepEquals(current, await Json(await fixture.Admin.GetAsync(path))));
+        Assert.True(JsonNode.DeepEquals(siteBefore, await Site(anonymous, "fa")));
+        Assert.DoesNotContain("catalog-warranties", (await All())["documents"]!.ToJsonString());
+    }
+
     private async Task<JsonNode> All() => await Json(await fixture.Admin.GetAsync("/api/admin/content"));
     private static JsonNode Document(JsonNode all, string key, string locale) => all["documents"]!.AsArray().Single(d =>
         d!["key"]!.GetValue<string>() == key && d["locale"]!.GetValue<string>() == locale)!;

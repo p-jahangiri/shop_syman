@@ -1,3 +1,4 @@
+import { ProductHelpEditor } from '../../features/content/product-help-editor';
 import { CmsBlogPosts } from '../../features/content/cms-blog-posts';
 import { CmsRedirects } from '../../features/content/cms-redirects';
 import { CmsPages } from '../../features/content/cms-pages';
@@ -11,6 +12,7 @@ import { ImageEditor } from '../../features/media/media';
 import { useCmsImageUploads } from '../../features/content/cms-image-uploads';
 import { SupportContentPreview } from '../../features/content/support-content-preview';
 import { SupportContentEditor } from '../../features/content/support-content-editor';
+import { CategoryReturnEditor } from '../../features/content/category-return-editor';
 import { useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Pencil, RotateCcw, ArrowUp, ArrowDown, Trash2 } from 'lucide-react';
@@ -29,8 +31,8 @@ import {
 } from '../../types/types';
 import { CmsMenuEditor, type CmsMenuItem } from '../../features/content/cms-menu-editor';
 import { filterRetiredSourcingMenu } from '@sayman/web-shared/lib/market/retired-sourcing.ts';
-import { CmsAppearanceEditor } from '../../features/content/cms-appearance-editor';
-import { CmsPaletteEditor } from '../../features/content/cms-palette-editor';
+import { CmsDesignStudio, homeBlockLabels } from '../../features/content/cms-design-studio';
+import { editableHomeBlocks, type DesignDraft } from '../../features/content/cms-design-draft';
 import {
   readPublishedIdentity,
   socialPublicationChanges,
@@ -44,17 +46,13 @@ import {
 import { CmsPurchaseDependencyField } from '../../features/content/cms-purchase-dependency-field';
 import { CustomerAuthSettingsEditor } from '../../features/content/customer-auth-settings-editor';
 import { hasSupportedCustomerLogin } from '../../features/content/customer-auth-settings';
-import type {
-  HomeBlock,
-  SiteAppearance,
-  SiteContent,
-} from '@sayman/web-shared/lib/shared/types.ts';
+import type { HomeBlock } from '@sayman/web-shared/lib/shared/types.ts';
 import {
   cmsWorkspaceSections,
   type CmsWorkspaceSection,
 } from '../../features/content/cms-workspace-sections';
 import '../../styles/content/cms-workspace.css';
-interface SiteData {
+interface SiteData extends DesignDraft {
   seo?: { title?: string; description?: string; shareImage?: string; allowIndexing?: boolean };
   name: string;
   latinName: string;
@@ -80,9 +78,6 @@ interface SiteData {
   nav: CmsMenuItem[];
   homeBlocks?: HomeBlock[];
   logoUrl?: string;
-  font?: SiteContent['font'];
-  palette?: SiteContent['palette'];
-  appearance?: SiteAppearance;
   contact?: { phone?: string; email?: string; address?: string; hours?: string };
   storeIdentity?: StoreIdentity;
 }
@@ -98,7 +93,9 @@ export function ContentPage({
   onSectionChange,
   catalog,
   viewerId,
+  catalogReadable,
 }: {
+  catalogReadable: boolean;
   data?: Content;
   dataLoading: boolean;
   dataError: unknown;
@@ -111,8 +108,10 @@ export function ContentPage({
   catalog?: Catalog;
   viewerId: string;
 }) {
-  const sections = (Object.keys(cmsWorkspaceSections) as CmsWorkspaceSection[]).filter(
-    (section) => settingsReadable || section === 'articles' || section === 'pages',
+  const sections = (Object.keys(cmsWorkspaceSections) as CmsWorkspaceSection[]).filter((section) =>
+    section === 'productHelp'
+      ? settingsReadable && catalogReadable
+      : settingsReadable || section === 'articles' || section === 'pages',
   );
   const visible = sections.includes(activeSection) ? activeSection : 'articles';
   return (
@@ -141,6 +140,7 @@ export function ContentPage({
           ))}
         </nav>
       </section>
+      {visible === 'productHelp' && <ProductHelpEditor viewerId={viewerId} writable={writable} />}
       <div hidden={visible !== 'articles'}>
         <CmsBlogPosts viewerId={viewerId} writable={draftWritable} publishable={writable} />
       </div>
@@ -181,6 +181,7 @@ const documentLabels = {
   site: 'تنظیمات مشترک فروشگاه',
   support: 'راهنما و پرسش‌های پشتیبانی',
   auth: 'روش‌های ورود مشتری',
+  'category-returns': 'شرایط مرجوعی دسته‌ها',
 } as const;
 
 function settingsLabel(document: Pick<ContentDocument, 'key' | 'locale'>) {
@@ -221,6 +222,10 @@ function ContentSettings({
   const sharedSite = data.documents.find((d) => d.key === 'site' && d.locale === 'fa');
   const missingSupport = (['fa', 'en'] as const).filter(
     (locale) => !data.documents.some((item) => item.key === 'support' && item.locale === locale),
+  );
+  const missingReturns = (['fa', 'en'] as const).filter(
+    (locale) =>
+      !data.documents.some((item) => item.key === 'category-returns' && item.locale === locale),
   );
   async function publish({
     document: doc,
@@ -361,6 +366,21 @@ function ContentSettings({
             {missingSupport.map((locale) => (
               <button type="button" key={locale} onClick={() => setSelected('support/' + locale)}>
                 {locale === 'fa' ? 'ساخت محتوای پشتیبانی فارسی' : 'ساخت محتوای پشتیبانی انگلیسی'}
+              </button>
+            ))}
+          </div>
+        )}
+        {writable && missingReturns.length > 0 && (
+          <div className="row-buttons">
+            {missingReturns.map((locale) => (
+              <button
+                type="button"
+                key={locale}
+                onClick={() => setSelected('category-returns/' + locale)}
+              >
+                {locale === 'fa'
+                  ? 'ساخت شرایط مرجوعی دسته‌ها (فارسی)'
+                  : 'ساخت شرایط مرجوعی دسته‌ها (انگلیسی)'}
               </button>
             ))}
           </div>
@@ -515,6 +535,16 @@ function ContentSettings({
             onClose={() => setSelected(null)}
           />
         </Modal>
+      ) : selected?.startsWith('category-returns/') ? (
+        <Modal title="شرایط مرجوعی دسته‌ها" onClose={() => setSelected(null)}>
+          <CategoryReturnEditor
+            key={selected}
+            document={document}
+            locale={selected === 'category-returns/en' ? 'en' : 'fa'}
+            catalog={catalog}
+            onClose={() => setSelected(null)}
+          />
+        </Modal>
       ) : (
         document && (
           <Modal title={settingsLabel(document)} onClose={() => setSelected(null)}>
@@ -531,15 +561,6 @@ function ContentSettings({
   );
 }
 
-const blockLabels: Record<HomeBlock['kind'], string> = {
-  categories: 'دسته‌بندی‌ها',
-  collection: 'محصولات منتخب و تب‌ها',
-  promotions: 'بنرهای تبلیغاتی',
-  products: 'فهرست محصولات',
-  spotlight: 'لحظهٔ سایمان · انتخاب‌های ویژه',
-  brands: 'برندها',
-  cheque: 'معرفی خرید چکی',
-};
 function localTime(iso?: string) {
   if (!iso) return '';
   const d = new Date(iso);
@@ -579,7 +600,7 @@ function HomeBlocksEditor({
         <details key={block.id} className="block-editor">
           <summary>
             <strong>
-              {(index + 1).toLocaleString('fa-IR')}. {blockLabels[block.kind]}
+              {(index + 1).toLocaleString('fa-IR')}. {homeBlockLabels[block.kind]}
             </strong>
             <small>
               {block.title || 'بدون عنوان'} · {block.enabled ? 'فعال' : 'غیرفعال'}
@@ -821,7 +842,7 @@ function HomeBlocksEditor({
           value={kind}
           onChange={(e) => setKind(e.target.value as HomeBlock['kind'])}
         >
-          {Object.entries(blockLabels).map(([key, label]) => (
+          {Object.entries(homeBlockLabels).map(([key, label]) => (
             <option key={key} value={key}>
               {label}
             </option>
@@ -925,7 +946,7 @@ function ContentForm({
             ) : (
               <nav className="row-buttons cms-form-sections" aria-label="بخش‌های سند فروشگاه">
                 <a href="#cms-site-brand">هویت بصری</a>
-                <a href="#cms-site-palette">رنگ فروشگاه</a>
+                <a href="#cms-site-design">طراحی فروشگاه</a>
                 <a href="#cms-site-contact">راه‌های ارتباطی و مجوزها</a>
                 <a href="#cms-site-home">صفحهٔ اصلی</a>
                 <a href="#cms-site-seo">جست‌وجو و اشتراک</a>
@@ -971,18 +992,6 @@ function ContentForm({
                         })
                       }
                     />
-                    <Field label="فونت فروشگاه" hint="وزیرمتن و Noto از خود سایت بارگیری می‌شوند.">
-                      <select
-                        value={site.font ?? 'vazirmatn'}
-                        onChange={(e) =>
-                          set({ ...site, font: e.target.value as SiteContent['font'] })
-                        }
-                      >
-                        <option value="vazirmatn">وزیرمتن</option>
-                        <option value="noto-arabic">Noto Sans Arabic</option>
-                        <option value="system">فونت دستگاه</option>
-                      </select>
-                    </Field>
                     {(
                       [
                         ['phone', 'تلفن (ارقام انگلیسی)'],
@@ -1002,16 +1011,17 @@ function ContentForm({
                     ))}
                   </div>
                 </fieldset>
-                <CmsPaletteEditor
-                  value={site.palette}
-                  onChange={(palette) => set({ ...site, palette })}
-                  disabled={mutation.isPending || uploads.busy}
-                />
-                <CmsAppearanceEditor
-                  value={site.appearance}
-                  font={site.font}
+                <CmsDesignStudio
+                  site={site}
                   name={site.name}
-                  onChange={(appearance) => set({ ...site, appearance })}
+                  categoryIds={catalog?.categories.map((category) => category.id)}
+                  disabled={mutation.isPending || uploads.busy}
+                  update={(apply) =>
+                    set((previous) => {
+                      const current = previous as SiteData;
+                      return { ...current, ...apply(current) };
+                    })
+                  }
                 />
                 <div id="cms-site-contact">
                   <StoreIdentityEditor
@@ -1217,7 +1227,7 @@ function ContentForm({
             ) : (
               <>
                 <HomeBlocksEditor
-                  value={site.homeBlocks ?? []}
+                  value={editableHomeBlocks(site.homeBlocks)}
                   onChange={(homeBlocks) =>
                     set((previous) => {
                       const current = previous as SiteData;
@@ -1225,7 +1235,7 @@ function ContentForm({
                         ...current,
                         homeBlocks:
                           typeof homeBlocks === 'function'
-                            ? homeBlocks(current.homeBlocks ?? [])
+                            ? homeBlocks(editableHomeBlocks(current.homeBlocks))
                             : homeBlocks,
                       };
                     })

@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
@@ -11,9 +12,10 @@ import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
 import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
+import { Icon } from '@iconify/react';
 import { Plus, Trash2 } from 'lucide-react';
 import { adminListMatches } from '../../utils/admin-list-text';
-import { ApiError } from '../../api/api';
+import { api, ApiError } from '../../api/api';
 import { useSave } from '../../components/forms/forms';
 import { ImageEditor } from '../media/media';
 import { normalizedDigits } from '../catalog/product-editor-model';
@@ -56,6 +58,32 @@ const ruleOptions = [
   ['showInSpecs', 'نمایش در مشخصات'],
   ['isVariantAxis', 'محور تنوع'],
 ] as const;
+const iconChoices = [
+  ['solar:smartphone-2-outline', 'گوشی'],
+  ['solar:laptop-minimalistic-outline', 'لپ‌تاپ'],
+  ['solar:gamepad-outline', 'بازی'],
+  ['solar:headphones-round-sound-outline', 'صوتی'],
+  ['solar:watch-square-outline', 'پوشیدنی'],
+  ['solar:keyboard-outline', 'لوازم رایانه'],
+  ['solar:bag-4-outline', 'کیف'],
+  ['solar:usb-circle-outline', 'کابل و شارژ'],
+] as const;
+const unitChoices = [
+  ['', 'بدون واحد'],
+  ['GB', 'گیگابایت (GB)'],
+  ['TB', 'ترابایت (TB)'],
+  ['MB', 'مگابایت (MB)'],
+  ['mAh', 'میلی‌آمپرساعت (mAh)'],
+  ['Hz', 'هرتز (Hz)'],
+  ['W', 'وات (W)'],
+  ['V', 'ولت (V)'],
+  ['mm', 'میلی‌متر (mm)'],
+  ['cm', 'سانتی‌متر (cm)'],
+  ['inch', 'اینچ'],
+  ['g', 'گرم (g)'],
+  ['kg', 'کیلوگرم (kg)'],
+  ['%', 'درصد (%)'],
+] as const;
 
 function MetadataForm({
   title,
@@ -63,6 +91,7 @@ function MetadataForm({
   onSave,
   mutation,
   busy = false,
+  danger,
   children,
 }: {
   title: string;
@@ -70,6 +99,7 @@ function MetadataForm({
   onSave: (event: FormEvent<HTMLFormElement>) => void;
   mutation: SaveState;
   busy?: boolean;
+  danger?: ReactNode;
   children: ReactNode;
 }) {
   const titleId = useId(),
@@ -95,6 +125,8 @@ function MetadataForm({
         </form>
       </DialogContent>
       <DialogActions>
+        {danger}
+        <span style={{ flex: 1 }} />
         <Button onClick={onClose} disabled={blocked}>
           انصراف
         </Button>
@@ -103,6 +135,55 @@ function MetadataForm({
         </Button>
       </DialogActions>
     </Dialog>
+  );
+}
+function DeleteMetadataButton({
+  kind,
+  item,
+  onClose,
+}: {
+  kind: 'categories' | 'attributes';
+  item: Category | AttributeDefinition;
+  onClose: () => void;
+}) {
+  const client = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+  const mutation = useMutation({
+    mutationFn: () =>
+      api<void>(
+        '/admin/' + kind + '/' + encodeURIComponent(item.id) + '?version=' + encodeURIComponent(item.version),
+        { method: 'DELETE' },
+      ),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: ['admin'] });
+      onClose();
+    },
+  });
+  const title = kind === 'categories' ? 'دسته' : 'ویژگی';
+  return (
+    <>
+      <Button color="error" disabled={mutation.isPending} onClick={() => setConfirming(true)}>
+        حذف {title}
+      </Button>
+      <Dialog open={confirming} onClose={() => !mutation.isPending && setConfirming(false)}>
+        <DialogTitle>حذف {title}</DialogTitle>
+        <DialogContent dividers>
+          <p>
+            حذف فقط وقتی انجام می‌شود که این {title} در جای دیگری استفاده نشده باشد. اگر استفاده‌ای
+            وجود داشته باشد، تعداد کالا، تنوع یا دستهٔ وابسته نشان داده می‌شود و چیزی حذف نمی‌شود.
+          </p>
+          <ErrorBox error={mutation.error} />
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={mutation.isPending} onClick={() => setConfirming(false)}>
+            انصراف
+          </Button>
+          <Button color="error" variant="contained" disabled={mutation.isPending} onClick={() => mutation.mutate()}>
+            {mutation.isPending ? 'در حال بررسی…' : 'حذف قطعی'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </>
   );
 }
 function invalid(form: HTMLFormElement) {
@@ -406,6 +487,7 @@ function CategoryForm({
     slug: item?.slug ?? '',
     parentId: item?.parentId ?? null,
     imageUrl: item?.imageUrl ?? '/products/phone-silver.svg',
+    icon: item?.icon ?? '',
     sortOrder: String(item?.sortOrder ?? 0),
     isActive: item?.isActive ?? true,
     translations: metadataTranslations(item?.translations),
@@ -439,6 +521,7 @@ function CategoryForm({
       onClose={onClose}
       busy={upload}
       mutation={mutation}
+      danger={item ? <DeleteMetadataButton kind="categories" item={item} onClose={onClose} /> : undefined}
       onSave={(event) => {
         event.preventDefault();
         setSubmitted(true);
@@ -520,6 +603,42 @@ function CategoryForm({
         onChange={(urls) => set((old) => ({ ...old, imageUrl: urls[0] ?? '' }))}
         onBusy={setUpload}
       />
+      <section className="catalog-rule-section" aria-label="آیکون دسته">
+        <div className="catalog-option-heading">
+          <div>
+            <h3>آیکون دسته</h3>
+            <p>تصویر، کاور دسته است. آیکون کوچک کنار نام و در منوها استفاده می‌شود.</p>
+          </div>
+          {value.icon ? <Icon icon={value.icon} width={27} aria-hidden="true" /> : null}
+        </div>
+        <div className="catalog-icon-picker" role="list" aria-label="انتخاب آیکون دسته">
+          <Button
+            type="button"
+            variant={!value.icon ? 'contained' : 'outlined'}
+            onClick={() => set((old) => ({ ...old, icon: '' }))}
+          >
+            بدون آیکون
+          </Button>
+          {iconChoices.map(([icon, label]) => (
+            <Button
+              key={icon}
+              type="button"
+              variant={value.icon === icon ? 'contained' : 'outlined'}
+              startIcon={<Icon icon={icon} width={18} aria-hidden="true" />}
+              onClick={() => set((old) => ({ ...old, icon }))}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+        <TextField
+          label="شناسهٔ Iconify دلخواه"
+          value={value.icon}
+          onChange={(event) => set((old) => ({ ...old, icon: event.target.value }))}
+          helperText="برای مثال solar:smartphone-2-outline. فقط نام مجموعه و آیکون پذیرفته می‌شود."
+          slotProps={{ htmlInput: { dir: 'ltr', maxLength: 120 } }}
+        />
+      </section>
       {submitted && invalidAxis && (
         <Alert severity="error">
           در بخش ویژگی‌ها، گزینهٔ «محور تنوع» را برای ویژگی چندانتخابی خاموش کنید.
@@ -599,11 +718,13 @@ function AttributeForm({
   const typeError = axisConflict
     ? 'ابتدا این ویژگی را از محورهای تنوع دسته‌های مرتبط بردارید.'
     : codeError(mutation.error, 'attribute_in_use');
+  const unitIsPreset = unitChoices.some(([unit]) => unit === value.unit);
   return (
     <MetadataForm
       title={title}
       onClose={onClose}
       mutation={mutation}
+      danger={item ? <DeleteMetadataButton kind="attributes" item={item} onClose={onClose} /> : undefined}
       onSave={(event) => {
         event.preventDefault();
         setSubmitted(true);
@@ -655,13 +776,35 @@ function AttributeForm({
           ))}
         </TextField>
         <TextField
-          label="واحد (اختیاری)"
-          value={value.unit}
-          onChange={(event) => set({ ...value, unit: event.target.value })}
-          helperText="مثل گیگابایت یا میلی‌آمپرساعت"
-          slotProps={{ htmlInput: { maxLength: 80 } }}
-        />
+          select
+          label="واحد نمایش"
+          value={unitIsPreset ? value.unit : '__custom__'}
+          onChange={(event) =>
+            set({ ...value, unit: event.target.value === '__custom__' ? value.unit : event.target.value })
+          }
+          helperText="واحد فقط کنار مقدار عددی نمایش داده می‌شود و روی قیمت اثر ندارد."
+        >
+          {unitChoices.map(([unit, label]) => (
+            <MenuItem key={unit || 'none'} value={unit}>
+              {label}
+            </MenuItem>
+          ))}
+          <MenuItem value="__custom__">واحد دیگر…</MenuItem>
+        </TextField>
+        {!unitIsPreset && (
+          <TextField
+            label="واحد دلخواه"
+            value={value.unit}
+            onChange={(event) => set({ ...value, unit: event.target.value })}
+            helperText="از یک واحد کوتاه و روشن استفاده کنید."
+            slotProps={{ htmlInput: { maxLength: 80 } }}
+          />
+        )}
       </div>
+      <Alert severity="info">
+        متن برای نام یا توضیح آزاد، عدد برای مقدار و واحد، تاریخ برای تاریخ تقویمی، بله/خیر برای
+        قابلیت، و انتخابی برای گزینه‌های کنترل‌شده است. «تاریخ» در فیلتر فروشگاه قرار نمی‌گیرد.
+      </Alert>
       {!hasOptions(value.dataType) && Boolean(item?.options.length) && (
         <Alert severity="warning">
           با ذخیرهٔ این نوع داده، گزینه‌های قبلی از تعریف ویژگی برداشته می‌شوند. گزینه‌های

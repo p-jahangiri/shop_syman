@@ -24,6 +24,7 @@ public static partial class CatalogRules
         var groups = (text ? 1 : 0) + (value.Number.HasValue ? 1 : 0) + (value.Bool.HasValue ? 1 : 0) + (value.OptionId is not null ? 1 : 0) + (value.OptionIds?.Length > 0 ? 1 : 0);
         var valid = groups == 1 && (definition.DataType switch {
             AttributeDataType.Text => !string.IsNullOrWhiteSpace(value.TextFa) && !string.IsNullOrWhiteSpace(value.TextEn) && value.TextFa.Length <= 2000 && value.TextEn.Length <= 2000,
+            AttributeDataType.Date => DateOnly.TryParseExact(value.TextFa, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _) && value.TextFa == value.TextEn,
             AttributeDataType.Number => value.Number.HasValue && decimal.Abs(value.Number.Value) < 100000000000000000000m && decimal.Round(value.Number.Value, 8) == value.Number.Value,
             AttributeDataType.Bool => value.Bool.HasValue,
             AttributeDataType.Select => value.OptionId is not null && definition.Options.Any(o => o.Id == value.OptionId),

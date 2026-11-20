@@ -264,6 +264,8 @@ export function validateProductDraft(value: ProductDraft, data: Catalog): Produc
               ? Boolean(item.textFa?.trim()) &&
                 (item.textFa?.length ?? 0) <= 2000 &&
                 (item.textEn?.length ?? 0) <= 2000
+              : definition.dataType === 'Date'
+                ? /^\d{4}-\d{2}-\d{2}$/.test(item.textFa ?? '') && item.textFa === item.textEn
               : definition.dataType === 'Select'
                 ? definition.options.some((o) => o.id === item.optionId)
                 : Boolean(item.optionIds?.length) &&

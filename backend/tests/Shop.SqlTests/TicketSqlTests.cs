@@ -84,6 +84,57 @@ public sealed partial class TicketSqlTests(SqlFixture fixture) : IClassFixture<S
         using var customerLookup = await customer.GetAsync("/api/support/tickets?ticketId=" + id);
         Assert.Equal(HttpStatusCode.BadRequest, customerLookup.StatusCode);
     }
+    [Fact]
+    public async Task CustomerTicketKindFiltersBeforePagingAndBindsCursorToOwnerAndKind()
+    {
+        var person = await Customer();
+        var other = await Customer();
+        using var customer = person.Client;
+        using var stranger = other.Client;
+        const string path = "/api/support/tickets";
+        var created = await Body(await customer.PostAsJsonAsync(path + "/commands/" + Id(),
+            new CreateTicketInput("[phone] Exact SKU", "Color — Black\nVariant ID — v3-black", "en")));
+        var purchaseId = Value(created["ticket"]!, "id");
+        var question = await Body(await customer.PostAsJsonAsync(path + "/commands/" + Id(),
+            new CreateTicketInput("[product-question] Sample", "iphone-16\n\nDoes it include a charger?", "en")));
+        var questionId = Value(question["ticket"]!, "id");
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SupportDbContext>();
+            var protection = scope.ServiceProvider.GetRequiredService<ITicketProtection>();
+            for (var i = 0; i < 68; i++)
+            {
+                var row = new SupportTicket
+                {
+                    OwnerId = person.Owner.ToUpperInvariant(), MessageCount = 1,
+                    CreatedAt = DateTimeOffset.UtcNow, ChangedAt = DateTimeOffset.UtcNow,
+                };
+                row.ProtectedSubject = protection.Protect(row.Id, "subject", row.Id, "Support sample");
+                db.Tickets.Add(row);
+            }
+            await db.SaveChangesAsync();
+        }
+
+        var purchase = await Body(await customer.GetAsync(path + "?kind=purchase"));
+        Assert.Equal("purchase", Value(purchase, "kind"));
+        Assert.Equal(purchaseId, Value(Assert.Single(purchase["items"]!.AsArray())!, "id"));
+        Assert.Null(purchase["nextCursor"]);
+        var questions = await Body(await customer.GetAsync(path + "?kind=question"));
+        Assert.Equal(questionId, Value(Assert.Single(questions["items"]!.AsArray())!, "id"));
+        var support = await Body(await customer.GetAsync(path + "?kind=support"));
+        Assert.Equal(50, support["items"]!.AsArray().Count);
+        var cursor = Uri.EscapeDataString(Value(support, "nextCursor"));
+        var older = await Body(await customer.GetAsync(path + "?kind=support&cursor=" + cursor));
+        Assert.Equal(18, older["items"]!.AsArray().Count);
+        Assert.Empty(support["items"]!.AsArray().Select(x => Value(x!, "id"))
+            .Intersect(older["items"]!.AsArray().Select(x => Value(x!, "id"))));
+        using var wrongKind = await customer.GetAsync(path + "?kind=purchase&cursor=" + cursor);
+        using var wrongOwner = await stranger.GetAsync(path + "?kind=support&cursor=" + cursor);
+        Assert.Equal(HttpStatusCode.BadRequest, wrongKind.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, wrongOwner.StatusCode);
+        Assert.Empty((await Body(await stranger.GetAsync(path + "?kind=purchase")))["items"]!.AsArray());
+    }
+
     [Fact]public async Task PrivateConversationReplyCloseReopenAndHistoricalReceiptKeepOwnersAndAuditSeparate()
     {
         var person=await Customer();using var customer=person.Client;using var staff=await Staff();var command=Id();var createPath="/api/support/tickets/commands/"+command;var created=await Body(await customer.PostAsJsonAsync(createPath,Input()),"created");var id=Value(created["ticket"]!,"id");Assert.Equal("Open",Value(created["ticket"]!,"state"));
@@ -99,6 +150,113 @@ public sealed partial class TicketSqlTests(SqlFixture fixture) : IClassFixture<S
         await using var scope=fixture.Factory.Services.CreateAsyncScope();var db=scope.ServiceProvider.GetRequiredService<SupportDbContext>();Assert.Equal(5,await db.Events.CountAsync(x=>x.TicketId==id));Assert.Equal(5,await db.Commands.CountAsync(x=>x.TicketId==id));Assert.Equal(3,await db.Messages.CountAsync(x=>x.TicketId==id));Assert.True(await scope.ServiceProvider.GetRequiredService<Shop.Modules.Identity.IdentityDbContext>().Audit.CountAsync(x=>x.Resource.StartsWith("/api/admin/support/tickets/"+id))>=2);
         var row=await db.Tickets.AsNoTracking().SingleAsync(x=>x.Id==id);Assert.DoesNotContain(Input().Subject,Encoding.UTF8.GetString(row.ProtectedSubject));var stored=await db.Messages.AsNoTracking().Where(x=>x.TicketId==id).ToArrayAsync();Assert.All(stored,x=>Assert.DoesNotContain(Input().Body,Encoding.UTF8.GetString(x.ProtectedBody)));
     }
+    [Fact]
+    public async Task PublicAnswerPublishesOnlyReviewedTextAndRepliesOnce()
+    {
+        var owner = await Customer();
+        using var customer = owner.Client;
+        using var support = await Staff();
+        using var editor = await Staff("Administrator");
+        using var visitor = fixture.Factory.CreateClient(new() { HandleCookies = false });
+        var lookup = await Body(await visitor.PostAsJsonAsync("/api/catalog/fa/lookup", new { Slugs = new[] { "iphone-16" } }));
+        var product = Assert.Single(lookup["products"]!.AsArray())!;
+        var productId = Value(product, "id");
+        var created = await Body(await customer.PostAsJsonAsync("/api/support/tickets/commands/" + Id(),
+            new CreateTicketInput("[product-question] iPhone 16", "iphone-16\n\nPrivate note + warranty question", "fa")));
+        var id = Value(created["ticket"]!, "id");
+        var path = $"/api/admin/support/tickets/{id}/public-answer/{Id()}";
+        var input = new { Version = Version(created), Question = "What warranty is listed?", Answer = "See the selected variant's warranty.", Confirmed = true };
+        using (var denied = await support.PostAsJsonAsync(path, input))
+            Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        var publicPath = "/api/content/product-help/fa/" + productId;
+        Assert.Empty((await Body(await visitor.GetAsync(publicPath)))["publishedAnswers"]!.AsArray());
+
+        var receipt = await Body(await editor.PostAsJsonAsync(path, input));
+        Assert.False(receipt["replayed"]!.GetValue<bool>());
+        Assert.True((await Body(await editor.PostAsJsonAsync(path, input)))["replayed"]!.GetValue<bool>());
+        using (var mismatch = await editor.PostAsJsonAsync(path, input with { Question = "Another question" }))
+            Assert.Equal(HttpStatusCode.Conflict, mismatch.StatusCode);
+        var projection = await Body(await visitor.GetAsync(publicPath));
+        var entry = Assert.Single(projection["publishedAnswers"]!.AsArray())!;
+        Assert.Equal(input.Question, Value(entry, "question"));
+        Assert.Equal(input.Answer, Value(entry, "answer"));
+        Assert.DoesNotContain("Private note", projection.ToJsonString());
+        Assert.DoesNotContain(id, projection.ToJsonString());
+        Assert.Empty((await Body(await visitor.GetAsync("/api/content/product-help/en/" + productId)))["publishedAnswers"]!.AsArray());
+        var history = await Body(await customer.GetAsync($"/api/support/tickets/{id}/messages"));
+        Assert.Equal(2, history["items"]!.AsArray().Count);
+        Assert.Equal(input.Answer, Value(history["items"]![1]!, "body"));
+    }
+
+    [Fact]
+    public async Task UnansweredQuestionAcceptsModeratedCommunityRepliesAndKeepsOneThread()
+    {
+        var author = await Customer();
+        var visitor = await Customer();
+        using var asker = author.Client;
+        using var member = visitor.Client;
+        using var editor = await Staff("Administrator");
+        using var guest = fixture.Factory.CreateClient(new() { HandleCookies = false });
+        var catalog = await Body(await guest.PostAsJsonAsync("/api/catalog/fa/lookup", new { Slugs = new[] { "iphone-16" } }));
+        var productId = Value(Assert.Single(catalog["products"]!.AsArray())!, "id");
+        var question = "آیا شارژر داخل جعبه است؟";
+        using (var shortQuestion = await asker.PostAsJsonAsync("/api/support/tickets/commands/" + Id(),
+            new CreateTicketInput("[product-question] iPhone 16", "iphone-16\n\nکم", "fa")))
+            Assert.Equal(HttpStatusCode.BadRequest, shortQuestion.StatusCode);
+        var created = await Body(await asker.PostAsJsonAsync("/api/support/tickets/commands/" + Id(),
+            new CreateTicketInput("[product-question] iPhone 16", "iphone-16\n\n[public-name] آوا\n\n" + question, "fa")));
+        var ticketId = Value(created["ticket"]!, "id");
+        var path = $"/api/admin/support/tickets/{ticketId}";
+        var publish = $"{path}/public-answer/{Id()}";
+        var input = new { Version = Version(created), Question = question, Answer = "", Confirmed = true };
+        await Body(await editor.PostAsJsonAsync(publish, input));
+        await Body(await editor.PostAsJsonAsync(publish, input));
+        var publicPath = $"/api/content/product-help/fa/{productId}";
+        async Task<JsonNode> Thread() => (await Body(await guest.GetAsync(publicPath)))["publishedAnswers"]!
+            .AsArray().Single(x => Value(x!, "question") == question)!;
+        var initial = await Thread();
+        var threadId = Value(initial, "id");
+        Assert.Equal("آوا", Value(initial, "displayName"));
+        Assert.Empty(initial["replies"]!.AsArray());
+        var replyBase = $"/api/support/product-questions/fa/{productId}/{threadId}/replies/";
+        var command = Id();
+        var reply = new { Body = "کابل هست، آداپتور را جدا تهیه کردم.", DisplayName = "نیما" };
+        using (var denied = await guest.PostAsJsonAsync(replyBase + command, reply))
+            Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            using var posted = await member.PostAsJsonAsync(replyBase + command, reply);
+            Assert.Equal(HttpStatusCode.NoContent, posted.StatusCode);
+        }
+        Assert.Empty((await Thread())["replies"]!.AsArray());
+        var admin = await Body(await editor.GetAsync($"{path}/public-thread"));
+        var pending = Assert.Single(admin["thread"]!["replies"]!.AsArray())!;
+        Assert.Equal("Pending", Value(pending, "state"));
+        var replyId = Value(pending["reply"]!, "id");
+        await Body(await editor.PutAsJsonAsync($"{path}/public-thread/replies/{replyId}", new { Publish = true }));
+        using (var followUp = await asker.PostAsJsonAsync(replyBase + Id(), new { Body = "ممنون، آداپتور مناسب کدام است؟", DisplayName = "آوا" }))
+            Assert.Equal(HttpStatusCode.NoContent, followUp.StatusCode);
+        var storeAnswer = "آداپتور بیست وات سازگار است.";
+        await Body(await editor.PostAsJsonAsync($"{path}/public-answer/{Id()}", input with { Answer = storeAnswer }));
+        var updated = await Thread();
+        Assert.Equal(threadId, Value(updated, "id"));
+        var replies = updated["replies"]!.AsArray();
+        Assert.Equal(2, replies.Count);
+        Assert.Equal("نیما", Value(replies[0]!, "displayName"));
+        Assert.True(replies[1]!["byStore"]!.GetValue<bool>());
+        Assert.Equal(storeAnswer, Value(replies[1]!, "body"));
+        Assert.Equal(3, (await Body(await editor.GetAsync($"{path}/public-thread")))["thread"]!["replies"]!.AsArray().Count);
+        Assert.DoesNotContain(ticketId, updated.ToJsonString());
+        Assert.DoesNotContain(visitor.Owner, updated.ToJsonString());
+        Assert.DoesNotContain(command, updated.ToJsonString());
+        var activity = Assert.Single((await Body(await asker.GetAsync("/api/reviews/account/questions?locale=fa")))["items"]!.AsArray())!;
+        Assert.Equal(ticketId, Value(activity, "id"));
+        Assert.True(activity["published"]!.GetValue<bool>());
+        Assert.Equal(2, activity["replies"]!.AsArray().Count);
+        Assert.Equal("iphone-16", Value(activity["product"]!, "slug"));
+        Assert.Empty((await Body(await member.GetAsync("/api/reviews/account/questions?locale=fa")))["items"]!.AsArray());
+    }
+
     [Fact]public async Task ForeignOwnersGuestsWrongRoleOriginsAndExtraInputCannotReadOrForgePrivateTickets()
     {
         var owner=await Customer();using var c=owner.Client;var created=await Body(await c.PostAsJsonAsync("/api/support/tickets/commands/"+Id(),Input()));var id=Value(created["ticket"]!,"id");var stranger=await Customer();using var other=stranger.Client;using var guest=fixture.Factory.CreateClient(new(){HandleCookies=false});using var sales=await Staff("SalesManager");
