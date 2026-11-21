@@ -27,6 +27,7 @@ import {
   Rows3,
   Settings2,
   Warehouse,
+  Trash2,
 } from 'lucide-react';
 import { api } from '../../api/api';
 import { PriceHistory } from './price-history';
@@ -727,8 +728,8 @@ export function ProductsPage({
                 },
                 {
                   key: 'archive',
-                  label: row.archived ? 'بازگردانی به پیش‌نویس' : 'بایگانی کالا',
-                  icon: row.archived ? <ArchiveRestore size={17} /> : <Archive size={17} />,
+                  label: row.archived ? 'بازگردانی به پیش‌نویس' : 'حذف کالا',
+                  icon: row.archived ? <ArchiveRestore size={17} /> : <Trash2 size={17} />,
                   danger: !row.archived,
                   disabled: command.blocked,
                   onClick: () => setArchive(row),

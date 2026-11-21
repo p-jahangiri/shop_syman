@@ -43,6 +43,7 @@ def source_hashes():
         files.update(
             p for p in (root / folder).rglob("*")
             if p.is_file() and "node_modules" not in p.parts
+            and not p.name.startswith("._")
             and str(p.relative_to(root)) not in ["apps/storefront/public/sw.js",
                 "apps/storefront/public/pwa/fonts/vazirmatn-arabic.woff2",
                 "apps/storefront/public/pwa/fonts/vazirmatn-latin.woff2",
@@ -50,6 +51,7 @@ def source_hashes():
         )
     for folder in ["apps/admin", "apps/storefront"]:
         files.update(p for p in (root / folder).iterdir() if p.is_file()
+                     and not p.name.startswith("._")
                      and p.suffix in [".ts", ".tsx", ".json", ".mjs", ".html"]
                      and p.name not in ["next-env.d.ts", "tsconfig.tsbuildinfo"])
     files.update(root / p for p in ["package.json", "package-lock.json", "eslint.config.mjs"])

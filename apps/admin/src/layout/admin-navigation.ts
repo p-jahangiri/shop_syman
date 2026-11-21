@@ -13,6 +13,7 @@ import {
   ReceiptText,
   Calculator,
   Network,
+  ShieldAlert,
   ShieldCheck,
   UsersRound,
   MessageSquare,
@@ -48,7 +49,9 @@ export type Page =
   | 'security'
   | 'sms'
   | 'customers'
-  | 'staff';
+  | 'staff'
+  | 'warranties'
+  | 'insurance';
 export const navigation: {
   id: Page;
   label: string;
@@ -83,6 +86,8 @@ export const navigation: {
   { id: 'categories', label: 'دسته‌بندی‌ها', icon: Layers, permission: 'catalog.read' },
   { id: 'attributes', label: 'ویژگی‌های پویا', icon: Boxes, permission: 'catalog.read' },
   { id: 'brands', label: 'برندها', icon: Package, permission: 'catalog.read' },
+  { id: 'warranties', label: 'الگوهای گارانتی', icon: ShieldCheck, permission: 'catalog.read' },
+  { id: 'insurance', label: 'بسته‌های بیمه', icon: ShieldAlert, permission: 'catalog.read' },
   { id: 'inventory', label: 'موجودی و گردش انبار', icon: Boxes, permission: 'inventory.read' },
   { id: 'receiving', label: 'نگاشت واحدهای هلو', icon: Boxes, permission: 'inventory.read' },
   { id: 'finance', label: 'روش‌های خرید و چک', icon: CreditCard, permission: 'finance.read' },
@@ -128,6 +133,8 @@ export const navigationGroups = [
       'categories',
       'attributes',
       'brands',
+      'warranties',
+      'insurance',
     ],
   },
   {

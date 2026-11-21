@@ -10,7 +10,7 @@ import {
 import { useI18n, useStorefront } from '@/components/navigation/locale-provider';
 import Link from '@/components/navigation/localized-link';
 import Image from '@/components/media/content-image';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
   ArrowUpLeft,
@@ -205,9 +205,27 @@ export function ProductDetail({
       'نمونهٔ آموزشی؛ قرارداد گارانتی واقعی نیست.',
       'Development example; no real warranty contract.',
     ].includes(warranty);
-  const returnGuidance = site.categoryReturnGuidance?.find(
+  // 4-tier return policy resolution: Product -> Brand -> Category -> Store Default
+  const brandGuidance = (site as unknown as Record<string, unknown>).brandReturnGuidance as
+    | Array<{ brandId: string; brandSlug?: string; text: string }>
+    | undefined;
+  const brandReturnText = brandGuidance?.find(
+    (b) => b.brandId === product.brand || b.brandSlug === product.brand,
+  )?.text;
+  const categoryReturnText = site.categoryReturnGuidance?.find(
     (item) => item.categoryId === product.category,
   )?.text;
+  const storeDefaultReturnText =
+    ((site as unknown as Record<string, unknown>).defaultReturnGuidance as string | undefined) ||
+    ((site as unknown as Record<string, unknown>).returnPolicy as string | undefined) ||
+    (fa
+      ? '۷ روز مهلت بازگشت در صورت عدم تطابق کالا یا وجود عیب فنی طبق شرایط گارانتی و فروشگاه سایمان.'
+      : '7-day return guarantee in case of non-conformity or technical fault.');
+  const returnGuidance =
+    product.returnPolicy?.trim() ||
+    brandReturnText?.trim() ||
+    categoryReturnText?.trim() ||
+    storeDefaultReturnText?.trim();
   const insurance = productInsurance(product, variant);
   const methods = availablePurchaseMethods(product, variant, purchaseMethods);
   const availableAlternative =
@@ -234,6 +252,71 @@ export function ProductDetail({
       (category.attributeRules?.find((a) => a.key === key)?.showInSpecs ??
         attributeDefinitions.find((a) => a.key === key)?.showInSpecs !== false),
   );
+  const groupedSpecs = useMemo(() => {
+    const groupOrder = [
+      'مشخصات کلی',
+      'صفحه‌نمایش',
+      'پردازنده و سخت‌افزار',
+      'حافظه و رم',
+      'دوربین',
+      'باتری و شارژدهی',
+      'ارتباطات و اتصالات',
+      'طراحی و بدنه',
+      'سایر مشخصات',
+    ];
+    const groupKeyMap: Record<string, string> = {
+      display: 'صفحه‌نمایش',
+      screen: 'صفحه‌نمایش',
+      hardware: 'پردازنده و سخت‌افزار',
+      cpu: 'پردازنده و سخت‌افزار',
+      processor: 'پردازنده و سخت‌افزار',
+      memory: 'حافظه و رم',
+      ram: 'حافظه و رم',
+      storage: 'حافظه و رم',
+      camera: 'دوربین',
+      battery: 'باتری و شارژدهی',
+      connectivity: 'ارتباطات و اتصالات',
+      network: 'ارتباطات و اتصالات',
+      design: 'طراحی و بدنه',
+      physical: 'طراحی و بدنه',
+      general: 'مشخصات کلی',
+    };
+    function resolveGroup(key: string, label: string): string {
+      const rule = category.attributeRules?.find((r) => r.key === key);
+      const ruleGroup = (rule as { groupName?: string })?.groupName?.trim();
+      if (ruleGroup) {
+        return groupKeyMap[ruleGroup.toLowerCase()] || ruleGroup;
+      }
+      const lower = (key + ' ' + label).toLowerCase();
+      if (/باتری|شارژ|battery|charge/i.test(lower)) return 'باتری و شارژدهی';
+      if (/نمایش|صفحه|رزولوشن|display|screen|resolution|amoled|oled|hz/i.test(lower)) return 'صفحه‌نمایش';
+      if (/پردازنده|چیپست|گرافیک|cpu|gpu|chipset|processor/i.test(lower)) return 'پردازنده و سخت‌افزار';
+      if (/حافظه|رم|ram|storage|rom/i.test(lower)) return 'حافظه و رم';
+      if (/دوربین|سلفی|camera|selfie|مگاپیکسل|mp/i.test(lower)) return 'دوربین';
+      if (/وزن|ابعاد|بدنه|سیم|جنس|weight|dimension|sim|build/i.test(lower)) return 'طراحی و بدنه';
+      if (/شبکه|بلوتوث|وای|wifi|bluetooth|5g|4g|nfc|gps|پورت/i.test(lower)) return 'ارتباطات و اتصالات';
+      return 'مشخصات کلی';
+    }
+
+    const groups = new Map<string, typeof specs>();
+    for (const [key, value] of specs) {
+      const label = attributeLabels[key] ?? key;
+      const g = resolveGroup(key, label);
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g)!.push([key, value]);
+    }
+    const result: { title: string; items: typeof specs }[] = [];
+    for (const title of groupOrder) {
+      if (groups.has(title)) {
+        result.push({ title, items: groups.get(title)! });
+        groups.delete(title);
+      }
+    }
+    for (const [title, items] of groups.entries()) {
+      result.push({ title, items });
+    }
+    return result;
+  }, [specs, category.attributeRules, attributeLabels]);
   const featureOrder =
     product.category === 'phones'
       ? phoneFeatureOrder
@@ -771,16 +854,21 @@ export function ProductDetail({
             tab === 'specs' ? (
               <>
                 <h2>{t('جزئیاتی برای انتخاب دقیق‌تر')}</h2>
-                {specs.length > 0 ? (
-                  <div className="spec-table">
-                    {t(
-                      specs.map(([key, value]) => (
-                        <div key={key}>
-                          <span>{t(attributeLabels[key] ?? key)}</span>
-                          <strong>{t(value)}</strong>
+                {groupedSpecs.length > 0 ? (
+                  <div className="spec-groups">
+                    {groupedSpecs.map((group) => (
+                      <div key={group.title} className="spec-group">
+                        <h3 className="spec-group-title">{group.title}</h3>
+                        <div className="spec-table">
+                          {group.items.map(([key, value]) => (
+                            <div key={key}>
+                              <span>{t(attributeLabels[key] ?? key)}</span>
+                              <strong>{t(value)}</strong>
+                            </div>
+                          ))}
                         </div>
-                      )),
-                    )}
+                      </div>
+                    ))}
                   </div>
                 ) : (
                   <p className="small-note">

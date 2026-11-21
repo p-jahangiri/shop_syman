@@ -9,12 +9,19 @@ import {
 } from 'react';
 import { X, LoaderCircle, AlertCircle } from 'lucide-react';
 export function ErrorBox({ error }: { error: unknown }) {
-  return error ? (
+  if (!error) return null;
+  const err = error as { message?: string; detail?: string };
+  const message = err.message || 'عملیات انجام نشد.';
+  const detail = err.detail && err.detail !== message ? err.detail : null;
+  return (
     <div className="error" role="alert">
       <AlertCircle size={18} />
-      <span>{error instanceof Error ? error.message : 'عملیات انجام نشد.'}</span>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        <span>{message}</span>
+        {detail && <span style={{ fontSize: '0.85em', opacity: 0.9 }}>{detail}</span>}
+      </div>
     </div>
-  ) : null;
+  );
 }
 export class PageBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };

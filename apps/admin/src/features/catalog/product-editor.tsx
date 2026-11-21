@@ -10,6 +10,7 @@ import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
 import Alert from '@mui/material/Alert';
 import Typography from '@mui/material/Typography';
+import TextField from '@mui/material/TextField';
 import MenuItem from '@mui/material/MenuItem';
 import Checkbox from '@mui/material/Checkbox';
 import FormControlLabel from '@mui/material/FormControlLabel';
@@ -28,7 +29,14 @@ import {
   Layers3,
   Images,
   ShoppingBag,
+  Trash2,
+  HelpCircle,
+  Link2,
+  Plus,
+  RotateCcw,
+  CheckCircle2,
 } from 'lucide-react';
+import { ProductPicker } from './product-picker';
 import { api, ApiError } from '../../api/api';
 import { ImageEditor } from '../media/media';
 import { ProductVideos } from './product-videos';
@@ -46,6 +54,12 @@ import {
   withDefaultWarranty,
   type WarrantyTemplate,
 } from './warranty-templates';
+import {
+  insuranceLibrarySchema,
+  insuranceTemplatesPath,
+  insuranceTemplatesQuery,
+  type InsuranceTemplate,
+} from './insurance-templates';
 import { useProductCommand } from '../../hooks/use-product-command';
 import { productErrorPaths } from './product-field-errors';
 import {
@@ -58,6 +72,7 @@ import {
   draftFromSimilarProduct,
   draftOfProduct,
   productInput,
+  slugifyText,
   validProductSlug,
   validateProductDraft,
   type ProductDraft,
@@ -99,10 +114,22 @@ const editorSections = [
     hint: 'اولین تصویر، کاور کالا است. ویدیو می‌تواند برای همهٔ کالا یا یک تنوع باشد.',
   },
   {
+    id: 'buying-guide',
+    label: 'راهنمای خرید',
+    icon: HelpCircle,
+    hint: 'پرسش و پاسخ‌ها و نکات راهنمای خرید این کالا را در این بخش مدیریت کنید.',
+  },
+  {
+    id: 'compatible-products',
+    label: 'کالاهای سازگار',
+    icon: Link2,
+    hint: 'کالاها و لوازم جانبی مرتبط را انتخاب کنید تا در بخش «خریدت را کامل کن» نمایش داده شوند.',
+  },
+  {
     id: 'sales',
-    label: 'فروش و انتشار',
+    label: 'فروش و مرجوعی',
     icon: ShoppingBag,
-    hint: 'مشخص کنید کالا در فروشگاه دیده شود و با چه روش‌هایی قابل خرید باشد.',
+    hint: 'مشخص کنید کالا در فروشگاه دیده شود، با چه روش‌هایی قابل خرید باشد و شرایط مرجوعی آن چیست.',
   },
 ] as const;
 type EditorSection = (typeof editorSections)[number]['id'];
@@ -111,8 +138,10 @@ function sectionForError(path: string): EditorSection {
   if (path === 'variants' || path.startsWith('variants.')) return 'variants';
   if (path.startsWith('attribute.') || path === 'attributes') return 'specifications';
   if (/^(images|imageUrls|videos)(\.|$)/.test(path)) return 'media';
+  if (/^(questions|buyingGuide)(\.|$)/.test(path)) return 'buying-guide';
+  if (/^(accessories|compatibleProducts)(\.|$)/.test(path)) return 'compatible-products';
   if (
-    /^(status|purchaseMethods|purchaseMethodIds|chequePlanIds|featured|isDigital)(\.|$)/.test(path)
+    /^(status|purchaseMethods|purchaseMethodIds|chequePlanIds|featured|isDigital|returnPolicy)(\.|$)/.test(path)
   )
     return 'sales';
   return 'identity';
@@ -268,6 +297,54 @@ function ProductEditorForm({
   const defaultWarranty = categoryWarranties.find((entry) =>
     entry.defaultCategoryIds.includes(value.categoryId),
   );
+  const insuranceLibrary = useQuery({
+    queryKey: insuranceTemplatesQuery,
+    queryFn: async ({ signal }) =>
+      insuranceLibrarySchema.parse(await api(insuranceTemplatesPath, { signal })),
+  });
+  const insuranceTemplates = insuranceLibrary.data?.items ?? [];
+  const categoryInsurances = insuranceTemplates.filter((entry) =>
+    entry.categoryIds.includes(value.categoryId),
+  );
+  const categoryAttributes = useMemo(
+    () =>
+      [...(data.categories.find((c) => c.id === value.categoryId)?.attributes ?? [])].sort(
+        (a, b) => a.sortOrder - b.sortOrder,
+      ),
+    [data.categories, value.categoryId],
+  );
+  const groupedCategoryAttributes = useMemo(() => {
+    const groupNameTitle: Record<string, string> = {
+      general: 'مشخصات کلی',
+      display: 'صفحه‌نمایش',
+      screen: 'صفحه‌نمایش',
+      hardware: 'پردازنده و سخت‌افزار',
+      cpu: 'پردازنده',
+      memory: 'حافظه و رم',
+      storage: 'حافظه و رم',
+      camera: 'دوربین',
+      battery: 'باتری و شارژدهی',
+      connectivity: 'ارتباطات و اتصالات',
+      network: 'ارتباطات و شبکه',
+      audio: 'صدا و بلندگو',
+      physical: 'طراحی و بدنه',
+    };
+    const map = new Map<string, typeof categoryAttributes>();
+    for (const rule of categoryAttributes) {
+      const g = (rule.groupName || 'general').trim();
+      if (!map.has(g)) map.set(g, []);
+      map.get(g)!.push(rule);
+    }
+    const result: { groupKey: string; title: string; rules: typeof categoryAttributes }[] = [];
+    for (const [groupKey, rules] of map.entries()) {
+      result.push({
+        groupKey,
+        title: groupNameTitle[groupKey.toLowerCase()] || groupKey,
+        rules: rules.sort((a, b) => a.sortOrder - b.sortOrder),
+      });
+    }
+    return result;
+  }, [categoryAttributes]);
   const initial = useRef(JSON.stringify(value));
   const tabsId = useId();
   const [activeSection, setActiveSection] = useState<EditorSection>('identity');
@@ -277,7 +354,9 @@ function ProductEditorForm({
     [serverErrors, setServerErrors] = useState<ProductFieldErrors>({}),
     [imageBusy, setImageBusy] = useState(false),
     [videoBusy, setVideoBusy] = useState(false),
+    [confirmDelete, setConfirmDelete] = useState(false),
     [discard, setDiscard] = useState(false);
+  const slugManual = useRef(Boolean(item?.slug));
   const [quick, setQuick] = useState<'category' | 'brand' | null>(null),
     [settings, setSettings] = useState(false),
     [generator, setGenerator] = useState(false),
@@ -302,6 +381,31 @@ function ProductEditorForm({
   useEffect(() => {
     content.current?.scrollTo({ top: 0 });
   }, [activeSection]);
+  useEffect(() => {
+    if (!item?.id) return;
+    let active = true;
+    api<{ document?: { draftJson?: string } }>(`/admin/content/product-help/fa/${item.id}`)
+      .then((res) => {
+        if (!active || !res?.document?.draftJson) return;
+        try {
+          const parsed = JSON.parse(res.document.draftJson);
+          if (parsed) {
+            setValue((old) => ({
+              ...old,
+              buyingGuideQuestions: parsed.questions ?? old.buyingGuideQuestions ?? [],
+              compatibleProductIds: parsed.accessoryIds ?? old.compatibleProductIds ?? [],
+              accessoriesEnabled: parsed.accessoriesEnabled ?? old.accessoriesEnabled ?? true,
+            }));
+          }
+        } catch {
+          // ignore parsing error
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [item?.id]);
   useEffect(() => {
     if (!focusRequest) return;
     const frame = requestAnimationFrame(() => focusField(content.current, focusRequest.path));
@@ -426,6 +530,29 @@ function ProductEditorForm({
         productId: value.id ?? null,
         product: productInput(value),
       });
+      const effectiveId = result.productId || value.id;
+      if (effectiveId && (value.buyingGuideQuestions?.length || value.compatibleProductIds?.length)) {
+        try {
+          await api(`/admin/content/product-help-${effectiveId}/fa`, {
+            method: 'PUT',
+            body: JSON.stringify({
+              version: null,
+              content: {
+                accessoriesEnabled: value.accessoriesEnabled ?? true,
+                accessoryIds: value.compatibleProductIds ?? [],
+                questions: (value.buyingGuideQuestions ?? []).filter((q) => q.question.trim()),
+                isDemo: false,
+              },
+            }),
+          });
+          await api(`/admin/content/product-help-${effectiveId}/fa/publish`, {
+            method: 'POST',
+            body: JSON.stringify({ version: null }),
+          });
+        } catch {
+          /* CMS product help save is best-effort alongside catalog save */
+        }
+      }
       if (result.productId) onSaved(result.productId);
     } catch (error) {
       if (error instanceof ApiError) {
@@ -626,7 +753,15 @@ function ProductEditorForm({
                         path="nameFa"
                         value={value.nameFa}
                         error={errors.nameFa}
-                        onChange={(e) => change({ nameFa: e.target.value })}
+                        onChange={(e) => {
+                          const nextName = e.target.value;
+                          const patch: Partial<ProductDraft> = { nameFa: nextName };
+                          if (!slugManual.current) {
+                            const auto = slugifyText(value.nameEn.trim() || nextName);
+                            if (auto) patch.slug = auto;
+                          }
+                          change(patch);
+                        }}
                         slotProps={{ htmlInput: { maxLength: 250 } }}
                       />
                     );
@@ -669,11 +804,21 @@ function ProductEditorForm({
                         {...props}
                         required
                         path="slug"
+                        label="نشانی صفحه (اسلاگ اینترنتی کالا)"
+                        help="آدرس انگلیسی و یکتای صفحهٔ کالا در سایت و موتورهای جست‌وجو (SEO). مثال: samsung-galaxy-a55. با ورود نام کالا، این فیلد خودکار پیشنهاد می‌شود."
                         error={errors.slug}
                         value={value.slug}
-                        onChange={(e) => change({ slug: e.target.value })}
+                        onChange={(e) => {
+                          slugManual.current = true;
+                          change({
+                            slug: e.target.value
+                              .toLowerCase()
+                              .replace(/[\s_]+/g, '-')
+                              .replace(/[^a-z0-9-]/g, ''),
+                          });
+                        }}
                         slotProps={{ htmlInput: { dir: 'ltr', maxLength: 150 } }}
-                        helperText="مثال: samsung-galaxy-a10"
+                        helperText="مسیر صفحه در مرورگر: /products/[نشانی-کالا]"
                       />
                     );
                   if (config.key === 'description')
@@ -717,7 +862,15 @@ function ProductEditorForm({
                           value={value.nameEn}
                           disabled={disabled}
                           error={errors.nameEn}
-                          onChange={(e) => change({ nameEn: e.target.value })}
+                          onChange={(e) => {
+                            const nextEn = e.target.value;
+                            const patch: Partial<ProductDraft> = { nameEn: nextEn };
+                            if (!slugManual.current && nextEn.trim()) {
+                              const auto = slugifyText(nextEn);
+                              if (auto) patch.slug = auto;
+                            }
+                            change(patch);
+                          }}
                           slotProps={{ htmlInput: { dir: 'ltr', maxLength: 250 } }}
                         />
                         <ProductTextField
@@ -741,52 +894,159 @@ function ProductEditorForm({
           {section(
             'specifications',
             field('specifications').label,
-            <Stack spacing={2}>
+            <Stack spacing={2.5}>
               <Typography variant="body2" color="text.secondary">
                 {field('specifications').help}
               </Typography>
+              <Box
+                sx={{
+                  p: 2,
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  borderRadius: 2.5,
+                  bgcolor: 'action.hover',
+                }}
+              >
+                <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1.5 }}>
+                  گارانتی مشترک کالا
+                </Typography>
+                <ProductTextField
+                  label="عنوان گارانتی پیش‌فرض مدل"
+                  path="commonWarrantyFa"
+                  value={value.commonWarrantyFa ?? ''}
+                  disabled={disabled}
+                  select
+                  help="انتخاب گارانتی از الگوهای موجود. این گارانتی به عنوان پیش‌فرض به تمام تنوع‌ها نسبت داده می‌شود."
+                  helperText="این گارانتی در صفحهٔ کالا کنار مشخصات نمایش داده شده و به تنوع‌های تازه اختصاص می‌یابد."
+                  onChange={(e) => {
+                    const nextW = e.target.value;
+                    change({
+                      commonWarrantyFa: nextW,
+                      variants: value.variants.map((v) => ({
+                        ...v,
+                        warrantyFa:
+                          v.warrantyFa && v.warrantyFa !== value.commonWarrantyFa
+                            ? v.warrantyFa
+                            : nextW,
+                      })),
+                    });
+                  }}
+                >
+                  <MenuItem value="">بدون گارانتی</MenuItem>
+                  {templates.map((tpl) => (
+                    <MenuItem key={tpl.id} value={tpl.nameFa}>
+                      {tpl.nameFa}
+                    </MenuItem>
+                  ))}
+                  {value.commonWarrantyFa && !templates.some((t) => t.nameFa === value.commonWarrantyFa) && (
+                    <MenuItem value={value.commonWarrantyFa}>
+                      {value.commonWarrantyFa} (سفارشی)
+                    </MenuItem>
+                  )}
+                </ProductTextField>
+                {insuranceTemplates.length > 0 && (
+                  <Box sx={{ mt: 2 }}>
+                    <ProductTextField
+                      label="بسته بیمه پیش‌فرض مدل"
+                      path="commonInsurance"
+                      value=""
+                      select
+                      disabled={disabled}
+                      help="انتخاب بسته بیمه از الگوهای تعریف‌شده"
+                      onChange={(e) => {
+                        const ins = insuranceTemplates.find((t) => t.id === e.target.value);
+                        if (ins) {
+                          const insuranceAttr = data.attributes.find((a) => a.key === 'insurance');
+                          if (insuranceAttr) {
+                            change({
+                              attributes: replaceValue(value.attributes, insuranceAttr.id, {
+                                attributeId: insuranceAttr.id,
+                                textFa: ins.nameFa,
+                                textEn: ins.nameEn,
+                              }),
+                            });
+                          }
+                        }
+                      }}
+                    >
+                      <MenuItem value="">انتخاب بسته بیمه</MenuItem>
+                      {insuranceTemplates.map((tpl) => (
+                        <MenuItem key={tpl.id} value={tpl.id}>
+                          {tpl.nameFa}
+                        </MenuItem>
+                      ))}
+                    </ProductTextField>
+                  </Box>
+                )}
+              </Box>
               {!value.categoryId ? (
                 <Alert severity="info">
                   ابتدا دستهٔ کالا را انتخاب کنید تا فیلدهای مربوط به آن نمایش داده شوند.
                 </Alert>
               ) : (
-                <Box
-                  sx={{
-                    display: 'grid',
-                    gridTemplateColumns: { xs: '1fr', md: '1fr 1fr', lg: '1fr 1fr 1fr' },
-                    gap: 2,
-                  }}
-                >
-                  {[...(data.categories.find((c) => c.id === value.categoryId)?.attributes ?? [])]
-                    .sort((a, b) => a.sortOrder - b.sortOrder)
-                    .map((rule) => {
-                      const definition = data.attributes.find((a) => a.id === rule.attributeId);
-                      return definition ? (
-                        <ProductAttributeField
-                          key={rule.attributeId}
-                          definition={definition}
-                          disabled={disabled}
-                          value={value.attributes.find((a) => a.attributeId === rule.attributeId)}
-                          path={'attribute.' + rule.attributeId}
-                          error={errors['attribute.' + rule.attributeId]}
-                          required={rule.isRequired && value.status === 'Published'}
-                          help={
-                            definition.key === 'insurance'
-                              ? 'پوشش مشترک کالا، کنار گارانتی در فروشگاه نمایش داده می‌شود. برای یک تنوع می‌توانید پوشش جداگانه انتخاب کنید.'
-                              : undefined
-                          }
-                          onChange={(next) =>
-                            change(
-                              {
-                                attributes: replaceValue(value.attributes, rule.attributeId, next),
-                              },
-                              ['attribute.' + rule.attributeId],
-                            )
-                          }
-                        />
-                      ) : null;
-                    })}
-                </Box>
+                <Stack spacing={2}>
+                  {groupedCategoryAttributes.map(({ groupKey, title, rules }) => (
+                    <Box
+                      key={groupKey}
+                      sx={{
+                        p: 2,
+                        border: '1px solid',
+                        borderColor: 'divider',
+                        borderRadius: 2.5,
+                        bgcolor: 'background.paper',
+                      }}
+                    >
+                      <Typography
+                        variant="subtitle2"
+                        sx={{
+                          fontWeight: 700,
+                          mb: 1.5,
+                          pb: 1,
+                          borderBottom: '1px solid',
+                          borderColor: 'divider',
+                          color: 'primary.main',
+                        }}
+                      >
+                        {title}
+                      </Typography>
+                      <Box
+                        sx={{
+                          display: 'grid',
+                          gridTemplateColumns: { xs: '1fr', md: '1fr 1fr', lg: '1fr 1fr 1fr' },
+                          gap: 2,
+                        }}
+                      >
+                        {rules.map((rule) => {
+                          const definition = data.attributes.find((a) => a.id === rule.attributeId);
+                          return definition ? (
+                            <ProductAttributeField
+                              key={rule.attributeId}
+                              definition={definition}
+                              disabled={disabled}
+                              value={value.attributes.find((a) => a.attributeId === rule.attributeId)}
+                              path={'attribute.' + rule.attributeId}
+                              error={errors['attribute.' + rule.attributeId]}
+                              required={rule.isRequired && value.status === 'Published'}
+                              help={
+                                definition.key === 'insurance'
+                                  ? 'پوشش مشترک کالا، کنار گارانتی در فروشگاه نمایش داده می‌شود. برای یک تنوع می‌توانید پوشش جداگانه انتخاب کنید.'
+                                  : undefined
+                              }
+                              onChange={(next) =>
+                                change(
+                                  {
+                                    attributes: replaceValue(value.attributes, rule.attributeId, next),
+                                  },
+                                  ['attribute.' + rule.attributeId],
+                                )
+                              }
+                            />
+                          ) : null;
+                        })}
+                      </Box>
+                    </Box>
+                  ))}
+                </Stack>
               )}
               <Button
                 disabled={disabled}
@@ -913,6 +1173,148 @@ function ProductEditorForm({
             </Stack>,
           )}
           {section(
+            'buying-guide',
+            'راهنمای خرید و پرسش و پاسخ',
+            <Stack spacing={2.5}>
+              <Typography variant="body2" color="text.secondary">
+                پرسش‌ها و پاسخ‌های متداول راهنمای خرید این کالا را در این بخش مدیریت کنید. این موارد مستقیماً در صفحهٔ فروشگاه نمایش داده می‌شوند.
+              </Typography>
+              <Box>
+                {(!value.buyingGuideQuestions || value.buyingGuideQuestions.length === 0) ? (
+                  <Alert severity="info" sx={{ mb: 2 }}>
+                    هنوز پرسش یا راهنمایی برای این کالا ثبت نشده است. با دکمهٔ زیر اولین مورد را اضافه کنید.
+                  </Alert>
+                ) : (
+                  <Stack spacing={2} sx={{ mb: 2 }}>
+                    {value.buyingGuideQuestions.map((q, idx) => (
+                      <Box
+                        key={idx}
+                        sx={{
+                          p: 2,
+                          border: '1px solid',
+                          borderColor: 'divider',
+                          borderRadius: 2,
+                          bgcolor: 'background.paper',
+                        }}
+                      >
+                        <Stack spacing={1.5}>
+                          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                              پرسش {idx + 1}
+                            </Typography>
+                            <Button
+                              size="small"
+                              color="error"
+                              startIcon={<Trash2 size={15} />}
+                              disabled={disabled}
+                              onClick={() => {
+                                const next = [...(value.buyingGuideQuestions ?? [])];
+                                next.splice(idx, 1);
+                                change({ buyingGuideQuestions: next });
+                              }}
+                            >
+                              حذف
+                            </Button>
+                          </Box>
+                          <TextField
+                            label="عنوان پرسش یا سرفصل راهنمای خرید"
+                            fullWidth
+                            size="small"
+                            value={q.question}
+                            disabled={disabled}
+                            placeholder="مثلاً: آیا این مدل از شارژ سریع پشتیبانی می‌کند؟"
+                            onChange={(e) => {
+                              const next = [...(value.buyingGuideQuestions ?? [])];
+                              next[idx] = { ...next[idx], question: e.target.value };
+                              change({ buyingGuideQuestions: next });
+                            }}
+                          />
+                          <TextField
+                            label="پاسخ یا توضیح راهنمای خرید"
+                            fullWidth
+                            multiline
+                            minRows={2}
+                            value={q.answer}
+                            disabled={disabled}
+                            placeholder="توضیح کامل جهت راهنمایی خریدار…"
+                            onChange={(e) => {
+                              const next = [...(value.buyingGuideQuestions ?? [])];
+                              next[idx] = { ...next[idx], answer: e.target.value };
+                              change({ buyingGuideQuestions: next });
+                            }}
+                          />
+                        </Stack>
+                      </Box>
+                    ))}
+                  </Stack>
+                )}
+                <Button
+                  variant="outlined"
+                  startIcon={<Plus size={16} />}
+                  disabled={disabled}
+                  onClick={() => {
+                    const next = [...(value.buyingGuideQuestions ?? []), { question: '', answer: '' }];
+                    change({ buyingGuideQuestions: next });
+                  }}
+                >
+                  افزودن پرسش و پاسخ راهنمای خرید
+                </Button>
+              </Box>
+            </Stack>,
+          )}
+          {section(
+            'compatible-products',
+            'کالاهای سازگار و لوازم جانبی',
+            <Stack spacing={2.5}>
+              <Typography variant="body2" color="text.secondary">
+                کالاها و لوازم جانبی سازگار با این مدل را انتخاب کنید تا در بخش «خریدت را کامل کن» در صفحهٔ کالا برای مشتری نمایش داده شوند.
+              </Typography>
+              <Box sx={{ mb: 1.5 }}>
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={value.accessoriesEnabled ?? true}
+                      disabled={disabled}
+                      onChange={(e) => change({ accessoriesEnabled: e.target.checked })}
+                    />
+                  }
+                  label="نمایش بخش کالاهای سازگار در صفحهٔ فروشگاه"
+                />
+              </Box>
+              {(value.compatibleProductIds && value.compatibleProductIds.length > 0) && (
+                <Box sx={{ mb: 2 }}>
+                  <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 700 }}>
+                    کالاهای انتخاب‌شده ({value.compatibleProductIds.length} مورد):
+                  </Typography>
+                  <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                    {value.compatibleProductIds.map((pId) => (
+                      <Chip
+                        key={pId}
+                        label={`کد کالا: ${pId.slice(0, 8)}…`}
+                        color="primary"
+                        variant="outlined"
+                        disabled={disabled}
+                        onDelete={() => {
+                          change({
+                            compatibleProductIds: (value.compatibleProductIds ?? []).filter((id) => id !== pId),
+                          });
+                        }}
+                      />
+                    ))}
+                  </Stack>
+                </Box>
+              )}
+              <ProductPicker
+                value={value.compatibleProductIds ?? []}
+                maximum={8}
+                excluded={item?.id}
+                label="جست‌وجو و انتخاب کالاهای سازگار (حداکثر ۸ مورد)"
+                onChange={(nextIds) => change({ compatibleProductIds: nextIds })}
+                disabled={disabled}
+              />
+            </Stack>,
+          )}
+          {section(
             'sales',
             'انتشار و روش‌های خرید',
             <Stack spacing={2.5}>
@@ -1004,31 +1406,114 @@ function ProductEditorForm({
               {methods.some(
                 (m) => m.kind === 'cheque' && value.purchaseMethodIds.includes(m.id),
               ) && (
-                <ProductTextField
-                  label="طرح‌های چکی قابل انتخاب"
+                <ProductField
+                  label="طرح‌های چکی قابل انتخاب برای این کالا"
                   path="chequePlanIds"
                   error={errors.chequePlanIds}
-                  select
-                  value={value.chequePlanIds}
-                  disabled={disabled}
-                  slotProps={{ select: { multiple: true } }}
-                  help="فقط طرح‌های فعال در خرید قابل استفاده‌اند؛ خاموش‌بودن روش چکی آن را در فروشگاه پنهان می‌کند."
-                  onChange={(e) =>
-                    change({
-                      chequePlanIds:
-                        typeof e.target.value === 'string'
-                          ? e.target.value.split(',')
-                          : e.target.value,
-                    })
-                  }
+                  help="ادمین می‌تواند یک یا چند طرح اقساطی فعال را برای این کالا انتخاب کند. هر آیتم انتخاب‌شده با دکمهٔ ضربدر قابل حذف است."
                 >
-                  {plans.map((plan) => (
-                    <MenuItem key={plan.id} value={plan.id}>
-                      {plan.nameFa + (!plan.enabled ? ' (غیرفعال)' : '')}
-                    </MenuItem>
-                  ))}
-                </ProductTextField>
+                  {() => (
+                    <Box sx={{ width: '100%' }}>
+                      {value.chequePlanIds.length > 0 && (
+                        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mb: 1.5 }}>
+                          {value.chequePlanIds.map((planId) => {
+                            const plan = plans.find((p) => p.id === planId);
+                            return (
+                              <Chip
+                                key={planId}
+                                label={plan ? plan.nameFa + (!plan.enabled ? ' (غیرفعال)' : '') : planId}
+                                color={plan?.enabled ? 'primary' : 'default'}
+                                variant="filled"
+                                onDelete={
+                                  disabled
+                                    ? undefined
+                                    : () =>
+                                        change(
+                                          {
+                                            chequePlanIds: value.chequePlanIds.filter(
+                                              (id) => id !== planId,
+                                            ),
+                                          },
+                                          ['chequePlanIds'],
+                                        )
+                                }
+                              />
+                            );
+                          })}
+                        </Stack>
+                      )}
+                      <TextField
+                        select
+                        fullWidth
+                        size="small"
+                        disabled={disabled}
+                        label="افزودن طرح اقساطی به این کالا"
+                        value=""
+                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                          const nextId = e.target.value;
+                          if (nextId && !value.chequePlanIds.includes(nextId)) {
+                            change(
+                              { chequePlanIds: [...value.chequePlanIds, nextId] },
+                              ['chequePlanIds'],
+                            );
+                          }
+                        }}
+                      >
+                        <MenuItem value="" disabled>
+                          طرح اقساطی را برای افزودن انتخاب کنید…
+                        </MenuItem>
+                        {plans.map((plan) => (
+                          <MenuItem
+                            key={plan.id}
+                            value={plan.id}
+                            disabled={value.chequePlanIds.includes(plan.id)}
+                          >
+                            {plan.nameFa +
+                              (!plan.enabled ? ' (غیرفعال)' : '') +
+                              (value.chequePlanIds.includes(plan.id) ? ' (قبلاً افزوده شده)' : '')}
+                          </MenuItem>
+                        ))}
+                      </TextField>
+                    </Box>
+                  )}
+                </ProductField>
               )}
+              <Box
+                sx={{
+                  p: 2,
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  borderRadius: 2.5,
+                  bgcolor: 'action.hover',
+                }}
+              >
+                <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                  شرایط مرجوعی کالا (اولویت ۴ سطحی)
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                  اولویت تعیین شرایط: کالا ← برند ← دسته‌بندی ← پیش‌فرض کل فروشگاه
+                </Typography>
+                <ProductTextField
+                  label="متن شرایط مرجوعی اختصاصی این کالا (اختیاری)"
+                  path="returnPolicyFa"
+                  multiline
+                  minRows={2}
+                  value={value.returnPolicyFa ?? ''}
+                  disabled={disabled}
+                  placeholder="اگر این مدل شرایط مرجوعی خاصی دارد، اینجا وارد کنید؛ در غیر این صورت خالی بگذارید تا طبق اولویت از برند یا دسته یا پیش‌فرض ارث‌بری کند."
+                  onChange={(e) => change({ returnPolicyFa: e.target.value })}
+                />
+                <Box sx={{ mt: 1.5, p: 1.5, borderRadius: 2, bgcolor: 'background.paper', border: '1px dashed', borderColor: 'divider' }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5, fontWeight: 700 }}>
+                    پیش‌نمایش شرایط فعال برای این کالا:
+                  </Typography>
+                  <Typography variant="body2" sx={{ color: value.returnPolicyFa?.trim() ? 'primary.main' : 'text.primary' }}>
+                    {value.returnPolicyFa?.trim()
+                      ? `✓ فعال از سطح کالا: ${value.returnPolicyFa.trim()}`
+                      : '✓ فعال از سطح ارث‌بری (برند / دسته‌بندی / پیش‌فرض فروشگاه): ۷ روز مهلت بازگشت در صورت عدم تطابق کالا یا عیب فنی.'}
+                  </Typography>
+                </Box>
+              </Box>
               <Alert
                 severity="info"
                 action={
@@ -1085,6 +1570,17 @@ function ProductEditorForm({
             <Button disabled={disabled} onClick={close}>
               انصراف
             </Button>
+            {item && (
+              <Button
+                color="error"
+                variant="outlined"
+                disabled={disabled}
+                startIcon={<Trash2 size={16} />}
+                onClick={() => setConfirmDelete(true)}
+              >
+                حذف کالا
+              </Button>
+            )}
             {dirty && (
               <Typography
                 variant="caption"
@@ -1115,6 +1611,50 @@ function ProductEditorForm({
           </Button>
         </Stack>
       </DialogActions>
+      {confirmDelete && item && (
+        <Dialog open onClose={() => setConfirmDelete(false)} maxWidth="xs">
+          <DialogTitle sx={{ color: 'error.main', fontWeight: 700 }}>
+            حذف کالا از فروشگاه
+          </DialogTitle>
+          <DialogContent>
+            <Typography variant="body2">
+              آیا از حذف و بایگانی کالای <strong>{value.nameFa || value.slug}</strong> مطمئن هستید؟
+            </Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+              این کالا از دید مشتریان در فروشگاه خارج می‌شود و وضعیت آن به بایگانی تغییر می‌کند.
+            </Typography>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setConfirmDelete(false)}>انصراف</Button>
+            <Button
+              color="error"
+              variant="contained"
+              disabled={disabled}
+              onClick={async () => {
+                try {
+                  await command.send(
+                    'archive',
+                    item.id,
+                    {
+                      productId: item.id,
+                      version: item.version,
+                      restore: false,
+                    },
+                    'archive',
+                  );
+                  setConfirmDelete(false);
+                  onSaved(item.id);
+                  onClose();
+                } catch (e) {
+                  command.setError(e instanceof Error ? e : new Error('خطا در حذف کالا'));
+                }
+              }}
+            >
+              تأیید و حذف کالا
+            </Button>
+          </DialogActions>
+        </Dialog>
+      )}
       {quick && (
         <ProductQuickCreate
           kind={quick}
@@ -1157,7 +1697,8 @@ function ProductEditorForm({
           value={variant}
           data={data}
           categoryId={value.categoryId}
-          warranties={categoryWarranties}
+          warranties={categoryWarranties.length ? categoryWarranties : templates}
+          insurances={categoryInsurances.length ? categoryInsurances : insuranceTemplates}
           methods={methods}
           errors={errors}
           disabled={disabled}
@@ -1193,6 +1734,7 @@ function VariantDetails({
   data,
   categoryId,
   warranties,
+  insurances,
   methods,
   errors,
   fields,
@@ -1204,6 +1746,7 @@ function VariantDetails({
   data: Catalog;
   categoryId: string;
   warranties: WarrantyTemplate[];
+  insurances: InsuranceTemplate[];
   methods: PurchaseMethod[];
   errors: ProductFieldErrors;
   fields: FormFieldsConfiguration['fields'];
@@ -1334,22 +1877,53 @@ function VariantDetails({
             </Stack>
           )}
           {variantFields.map((definition) => (
-            <ProductAttributeField
-              key={definition.id}
-              definition={definition}
-              disabled={disabled}
-              value={value.attributes.find((a) => a.attributeId === definition.id)}
-              path={root + 'attribute.' + definition.id}
-              error={errors[root + 'attribute.' + definition.id]}
-              help={
-                definition.key === 'insurance'
-                  ? 'اگر خالی بماند، بیمهٔ تعریف‌شده برای کالای مادر نمایش داده می‌شود.'
-                  : undefined
-              }
-              onChange={(next) =>
-                onChange({ attributes: replaceValue(value.attributes, definition.id, next) })
-              }
-            />
+            <Box key={definition.id}>
+              {definition.key === 'insurance' && insurances.length > 0 && (
+                <ProductTextField
+                  label="انتخاب از بسته‌های بیمه"
+                  help="انتخاب بسته بیمه مقدار این ویژگی را پر می‌کند."
+                  path={root + 'insuranceTemplate'}
+                  value=""
+                  select
+                  disabled={disabled}
+                  sx={{ mb: 1.5 }}
+                  onChange={(event) => {
+                    const sel = insurances.find((entry) => entry.id === event.target.value);
+                    if (sel) {
+                      onChange({
+                        attributes: replaceValue(value.attributes, definition.id, {
+                          attributeId: definition.id,
+                          textFa: sel.nameFa,
+                          textEn: sel.nameEn,
+                        }),
+                      });
+                    }
+                  }}
+                >
+                  <MenuItem value="">انتخاب بسته</MenuItem>
+                  {insurances.map((entry) => (
+                    <MenuItem key={entry.id} value={entry.id}>
+                      {entry.nameFa}
+                    </MenuItem>
+                  ))}
+                </ProductTextField>
+              )}
+              <ProductAttributeField
+                definition={definition}
+                disabled={disabled}
+                value={value.attributes.find((a) => a.attributeId === definition.id)}
+                path={root + 'attribute.' + definition.id}
+                error={errors[root + 'attribute.' + definition.id]}
+                help={
+                  definition.key === 'insurance'
+                    ? 'اگر خالی بماند، بیمهٔ تعریف‌شده برای کالای مادر نمایش داده می‌شود.'
+                    : undefined
+                }
+                onChange={(next) =>
+                  onChange({ attributes: replaceValue(value.attributes, definition.id, next) })
+                }
+              />
+            </Box>
           ))}
           <Box sx={{ gridColumn: '1/-1' }}>
             <ProductTextField

@@ -29,6 +29,9 @@ export const staffPasswordSchema = z
   .refine((value) => validUnicode(value), 'رمز دارای نویسهٔ نامعتبر است.');
 export const initialStaffPasswordSchema = z
   .object({
+    displayName: z.string().trim().min(3, 'نام و نام خانوادگی را به طور کامل وارد کنید.').max(100),
+    phoneNumber: z.string().regex(/^09\d{9}$/, 'شماره همراه معتبر وارد کنید (مثال: ۰۹۱۲۳۴۵۶۷۸۹).'),
+    email: z.string().email('ایمیل معتبر وارد کنید.'),
     newPassword: staffPasswordSchema,
     confirmPassword: z.string(),
   })
@@ -36,22 +39,23 @@ export const initialStaffPasswordSchema = z
     message: 'تکرار رمز یکسان نیست.',
     path: ['confirmPassword'],
   });
-export const createStaffFormSchema = z.object({
-  userName: z
-    .string()
-    .regex(
-      /^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/,
-      'نام کاربری ۳ تا ۶۴ نویسهٔ انگلیسی، عدد، نقطه، خط تیره یا زیرخط است.',
-    ),
-  displayName: z
-    .string()
-    .trim()
-    .min(1, 'نام همکار را وارد کنید.')
-    .max(200)
-    .refine((value) => validUnicode(value, true), 'نام معتبر نیست.'),
-  email: z.union([z.literal(''), z.email().max(256)]),
-  initialPassword: staffPasswordSchema,
-});
+export const createStaffFormSchema = z
+  .object({
+    userName: z
+      .string()
+      .regex(
+        /^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/,
+        'نام کاربری ۳ تا ۶۴ نویسهٔ انگلیسی، عدد، نقطه، خط تیره یا زیرخط است.',
+      ),
+    displayName: z.string().trim().max(200).optional(),
+    email: z.union([z.literal(''), z.string().email().max(256)]).optional(),
+    initialPassword: staffPasswordSchema,
+    confirmPassword: z.string(),
+  })
+  .refine((value) => value.initialPassword === value.confirmPassword, {
+    message: 'تکرار رمز عبور موقت یکسان نیست.',
+    path: ['confirmPassword'],
+  });
 export const staffCreationSchema = z
   .object({
     schemaVersion: z.literal(1),
@@ -81,7 +85,7 @@ export function staffCreationPayload(
   return {
     requestId: z.uuid().parse(requestId),
     userName: values.userName.toLowerCase(),
-    displayName: values.displayName,
+    displayName: values.displayName || values.userName,
     initialPassword: values.initialPassword,
     roles: staffRolesPayload(selected, roles),
     ...(values.email ? { email: values.email } : {}),

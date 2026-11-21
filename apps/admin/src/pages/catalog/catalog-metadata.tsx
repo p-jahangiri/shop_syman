@@ -116,7 +116,19 @@ function tableColumns(kind: MetadataKind): WorkspaceColumn<MetadataRow, Metadata
       mobilePriority: 'primary',
       tooltip: (row) => (row.english ? row.name + ' · ' + row.english : row.name),
       formatter: (row) => (
-        <span className="catalog-meta-record">
+        <span
+          className="catalog-meta-record"
+          style={
+            kind === 'categories' && row.relationId && row.relationId !== 'root'
+              ? { paddingRight: '16px' }
+              : undefined
+          }
+        >
+          {kind === 'categories' && row.relationId && row.relationId !== 'root' && (
+            <span style={{ color: 'var(--text-muted, #777)', marginLeft: '4px', fontWeight: 'bold' }}>
+              ↳
+            </span>
+          )}
           {row.image && imagePreviewUrl(row.image) && (
             <img src={imagePreviewUrl(row.image)} alt="" loading="lazy" />
           )}

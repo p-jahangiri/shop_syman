@@ -35,8 +35,10 @@ export const layoutAppearanceChoices = [
     hint: 'ظاهر کارت‌های خانه، کاتالوگ و پیشنهادهای مرتبط را تغییر می‌دهد.',
     options: [
       { value: 'classic', label: 'کلاسیک' },
+      { value: 'compact', label: 'فشرده و کوچک (اسکرول کمتر)' },
       { value: 'outline', label: 'قاب‌دار' },
       { value: 'editorial', label: 'تصویر لب‌به‌لب' },
+      { value: 'minimal', label: 'مینیمال' },
     ],
   },
   {

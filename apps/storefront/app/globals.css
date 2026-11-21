@@ -2247,6 +2247,23 @@ textarea::placeholder {
   font-weight: 600;
   margin-bottom: 22px;
 }
+.spec-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  max-width: 780px;
+}
+.spec-group-title {
+  font-size: 13px;
+  font-weight: 700;
+  margin: 0 0 10px;
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+}
 .spec-table {
   max-width: 780px;
   display: flex;

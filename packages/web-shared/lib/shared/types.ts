@@ -13,7 +13,8 @@ export interface SiteAppearance {
   motionBanners?: boolean;
   motionCards?: boolean;
   motionSidebar?: boolean;
-  cards?: 'classic' | 'outline' | 'editorial';
+  cards?: 'classic' | 'outline' | 'editorial' | 'compact' | 'minimal';
+  categoryCardStyles?: Record<string, 'classic' | 'outline' | 'editorial' | 'compact' | 'minimal'>;
   navigation?: 'links' | 'pills';
   heroLayout?: 'split' | 'compact';
   stickyHeader?: boolean;
@@ -53,6 +54,7 @@ export interface Product {
   variants: Variant[];
   purchaseMethodIds: string[];
   chequePlanIds?: string[];
+  returnPolicy?: string;
 }
 export interface Category {
   key: CategoryKey;
@@ -60,6 +62,7 @@ export interface Category {
   description: string;
   image: string;
   icon?: string;
+  parentId?: string | null;
   filters: { key: string; label: string }[];
   attributeRules?: {
     key: string;

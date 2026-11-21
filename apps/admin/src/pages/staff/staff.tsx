@@ -3,7 +3,7 @@ import { StaffRoleChoices } from '../../features/staff/staff-role-choices';
 import { StaffCreate } from '../../features/staff/staff-create';
 import { AdminFilterForm } from '../../components/filters/admin-filters';
 import { useRef, useState } from 'react';
-import { ArrowLeft, History, RefreshCw, ShieldCheck, UserPlus, Users } from 'lucide-react';
+import { ArrowLeft, History, RefreshCw, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, save, ApiError } from '../../api/api';
 import { Busy, Check, ErrorBox, Field, Modal } from '../../components/ui';
@@ -73,6 +73,9 @@ export function StaffPage({ viewerId, writable }: { viewerId: string; writable: 
   const [creationBusy, setCreationBusy] = useState(false);
   const [accessBusy, setAccessBusy] = useState(false);
   const [selected, setSelected] = useState<string | null>();
+  const [deletingStaff, setDeletingStaff] = useState<StaffRow | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<unknown>();
   const page = pages.at(-1)!;
   const catalog = useQuery({
     queryKey: ['admin', 'staff-roles'],
@@ -121,6 +124,26 @@ export function StaffPage({ viewerId, writable }: { viewerId: string; writable: 
   const rows = list.data?.items;
   const activeCount = rows?.filter((row) => row.isActive).length;
   const needsSetup = rows?.filter((row) => row.isActive && !staffSignIn(row).ready).length;
+
+  async function confirmDeleteStaff() {
+    if (!deletingStaff || deleteBusy) return;
+    setDeleteBusy(true);
+    setDeleteError(undefined);
+    try {
+      const value = {
+        roles: deletingStaff.roles,
+        isActive: false,
+        version: deletingStaff.version,
+      };
+      await save<unknown>(`/admin/staff/${encodeURIComponent(deletingStaff.id)}`, value, 'PUT');
+      setDeletingStaff(null);
+      refresh();
+    } catch (err) {
+      setDeleteError(err);
+    } finally {
+      setDeleteBusy(false);
+    }
+  }
   return (
     <section className="staff-page staff-workspace">
       <header className="panel staff-workspace-intro">
@@ -320,13 +343,30 @@ export function StaffPage({ viewerId, writable }: { viewerId: string; writable: 
                             </time>
                           </td>
                           <td>
-                            <button
-                              className="row-action"
-                              onClick={() => setSelected(row.id)}
-                              aria-label={'پروندهٔ ' + (row.displayName || row.userName)}
-                            >
-                              پرونده <ArrowLeft size={15} aria-hidden="true" />
-                            </button>
+                            <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                              <button
+                                className="row-action"
+                                onClick={() => setSelected(row.id)}
+                                aria-label={'پروندهٔ ' + (row.displayName || row.userName)}
+                              >
+                                پرونده <ArrowLeft size={15} aria-hidden="true" />
+                              </button>
+                              {writable && row.id.toLowerCase() !== viewerId.toLowerCase() && (
+                                <button
+                                  type="button"
+                                  className="row-action danger-action"
+                                  style={{
+                                    color: 'var(--danger, #ef4444)',
+                                    borderColor: 'color-mix(in oklch, var(--danger, #ef4444) 35%, var(--border))',
+                                  }}
+                                  onClick={() => setDeletingStaff(row)}
+                                  title="حذف همکار"
+                                  aria-label={'حذف همکار ' + (row.displayName || row.userName)}
+                                >
+                                  <Trash2 size={14} aria-hidden="true" />
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       );
@@ -377,6 +417,42 @@ export function StaffPage({ viewerId, writable }: { viewerId: string; writable: 
               refresh();
             }}
           />
+        </Modal>
+      )}
+      {deletingStaff && (
+        <Modal
+          title="حذف حساب و سلب دسترسی همکار"
+          preventClose={deleteBusy}
+          onClose={() => setDeletingStaff(null)}
+        >
+          <div className="staff-delete-modal">
+            <ErrorBox error={deleteError} />
+            <p style={{ margin: '0.75rem 0', fontSize: '1rem', lineHeight: '1.6' }}>
+              آیا از حذف دسترسی و غیرفعال‌سازی حساب همکار{' '}
+              <strong>{deletingStaff.displayName || deletingStaff.userName}</strong> اطمینان دارید؟
+            </p>
+            <p className="notice" role="alert" style={{ margin: '0.75rem 0' }}>
+              با این اقدام، حساب کاربری بلافاصله غیرفعال شده و تمامی نشست‌ها و دسترسی‌های این همکار به پنل لغو می‌گردد.
+            </p>
+            <div className="form-actions" style={{ display: 'flex', gap: '0.75rem', marginTop: '1.5rem', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                disabled={deleteBusy}
+                onClick={() => setDeletingStaff(null)}
+              >
+                انصراف
+              </button>
+              <button
+                type="button"
+                className="danger"
+                style={{ backgroundColor: 'var(--danger, #ef4444)', color: '#ffffff', border: 'none' }}
+                disabled={deleteBusy}
+                onClick={() => void confirmDeleteStaff()}
+              >
+                {deleteBusy ? 'در حال حذف…' : 'تأیید و حذف همکار'}
+              </button>
+            </div>
+          </div>
         </Modal>
       )}
       {selected !== undefined && (

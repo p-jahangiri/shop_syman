@@ -6,6 +6,39 @@ import type { CatalogCondition, CatalogFilters, FacetPage } from '@/lib/catalog/
 import { catalogFilterNeedsSearch } from '@/lib/catalog/catalog-filter-state';
 import { CatalogFilterSection } from './filter-section';
 import { Search } from 'lucide-react';
+const colorPalette: Record<string, string> = {
+  black: '#000000',
+  مشکی: '#000000',
+  سیاه: '#000000',
+  white: '#ffffff',
+  سفید: '#ffffff',
+  gray: '#808080',
+  خاکستری: '#808080',
+  طوسی: '#808080',
+  silver: '#c0c0c0',
+  نقره‌ای: '#c0c0c0',
+  gold: '#ffd700',
+  طلایی: '#ffd700',
+  blue: '#2563eb',
+  آبی: '#2563eb',
+  red: '#dc2626',
+  قرمز: '#dc2626',
+  green: '#16a34a',
+  سبز: '#16a34a',
+  yellow: '#eab308',
+  زرد: '#eab308',
+  purple: '#9333ea',
+  بنفش: '#9333ea',
+  pink: '#ec4899',
+  صورتی: '#ec4899',
+  orange: '#f97316',
+  نارنجی: '#f97316',
+  brown: '#78350f',
+  قهوه‌ای: '#78350f',
+  titanium: '#64748b',
+  تیتانیوم: '#64748b',
+};
+
 type Facet = CatalogFilters['attributes'][number];
 export function CatalogFacet({
   categoryId,
@@ -27,6 +60,7 @@ export function CatalogFacet({
   onLabels: (key: string, labels: Record<string, string>) => void;
 }) {
   const { locale, t, digits } = useI18n();
+  const isColor = facet.key.toLowerCase().includes('color') || /رنگ/i.test(facet.label);
   const [input, setInput] = useState('');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -133,6 +167,11 @@ export function CatalogFacet({
   );
   const pinned = selected.filter((value) => !values.some((v) => v.value === value));
   function checkbox(value: string, label: string, pinned = false) {
+    const colorHex = isColor
+      ? /^#[0-9a-f]{3,6}$/i.test(value)
+        ? value
+        : colorPalette[label.trim().toLowerCase()] || colorPalette[value.trim().toLowerCase()]
+      : null;
     return (
       <label className={`check-label${pinned ? ' facet-pinned' : ''}`} key={value}>
         <input
@@ -141,6 +180,23 @@ export function CatalogFacet({
           checked={selected.includes(value)}
           onChange={() => onToggle(facet.key, value)}
         />
+        {colorHex && (
+          <span
+            className="facet-color-swatch"
+            style={{
+              backgroundColor: colorHex,
+              border: '1px solid var(--border)',
+              boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.1)',
+              width: 14,
+              height: 14,
+              borderRadius: '50%',
+              display: 'inline-block',
+              marginInlineEnd: 6,
+              verticalAlign: 'middle',
+              flexShrink: 0,
+            }}
+          />
+        )}
         <span>{label}</span>
       </label>
     );
@@ -155,7 +211,7 @@ export function CatalogFacet({
           : facet.unit
       }
     >
-      {catalogFilterNeedsSearch(facet.values.length, facet) && (
+      {catalogFilterNeedsSearch(facet.values.length, facet) && !isColor && (
         <label className="filter-search">
           <Search size={15} aria-hidden="true" />
           <input

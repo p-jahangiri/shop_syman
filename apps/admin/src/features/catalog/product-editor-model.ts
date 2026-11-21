@@ -51,12 +51,55 @@ export interface ProductDraft {
   videos: ProductVideo[];
   purchaseMethodIds: string[];
   chequePlanIds: string[];
+  commonWarrantyFa?: string;
+  commonWarrantyEn?: string;
+  returnPolicyFa?: string;
+  returnPolicyEn?: string;
+  buyingGuideQuestions?: Array<{ question: string; answer: string }>;
+  compatibleProductIds?: string[];
+  accessoriesEnabled?: boolean;
 }
 export type ProductFieldErrors = Record<string, string>;
 export function normalizedDigits(value: string) {
   return value
     .replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 1776))
     .replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632));
+}
+export function slugifyText(text: string): string {
+  return text
+    .trim()
+    .toLowerCase()
+    .replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 1776))
+    .replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632))
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .trim()
+    .replace(/[\s_]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 150);
+}
+export function calculateDiscountPercent(
+  priceToman: string,
+  referencePriceToman: string,
+): number | null {
+  const price = tomanToRial(priceToman);
+  const ref = tomanToRial(referencePriceToman);
+  if (!price || !ref) return null;
+  const p = BigInt(price);
+  const r = BigInt(ref);
+  if (r <= p || r === 0n) return null;
+  const percent = Number(((r - p) * 100n) / r);
+  return percent > 0 && percent < 100 ? percent : null;
+}
+export function priceFromDiscountPercent(
+  referencePriceToman: string,
+  percent: number,
+): string | null {
+  const ref = tomanToRial(referencePriceToman);
+  if (!ref || percent <= 0 || percent >= 100) return null;
+  const r = BigInt(ref);
+  const p = (r * BigInt(100 - percent)) / 100n;
+  return rialToToman(p.toString());
 }
 export function tomanToRial(value: string): string | null {
   const clean = normalizedDigits(value)
@@ -141,6 +184,13 @@ export function draftOfProduct(
       ? item.purchaseMethods.map((m) => m.methodId)
       : methods.filter((m) => m.enabled && m.kind === 'online').map((m) => m.id),
     chequePlanIds: item?.creditPlans.map((p) => p.planId) ?? [],
+    commonWarrantyFa: item?.variants[0]?.warrantyFa ?? '',
+    commonWarrantyEn: item?.variants[0]?.warrantyEn ?? '',
+    returnPolicyFa: (item as any)?.returnPolicyFa ?? (item as any)?.returnPolicy ?? '',
+    returnPolicyEn: (item as any)?.returnPolicyEn ?? '',
+    buyingGuideQuestions: [],
+    compatibleProductIds: [],
+    accessoriesEnabled: true,
     variants: item
       ? item.variants.map((v) => ({
           ...v,

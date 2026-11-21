@@ -217,6 +217,7 @@ function StockFilter({
 
 export function InventoryPage({ writable }: { writable: boolean }) {
   const [search, setSearch] = useState('');
+  const [groupByProduct, setGroupByProduct] = useState(false);
   const [filters, setFilters] = useState(emptyInventoryWorkspace);
   const [hidden, setHidden] = useState<Set<StockColumn>>(() => new Set());
   const [selected, setSelected] = useState<InventoryRow | null>(null);
@@ -281,6 +282,34 @@ export function InventoryPage({ writable }: { writable: boolean }) {
     const max = filters.maxAvailable === null ? '' : 'تا ' + number.format(filters.maxAvailable);
     chips.push({ key: 'available', label: named?.name ?? `ماندهٔ آزاد ${min} ${max}`.trim() });
   }
+  const rawItems = query.data?.items ?? [];
+  const variantMap = new Map<string, InventoryRow[]>();
+  for (const item of rawItems) {
+    const key = item.nameFa || item.nameEn || item.sku;
+    const list = variantMap.get(key) ?? [];
+    list.push(item);
+    variantMap.set(key, list);
+  }
+  const displayItems = groupByProduct
+    ? Array.from(variantMap.entries()).map(([name, variants]) => {
+        const first = variants[0];
+        const totalOnHand = variants.reduce((s, v) => s + v.onHand, 0);
+        const totalAvailable = variants.reduce((s, v) => s + v.available, 0);
+        const totalReserved = variants.reduce((s, v) => s + v.reserved, 0);
+        const totalSourcing = variants.reduce((s, v) => s + v.sourcingReserved, 0);
+        return {
+          ...first,
+          variantId: variants.length > 1 ? `grp:${first.variantId}` : first.variantId,
+          sku: variants.length > 1 ? `${variants.length} تنوع` : first.sku,
+          onHand: totalOnHand,
+          available: totalAvailable,
+          reserved: totalReserved,
+          sourcingReserved: totalSourcing,
+          isActive: variants.some((v) => v.isActive),
+        };
+      })
+    : rawItems;
+
   return (
     <>
       <section className="panel inventory-workspace">
@@ -289,6 +318,22 @@ export function InventoryPage({ writable }: { writable: boolean }) {
             <h2>موجودی تنوع‌ها</h2>
             <p>ماندهٔ آزاد از کسر رزرو سفارش و تأمین از موجودی فیزیکی به دست می‌آید.</p>
           </div>
+          <Stack direction="row" spacing={1}>
+            <Button
+              size="small"
+              variant={!groupByProduct ? 'contained' : 'outlined'}
+              onClick={() => setGroupByProduct(false)}
+            >
+              نمایش به تفکیک تنوع‌ها
+            </Button>
+            <Button
+              size="small"
+              variant={groupByProduct ? 'contained' : 'outlined'}
+              onClick={() => setGroupByProduct(true)}
+            >
+              تجمیع بر اساس کالا
+            </Button>
+          </Stack>
         </div>
         <Stack
           direction="row"
@@ -314,9 +359,9 @@ export function InventoryPage({ writable }: { writable: boolean }) {
         </Stack>
         <WorkspaceDataTable
           label="جدول موجودی انبار"
-          itemLabel="تنوع"
+          itemLabel={groupByProduct ? 'کالا' : 'تنوع'}
           columns={stockColumns}
-          items={query.data?.items ?? []}
+          items={displayItems}
           getRowId={(row) => row.variantId}
           total={total ?? 0}
           page={filters.page}
@@ -453,6 +498,7 @@ function StockForm({
   const client = useQueryClient();
   const variantId = row.variantId;
   const [mode, setMode] = useState<'count' | 'delta'>('count');
+  const [deltaSign, setDeltaSign] = useState<'plus' | 'minus'>('plus');
   const [input, setInput] = useState('');
   const [reason, setReason] = useState('');
   const [submitted, setSubmitted] = useState(false);
@@ -494,9 +540,19 @@ function StockForm({
   });
   let preview: ReturnType<typeof stockAdjustmentPreview> | undefined;
   let inputError = '';
-  if (stock.data && input.trim()) {
+  const rawInput = input.trim();
+  const effectiveInput =
+    rawInput && mode === 'delta'
+      ? deltaSign === 'minus'
+        ? rawInput.startsWith('-')
+          ? rawInput
+          : '-' + rawInput.replace(/^\+/, '')
+        : rawInput.replace(/^[-+]/, '')
+      : rawInput;
+
+  if (stock.data && effectiveInput) {
     try {
-      preview = stockAdjustmentPreview(mode, input, stock.data);
+      preview = stockAdjustmentPreview(mode, effectiveInput, stock.data);
     } catch (failure) {
       inputError = failure instanceof Error ? failure.message : 'تعداد معتبر نیست.';
     }
@@ -551,7 +607,40 @@ function StockForm({
               mutation.mutate(payload);
             }}
           >
-            <strong>{row.nameFa || row.nameEn || row.sku}</strong>
+            <div
+              style={{
+                background: 'var(--surface-soft)',
+                padding: '12px 14px',
+                borderRadius: '10px',
+                border: '1px solid var(--border)',
+                color: 'var(--foreground)',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <strong style={{ fontSize: '1.05rem' }}>{row.nameFa || row.nameEn || row.sku}</strong>
+                <Chip
+                  size="small"
+                  label={row.isActive ? 'تنوع فعال' : 'تنوع غیرفعال'}
+                  color={row.isActive ? 'success' : 'default'}
+                />
+              </div>
+              <div
+                style={{
+                  display: 'flex',
+                  gap: '1rem',
+                  marginTop: '6px',
+                  fontSize: '0.85rem',
+                  color: 'var(--muted)',
+                }}
+              >
+                <span>
+                  کد تنوع (SKU): <bdi style={{ fontWeight: 600 }}>{row.sku}</bdi>
+                </span>
+                <span>
+                  شناسه: <bdi>{row.variantId}</bdi>
+                </span>
+              </div>
+            </div>
             <div className="inventory-balance-grid">
               {(
                 [
@@ -581,25 +670,95 @@ function StockForm({
               <MenuItem value="count">ثبت تعداد شمارش‌شده</MenuItem>
               <MenuItem value="delta">ثبت افزایش یا کاهش</MenuItem>
             </TextField>
-            <TextField
-              label={mode === 'count' ? 'تعداد فیزیکی شمارش‌شده' : 'تعداد افزایش یا کاهش'}
-              value={input}
-              required
-              disabled={Boolean(attempt)}
-              onChange={(event) => setInput(event.target.value)}
-              error={Boolean(inputError || (submitted && !input.trim()))}
-              helperText={
-                inputError ||
-                (submitted && !input.trim()
-                  ? 'تعداد را وارد کنید.'
-                  : mode === 'count'
-                    ? 'تعداد کل واحدهای فیزیکی، شامل واحدهای رزروشده.'
-                    : 'برای کاهش، علامت منفی وارد کنید.')
-              }
-              slotProps={{
-                htmlInput: { inputMode: mode === 'count' ? 'numeric' : 'text', maxLength: 12 },
-              }}
-            />
+
+            {mode === 'delta' && (
+              <Stack direction="row" spacing={1} role="group" aria-label="جهت تغییر موجودی">
+                <Button
+                  variant={deltaSign === 'plus' ? 'contained' : 'outlined'}
+                  color="success"
+                  size="small"
+                  onClick={() => setDeltaSign('plus')}
+                >
+                  افزایش موجودی (+)
+                </Button>
+                <Button
+                  variant={deltaSign === 'minus' ? 'contained' : 'outlined'}
+                  color="error"
+                  size="small"
+                  onClick={() => setDeltaSign('minus')}
+                >
+                  کاهش موجودی (-)
+                </Button>
+              </Stack>
+            )}
+
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+              {mode === 'count' && (
+                <Button
+                  variant="outlined"
+                  size="small"
+                  sx={{ minWidth: 44, height: 48 }}
+                  onClick={() => {
+                    const cur = parseInt(input.trim() || String(stock.data.onHand), 10) || 0;
+                    if (cur > 0) setInput(String(cur - 1));
+                  }}
+                  title="کاهش یک واحد"
+                >
+                  - ۱
+                </Button>
+              )}
+              <TextField
+                sx={{ flex: 1 }}
+                label={mode === 'count' ? 'تعداد فیزیکی شمارش‌شده' : deltaSign === 'minus' ? 'تعداد کاهش از انبار' : 'تعداد افزایش به انبار'}
+                value={input}
+                required
+                disabled={Boolean(attempt)}
+                onChange={(event) => setInput(event.target.value)}
+                error={Boolean(inputError || (submitted && !input.trim()))}
+                helperText={
+                  inputError ||
+                  (submitted && !input.trim()
+                    ? 'تعداد را وارد کنید.'
+                    : mode === 'count'
+                      ? 'تعداد کل واحدهای فیزیکی موجود در انبار.'
+                      : deltaSign === 'minus'
+                        ? 'تعداد واحدهایی که از موجودی فیزیکی کسر می‌شود.'
+                        : 'تعداد واحدهایی که به موجودی فیزیکی اضافه می‌شود.')
+                }
+                slotProps={{
+                  htmlInput: { inputMode: 'numeric', maxLength: 12 },
+                }}
+              />
+              {mode === 'count' && (
+                <Button
+                  variant="outlined"
+                  size="small"
+                  sx={{ minWidth: 44, height: 48 }}
+                  onClick={() => {
+                    const cur = parseInt(input.trim() || String(stock.data.onHand), 10) || 0;
+                    setInput(String(cur + 1));
+                  }}
+                  title="افزایش یک واحد"
+                >
+                  + ۱
+                </Button>
+              )}
+            </Stack>
+
+            {mode === 'delta' && (
+              <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+                <span style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>انتخاب سریع:</span>
+                {[1, 5, 10, 20].map((step) => (
+                  <Chip
+                    key={step}
+                    size="small"
+                    label={`${deltaSign === 'minus' ? '-' : '+'}${number.format(step)} واحد`}
+                    onClick={() => setInput(String(step))}
+                    variant="outlined"
+                  />
+                ))}
+              </Stack>
+            )}
             <TextField
               label="دلیل ثبت در گردش انبار"
               value={reason}

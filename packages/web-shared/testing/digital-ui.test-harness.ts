@@ -113,8 +113,12 @@ export function digitalUiHarness(
     {
       exports,
       require: (name: string) => {
-        if (!(name in all)) throw Error('Missing digital UI mock: ' + name);
-        return all[name as keyof typeof all];
+        if (name in all) return all[name as keyof typeof all];
+        if (name.startsWith('@mui/material/')) {
+          const compName = name.replace('@mui/material/', '');
+          return { default: compName, [compName]: compName };
+        }
+        throw Error('Missing digital UI mock: ' + name);
       },
       AbortController,
       TextEncoder,

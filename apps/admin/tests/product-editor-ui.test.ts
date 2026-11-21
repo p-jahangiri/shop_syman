@@ -10,6 +10,7 @@ import * as model from '../src/features/catalog/product-editor-model.ts';
 import * as contract from '../src/api/contracts/catalog/product-workspace-contract.ts';
 import * as fieldErrors from '../src/features/catalog/product-field-errors.ts';
 import * as warrantyTemplates from '../src/features/catalog/warranty-templates.ts';
+import * as insuranceTemplates from '../src/features/catalog/insurance-templates.ts';
 import type { Catalog, Product } from '../src/types/types';
 const material = [
   'Dialog',
@@ -127,6 +128,7 @@ function setup(
       './product-quick-create': { ProductQuickCreate: 'ProductQuickCreate' },
       './product-form-settings': { ProductFormSettings: 'ProductFormSettings' },
       './warranty-templates': warrantyTemplates,
+      './insurance-templates': insuranceTemplates,
       '../../hooks/use-product-command': { useProductCommand: () => command },
       './product-field-errors': fieldErrors,
       '../../api/contracts/catalog/product-workspace-contract': contract,

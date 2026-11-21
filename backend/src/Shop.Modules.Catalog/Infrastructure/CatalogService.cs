@@ -138,7 +138,20 @@ public sealed partial class CatalogService(CatalogDbContext db, IInventoryReader
         CatalogRules.Version(category.Version,version);
         var children=await db.Categories.CountAsync(c=>c.ParentId==id,ct);
         var products=await db.Products.CountAsync(p=>p.CategoryId==id,ct);
-        if(children>0||products>0)throw new BusinessException("category_in_use",$"Category is used by {products} product(s) and {children} child category(s). Move or archive them before deletion.");
+        if(children>0||products>0)
+        {
+            var childNames = await db.Categories.Where(c => c.ParentId == id)
+                .Join(db.Categories.Include(c => c.Translations), cc => cc.Id, c => c.Id, (cc, c) => c.Translations.FirstOrDefault(t => t.Locale == "fa")!.Name ?? c.Slug)
+                .Distinct().Take(5).ToListAsync(ct);
+            var productNames = await db.Products.Where(p => p.CategoryId == id)
+                .Join(db.Products.Include(p => p.Translations), pp => pp.Id, p => p.Id, (pp, p) => p.Translations.FirstOrDefault(t => t.Locale == "fa")!.Name ?? p.Slug)
+                .Distinct().Take(5).ToListAsync(ct);
+            var details = new List<string>();
+            if (childNames.Count > 0) details.Add($"زیردسته‌ها: {string.Join("، ", childNames)}");
+            if (productNames.Count > 0) details.Add($"کالاها: {string.Join("، ", productNames)}");
+            var detailText = details.Count > 0 ? $" ({string.Join(" | ", details)})" : "";
+            throw new BusinessException("category_in_use",$"این دسته‌بندی دارای {products} کالا و {children} زیردسته وابسته است و پیش از حذف باید منتقل یا بایگانی شوند.{detailText}");
+        }
         db.Categories.Remove(category);await db.SaveChangesAsync(ct);await transaction.CommitAsync(ct);
     }
 
@@ -151,7 +164,20 @@ public sealed partial class CatalogService(CatalogDbContext db, IInventoryReader
         var categories=await db.CategoryAttributes.CountAsync(a=>a.AttributeId==id,ct);
         var products=await db.Set<ProductAttributeValue>().CountAsync(a=>a.AttributeId==id,ct);
         var variants=await db.Set<VariantAttributeValue>().CountAsync(a=>a.AttributeId==id,ct);
-        if(categories>0||products>0||variants>0)throw new BusinessException("attribute_delete_in_use",$"Attribute is used in {categories} category rule(s), {products} product value(s), and {variants} SKU value(s). Remove or migrate those references before deletion.");
+        if(categories>0||products>0||variants>0)
+        {
+            var categoryNames = await db.CategoryAttributes.Where(a => a.AttributeId == id)
+                .Join(db.Categories.Include(c => c.Translations), ca => ca.CategoryId, c => c.Id, (ca, c) => c.Translations.FirstOrDefault(t => t.Locale == "fa")!.Name ?? c.Slug)
+                .Distinct().Take(5).ToListAsync(ct);
+            var productNames = await db.Set<ProductAttributeValue>().Where(a => a.AttributeId == id)
+                .Join(db.Products.Include(p => p.Translations), pav => pav.ProductId, p => p.Id, (pav, p) => p.Translations.FirstOrDefault(t => t.Locale == "fa")!.Name ?? p.Slug)
+                .Distinct().Take(5).ToListAsync(ct);
+            var detailsList = new List<string>();
+            if (categoryNames.Count > 0) detailsList.Add($"دسته‌های «{string.Join("، ", categoryNames)}»");
+            if (productNames.Count > 0) detailsList.Add($"کالاهای «{string.Join("، ", productNames)}»");
+            var usageText = detailsList.Count > 0 ? " در " + string.Join(" و ", detailsList) : "";
+            throw new BusinessException("attribute_delete_in_use", $"این ویژگی{usageText} استفاده شده است ({categories} دسته، {products} کالا و {variants} تنوع). ابتدا محل‌های استفاده را حذف یا جابه‌جا کنید.");
+        }
         db.AttributeDefinitions.Remove(attribute);await db.SaveChangesAsync(ct);await transaction.CommitAsync(ct);
     }
 

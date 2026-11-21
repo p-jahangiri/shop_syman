@@ -2,7 +2,7 @@
 import { useI18n, useStorefront } from '@/components/navigation/locale-provider';
 import Link from '@/components/navigation/localized-link';
 import Image from '@/components/media/content-image';
-import { ArrowUpRight, CirclePlay, Heart, GitCompareArrows, Plus } from 'lucide-react';
+import { ArrowUpRight, Heart, GitCompareArrows, Plus } from 'lucide-react';
 import type { Product } from '@sayman/web-shared/lib/shared/types.ts';
 import { discount } from '@sayman/web-shared/lib/shared/commerce.ts';
 import { availablePurchaseMethods } from '@/lib/catalog/purchasing';
@@ -17,11 +17,13 @@ export function ProductCard({
   tone,
   compact = false,
   variantId,
+  cardStyle,
 }: {
   product: Product;
   tone: (typeof gridTones)[number];
   compact?: boolean;
   variantId?: string;
+  cardStyle?: 'classic' | 'outline' | 'editorial' | 'compact' | 'minimal';
 }) {
   const { t, digits, toman, locale } = useI18n();
   const { purchaseMethods } = useStorefront();
@@ -35,9 +37,6 @@ export function ProductCard({
   const inspectionPhoto = variant.usedCondition?.photos?.[0];
   const canPurchase = availablePurchaseMethods(product, variant, purchaseMethods).length > 0;
   const href = `/product/${product.slug}${variantId || variant.usedCondition ? `?variant=${encodeURIComponent(variant.id)}` : ''}`;
-  const hasVideo = product.videos?.some(
-    (video) => !video.variantId || video.variantId === variant.id,
-  );
   const colors = [
     ...new Map(
       product.variants
@@ -48,8 +47,13 @@ export function ProductCard({
         .map((item) => [item.color, item.colorName]),
     ).entries(),
   ];
+  const isCompact = compact || cardStyle === 'compact';
   return (
-    <article className={`product-card ${compact ? 'compact' : ''}`} data-tone={tone}>
+    <article
+      className={`product-card ${isCompact ? 'compact' : ''} ${cardStyle ? `card-${cardStyle}` : ''}`}
+      data-tone={tone}
+      data-card-style={cardStyle}
+    >
       <div className="product-card-head">
         <span title={t(product.brand)}>{t(product.brand)}</span>
         <div className="product-card-actions">
@@ -118,15 +122,6 @@ export function ProductCard({
             {locale === 'fa' ? 'کارکرده · دارای گزارش سلامت' : 'Used · Condition report available'}
           </span>
         )}
-        {hasVideo && (
-          <Link
-            className="product-card-video"
-            href={`/product/${product.slug}?variant=${encodeURIComponent(variant.id)}#product-videos`}
-          >
-            <CirclePlay size={14} aria-hidden="true" />
-            {locale === 'fa' ? 'ویدیوی کالا' : 'Product video'}
-          </Link>
-        )}
         <div className="product-price-row">
           <div className="product-card-cost">
             {t(
@@ -183,14 +178,23 @@ export function ProductCard({
 export function ProductGrid({
   items,
   variantIds,
+  density = 'comfortable',
+  cardStyle,
+  categoryKey,
 }: {
   items: Product[];
   variantIds?: Record<string, string>;
+  density?: 'comfortable' | 'compact';
+  cardStyle?: 'classic' | 'outline' | 'editorial' | 'compact' | 'minimal';
+  categoryKey?: string;
 }) {
   const { t } = useI18n();
-  useStorefront();
+  const { site } = useStorefront();
+  const categoryCardStyle = categoryKey ? site?.appearance?.categoryCardStyles?.[categoryKey] : undefined;
+  const effectiveCardStyle = cardStyle || categoryCardStyle || site?.appearance?.cards || 'classic';
+  const isCompact = density === 'compact' || site?.appearance?.density === 'compact' || effectiveCardStyle === 'compact';
   return (
-    <div className="product-grid">
+    <div className={`product-grid ${isCompact ? 'grid-compact' : ''}`} data-card-style={effectiveCardStyle}>
       {t(
         items.map((p, index) => (
           <ProductCard
@@ -198,6 +202,8 @@ export function ProductGrid({
             product={p}
             tone={gridTones[index % gridTones.length]}
             variantId={variantIds?.[p.id]}
+            compact={isCompact}
+            cardStyle={effectiveCardStyle}
           />
         )),
       )}

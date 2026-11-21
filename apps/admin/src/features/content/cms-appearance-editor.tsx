@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { resolveAppearance } from '@sayman/web-shared/lib/content/appearance.ts';
 import type { SiteAppearance, SiteContent } from '@sayman/web-shared/lib/shared/types.ts';
+import type { Catalog } from '../../types/types';
 import {
   type AppearanceChoice,
   layoutAppearanceChoices,
@@ -34,6 +36,15 @@ export function CmsAppearanceEditor({
   font?: SiteContent['font'];
 }) {
   const appearance = resolveAppearance(value);
+  const catalogQuery = useQuery({
+    queryKey: ['admin', 'catalog'],
+    staleTime: 60_000,
+  });
+  const catalogCategories = (catalogQuery.data as Catalog | undefined)?.categories ?? [];
+  const categoryList = catalogCategories.map((c) => ({
+    id: c.slug || c.id,
+    name: c.translations.find((t) => t.locale === 'fa')?.name || c.slug,
+  }));
   const [previewRun, setPreviewRun] = useState<{ appearance?: SiteAppearance; index: number }>({
     index: 0,
   });
@@ -93,6 +104,46 @@ export function CmsAppearanceEditor({
             checked={appearance.showUsedProducts}
             onChange={(event) => onChange({ showUsedProducts: event.target.checked })}
           />
+          <div className="cms-category-cards-section" style={{ marginTop: '1.25rem', paddingTop: '1rem', borderTop: '1px solid var(--border)' }}>
+            <h4 style={{ margin: '0 0 0.4rem', fontSize: '0.95rem' }}>سبک کارت به تفکیک دسته‌بندی کالا</h4>
+            <p style={{ margin: '0 0 0.75rem', fontSize: '0.85rem', color: 'var(--muted)' }}>
+              می‌توانید برای هر گروه کالایی (مثلاً لوازم جانبی یا گوشی)، اندازه و سبک کارت اختصاصی انتخاب کنید تا اسکرول کاتالوگ بهینه‌تر شود.
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '8px' }}>
+              {(categoryList.length > 0 ? categoryList : [
+                { id: 'phones', name: 'گوشی موبایل' },
+                { id: 'laptops', name: 'لپ‌تاپ و اولترابوک' },
+                { id: 'accessories', name: 'لوازم جانبی' },
+                { id: 'consoles', name: 'کنسول بازی' },
+                { id: 'tablets', name: 'تبلت' },
+              ]).map((cat) => {
+                const currentStyle = appearance.categoryCardStyles?.[cat.id] ?? '';
+                return (
+                  <div key={cat.id} style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '8px 10px', background: 'var(--surface-soft)', border: '1px solid var(--border)', borderRadius: '8px' }}>
+                    <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>{cat.name}</span>
+                    <select
+                      value={currentStyle}
+                      style={{ fontSize: '0.82rem', padding: '4px 6px' }}
+                      onChange={(e) => {
+                        const val = e.target.value as any;
+                        const next = { ...(appearance.categoryCardStyles ?? {}) };
+                        if (val) next[cat.id] = val;
+                        else delete next[cat.id];
+                        onChange({ categoryCardStyles: next });
+                      }}
+                    >
+                      <option value="">پیش‌فرض فروشگاه ({appearance.cards})</option>
+                      <option value="compact">فشرده و کوچک (اسکرول کمتر)</option>
+                      <option value="classic">کلاسیک</option>
+                      <option value="editorial">تصویر لب‌به‌لب</option>
+                      <option value="outline">قاب‌دار</option>
+                      <option value="minimal">مینیمال</option>
+                    </select>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
         <figure className="cms-appearance-preview">
           <div

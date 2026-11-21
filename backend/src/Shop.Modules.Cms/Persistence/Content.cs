@@ -59,6 +59,22 @@ public sealed class ContentService(CmsDbContext db, IPublicImageReferences image
         return SaveDocumentAsync(WarrantyTemplateRules.Key, "fa", JsonSerializer.Serialize(input.Items, WebJson), input.Version, actor, ct);
     }
 
+    public async Task<InsuranceTemplateLibrary> ReadInsuranceTemplatesAsync(CancellationToken ct)
+    {
+        var document = await db.Documents.AsNoTracking()
+            .SingleOrDefaultAsync(row => row.Key == InsuranceTemplateRules.Key && row.Locale == "fa", ct);
+        if (document is null) return new(null, []);
+        var items = JsonSerializer.Deserialize<InsuranceTemplate[]>(document.DraftJson, WebJson)
+            ?? throw new InvalidOperationException("Insurance templates could not be read.");
+        return new(Convert.ToBase64String(document.Version), items);
+    }
+
+    public Task SaveInsuranceTemplatesAsync(InsuranceTemplateLibrary input, string actor, CancellationToken ct)
+    {
+        InsuranceTemplateRules.Validate(input.Items);
+        return SaveDocumentAsync(InsuranceTemplateRules.Key, "fa", JsonSerializer.Serialize(input.Items, WebJson), input.Version, actor, ct);
+    }
+
     public async Task<JsonObject> ReadAsync(string key, string locale, CancellationToken ct)
     {
         var documents = db.Documents.AsNoTracking().Where(x => x.Key == key);
@@ -83,7 +99,7 @@ public sealed class ContentService(CmsDbContext db, IPublicImageReferences image
         return db.Documents.AsNoTracking().SingleOrDefaultAsync(x => x.Key == key && x.Locale == locale, ct);
     }
 
-    public async Task<object> AdminAsync(CancellationToken ct) => new { Documents = await db.Documents.AsNoTracking().Where(x => x.Key != WarrantyTemplateRules.Key && !x.Key.StartsWith(ProductHelpRules.Prefix) && !x.Key.StartsWith(ProductAnswersService.Prefix)).OrderBy(x => x.Key).ThenBy(x => x.Locale).ToListAsync(ct), Revisions = await db.Revisions.AsNoTracking().Where(x => !x.Key.StartsWith(ProductHelpRules.Prefix) && !x.Key.StartsWith(ProductAnswersService.Prefix)).OrderByDescending(x => x.Id).Take(50).Select(x => new { x.Id, x.Key, x.Locale, x.Revision, x.PublishedBy, x.PublishedAt }).ToListAsync(ct) };
+    public async Task<object> AdminAsync(CancellationToken ct) => new { Documents = await db.Documents.AsNoTracking().Where(x => x.Key != WarrantyTemplateRules.Key && x.Key != InsuranceTemplateRules.Key && !x.Key.StartsWith(ProductHelpRules.Prefix) && !x.Key.StartsWith(ProductAnswersService.Prefix)).OrderBy(x => x.Key).ThenBy(x => x.Locale).ToListAsync(ct), Revisions = await db.Revisions.AsNoTracking().Where(x => !x.Key.StartsWith(ProductHelpRules.Prefix) && !x.Key.StartsWith(ProductAnswersService.Prefix)).OrderByDescending(x => x.Id).Take(50).Select(x => new { x.Id, x.Key, x.Locale, x.Revision, x.PublishedBy, x.PublishedAt }).ToListAsync(ct) };
     public static void Validate(string key, string locale, JsonObject value)
     {
         if (locale is "fa" or "en" && ProductHelpRules.IsKey(key))
@@ -190,8 +206,8 @@ public sealed class ContentService(CmsDbContext db, IPublicImageReferences image
     }
     public async Task PublishAsync(string key, string locale, string version, string actorId, long? restoreRevisionId, CancellationToken ct, string? section = null)
     {
-        if (key == WarrantyTemplateRules.Key)
-            throw new BusinessException("invalid_content", "Warranty templates are managed through the catalog.");
+        if (key == WarrantyTemplateRules.Key || key == InsuranceTemplateRules.Key)
+            throw new BusinessException("invalid_content", "Warranty and insurance templates are managed through the catalog.");
         if (section is not null && (section != "socialLinks" || key != "site" || locale != "fa" || restoreRevisionId is not null))
             throw new BusinessException("invalid_publish_section", "Only saved site social links can be published separately.");
         var entity = await db.Documents.SingleOrDefaultAsync(x => x.Key == key && x.Locale == locale, ct) ?? throw new BusinessException("not_found", "Content was not found.");

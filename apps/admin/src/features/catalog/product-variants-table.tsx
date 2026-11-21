@@ -19,6 +19,7 @@ import { adminStyleNonce } from '../../app/admin-style-nonce';
 import { ProductTextField } from './product-editor-fields';
 import {
   blankProductVariant,
+  calculateDiscountPercent,
   normalizedDigits,
   tomanToRial,
   rialToToman,
@@ -290,29 +291,41 @@ export function ProductVariantsTable({
         ...(pricingOnly ? { flex: 1, minWidth: 174 } : { width: 182 }),
         sortComparator: compareAmounts,
         renderHeader: () => heading('discount', 'پیش از تخفیف · تومان'),
-        renderCell: (p) => (
-          <Box
-            data-field-path={'variants.' + p.row.key + '.referencePrice'}
-            className="variant-grid-input variant-grid-money"
-          >
-            <TextField
-              disabled={disabled}
-              value={p.row.referencePrice}
-              onKeyDown={keepEditingKeysInField}
-              placeholder="بدون تخفیف"
-              error={Boolean(p.row.errors.referencePrice)}
-              helperText={p.row.errors.referencePrice}
-              onChange={(e) => update(p.row.key, { referencePrice: e.target.value })}
-              slotProps={{
-                htmlInput: {
-                  'aria-label': 'قیمت پیش از تخفیف ' + p.row.sku,
-                  inputMode: 'decimal',
-                  dir: 'ltr',
-                },
-              }}
-            />
-          </Box>
-        ),
+        renderCell: (p) => {
+          const percent = calculateDiscountPercent(p.row.price, p.row.referencePrice);
+          return (
+            <Box
+              data-field-path={'variants.' + p.row.key + '.referencePrice'}
+              className="variant-grid-input variant-grid-money"
+              sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}
+            >
+              <TextField
+                disabled={disabled}
+                value={p.row.referencePrice}
+                onKeyDown={keepEditingKeysInField}
+                placeholder="بدون تخفیف"
+                error={Boolean(p.row.errors.referencePrice)}
+                helperText={p.row.errors.referencePrice}
+                onChange={(e) => update(p.row.key, { referencePrice: e.target.value })}
+                slotProps={{
+                  htmlInput: {
+                    'aria-label': 'قیمت پیش از تخفیف ' + p.row.sku,
+                    inputMode: 'decimal',
+                    dir: 'ltr',
+                  },
+                }}
+              />
+              {percent !== null && (
+                <Chip
+                  size="small"
+                  color="error"
+                  label={`${percent}٪ تخفیف`}
+                  sx={{ height: 22, fontSize: 11, fontWeight: 700, flexShrink: 0 }}
+                />
+              )}
+            </Box>
+          );
+        },
       },
       {
         field: 'warrantyFa',

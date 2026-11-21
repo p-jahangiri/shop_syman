@@ -111,6 +111,12 @@ const CatalogPage = lazy(() =>
     default: module.CatalogPage,
   })),
 );
+const WarrantiesPage = lazy(() =>
+  import('../pages/catalog/warranties').then((module) => ({ default: module.WarrantiesPage })),
+);
+const InsurancePage = lazy(() =>
+  import('../pages/catalog/insurance').then((module) => ({ default: module.InsurancePage })),
+);
 const InventoryPage = lazy(() =>
   import('../pages/inventory/inventory').then((module) => ({ default: module.InventoryPage })),
 );
@@ -491,7 +497,7 @@ export function App() {
       enabled &&
       can('catalog.read') &&
       (viewingCmsSettings ||
-        ['products', 'categories', 'attributes', 'brands', 'finance'].includes(visiblePage)),
+        ['products', 'categories', 'attributes', 'brands', 'finance', 'warranties', 'insurance'].includes(visiblePage)),
   });
   const methods = useQuery({
     queryKey: ['admin', 'methods'],
@@ -858,6 +864,10 @@ export function App() {
                     writable={can('catalog.write')}
                   />
                 )
+              ) : visiblePage === 'warranties' ? (
+                <WarrantiesPage catalog={catalog.data} writable={can('catalog.write')} />
+              ) : visiblePage === 'insurance' ? (
+                <InsurancePage catalog={catalog.data} writable={can('catalog.write')} />
               ) : visiblePage === 'receiving' ? (
                 <SourcingReceivingPage
                   viewerId={session.user.id}

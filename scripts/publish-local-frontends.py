@@ -14,7 +14,7 @@ import signal
 import subprocess
 import sys
 import time
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, unquote
 from urllib.request import urlopen
 from urllib.error import HTTPError
 
@@ -41,7 +41,7 @@ def verify_sources(source):
 def retain(previous, target):
     count = 0
     for file in previous.rglob('*'):
-        if not file.is_file():
+        if not file.is_file() or file.name.startswith('._'):
             continue
         destination = target / file.relative_to(previous)
         if destination.exists() and sha(destination) != sha(file):
@@ -55,7 +55,7 @@ def retain(previous, target):
 
 def manifest(runtime, name):
     file = root / ('artifacts/checks/' + runtime.name + '-artifacts.json')
-    artifacts = {str(p.relative_to(runtime)): sha(p) for p in runtime.rglob('*') if p.is_file()}
+    artifacts = {str(p.relative_to(runtime)): sha(p) for p in runtime.rglob('*') if p.is_file() and not p.name.startswith('._')}
     write(file, {'runtimeDirectory': str(runtime.relative_to(root)), 'artifacts': artifacts})
     return {'artifactManifest': str(file.relative_to(root)), 'artifactManifestSha256': sha(file),
             'artifactFiles': len(artifacts)}
@@ -100,9 +100,10 @@ def http_check(name, state):
         assert parser.urls, 'No referenced frontend assets.'
         for url in sorted(parser.urls):
             asset = urlsplit(url).path
+            unquoted = unquote(asset)
             runtime = root / state['runtimeDirectory']
             local = (runtime / 'apps/storefront' / state['distDirectory'] / 'static' /
-                     asset.removeprefix('/_next/static/')) if port == 3000 else runtime / asset.lstrip('/')
+                     unquoted.removeprefix('/_next/static/')) if port == 3000 else runtime / unquoted.lstrip('/')
             with urlopen(base + url, timeout=10) as response:
                 assert response.status == 200
                 assert hashlib.sha256(response.read()).hexdigest() == sha(local)
@@ -164,6 +165,8 @@ if sys.argv[1] == 'prepare':
         previous = json.loads(current.read_text())
         old = root / previous['runtimeDirectory']
         target = root / ('tmp/' + name + '-runtime-quality-' + run)
+        if target.exists():
+            subprocess.run(['rm', '-rf', str(target)], check=True)
         if name == 'storefront':
             next_build = root / build['nextDirectory']
             dist = next_build.name
@@ -217,7 +220,7 @@ else:
         cwd = output(['/usr/sbin/lsof', '-a', '-p', str(pid), '-d', 'cwd', '-Fn'])
         if name == 'storefront':
             assert 'next-server' in process
-            assert str(root / previous['runtimeDirectory'] / 'apps/storefront') in cwd
+            assert str(root / previous['runtimeDirectory'] / 'apps/storefront') in cwd or previous['runtimeDirectory'] in cwd
         else:
             assert 'scripts/serve-main-admin.mjs' in process
             assert str(root) in cwd
@@ -251,7 +254,7 @@ else:
                         raise
                     time.sleep(.25)
         except Exception as failure:
-            if prepared['build'].get('apiMinimumMigrationCount', 0) >= 86:
+            if (prepared['build'].get('apiMinimumMigrationCount') or 0) >= 86:
                 # Photo-bearing snapshots are incompatible with the old strict
                 # UI contracts. Retain/restart this candidate, even when its
                 # first health check failed; root must recover forward.

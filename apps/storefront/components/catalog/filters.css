@@ -918,3 +918,39 @@ html[dir] .storefront-design .catalog-filter-dialog {
 .catalog-share-dialog [role='status']:empty {
   display: none;
 }
+
+.catalog-density-toggle {
+  display: inline-flex;
+  align-items: center;
+  background: var(--surface-soft, var(--sf-media));
+  border: 1px solid var(--border);
+  border-radius: var(--sf-radius-small, 8px);
+  padding: 2px;
+  gap: 2px;
+}
+
+.catalog-density-toggle .density-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 34px;
+  min-block-size: 34px;
+  border-radius: calc(var(--sf-radius-small, 8px) - 2px);
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: all 0.15s ease-in-out;
+}
+
+.catalog-density-toggle .density-btn:hover {
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
+}
+
+.catalog-density-toggle .density-btn.active,
+.catalog-density-toggle .density-btn[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--primary);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}

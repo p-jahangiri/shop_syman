@@ -188,6 +188,7 @@ function compile(
     '../checkout/cart-command-notice': { CartCommandNotice: 'CartCommandNotice' },
     './language-switch': { LanguageSwitch: 'LanguageSwitch' },
     '../catalog/category-icon': { CatalogCategoryIcon: 'CatalogCategoryIcon' },
+    '@iconify/react': { Icon: () => null },
     '@/lib/checkout/cart-v2-contract': { cartV2BuyCount: () => 0, cartV2HasBuyLines: () => false },
     '@/lib/catalog/catalog-contract': catalog,
     '@/lib/catalog/catalog-client': {

@@ -25,11 +25,13 @@ export class ApiError extends Error {
     public code: string,
     message: string,
     public fieldErrors?: Record<string, string[]>,
+    public detail?: string,
   ) {
     super(message);
   }
 }
 const messages: Record<string, string> = {
+  account_locked: 'حساب کاربری به‌دلیل تلاش‌های ناموفق متوالی موقتاً قفل شده است.',
   invalid_product_answer: 'سؤال و پاسخ عمومی را بازبینی کنید.',
   product_not_published: 'این کالا دیگر در فروشگاه منتشر نیست.',
   product_answer_conflict: 'این انتشار با متن دیگری ثبت شده است. گفت‌وگو را تازه‌سازی کنید.',
@@ -50,6 +52,10 @@ const messages: Record<string, string> = {
   invalid_variant_axis: 'ویژگی چندگزینه‌ای نمی‌تواند محور یک تنوع مستقل باشد.',
   invalid_video: 'فایل MP4/WebM معتبر با کدک پشتیبانی‌شده، حداکثر۳۲مگابایت و۱۰دقیقه انتخاب کنید.',
   video_too_large: 'حجم ویدیو باید حداکثر۳۲مگابایت باشد.',
+  invalid_insurance_templates:
+    'متن، دسته‌های مرتبط و یکتایی پیش‌فرض بسته‌های بیمه را بررسی کنید.',
+  invalid_warranty_templates:
+    'متن، دسته‌های مرتبط و یکتایی پیش‌فرض الگوهای گارانتی را بررسی کنید.',
   invalid_product_videos: 'لینک مستقیم ویدیو و ارتباط آن با تنوع همین کالا را بررسی کنید.',
   video_not_ready: 'پردازش ویدیو کامل نشده است؛ فایل آماده را انتخاب کنید.',
   invalid_product_fields: 'فیلدهای مشخص‌شده را اصلاح کنید.',
@@ -461,6 +467,7 @@ export async function api<T>(
         path.startsWith('/admin/catalog/workspace/')
           ? readAdminFieldErrors(problem.errors)
           : undefined,
+        typeof problem.detail === 'string' ? problem.detail : undefined,
       );
     }
     if (responseType === 'response') {

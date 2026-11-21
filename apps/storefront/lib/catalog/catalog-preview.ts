@@ -73,11 +73,33 @@ export function previewPage(locale: Locale, input: CatalogQuery): CatalogPage {
     ];
   });
   matches.sort((a, b) => {
+    if (input.sort === 'most-discounted') {
+      const discount = (item: typeof a) => {
+        const ref = item.variant.compareAtRial ? BigInt(item.variant.compareAtRial) : 0n;
+        const cur = BigInt(item.variant.priceRial);
+        return ref > cur && ref > 0n ? Number(((ref - cur) * 100n) / ref) : 0;
+      };
+      return discount(b) - discount(a) || a.product.id.localeCompare(b.product.id);
+    }
     if (input.sort.startsWith('price-')) {
       const x = BigInt(a.variant.priceRial),
         y = BigInt(b.variant.priceRial);
       return (
         (x === y ? 0 : x < y ? -1 : 1) * (input.sort === 'price-desc' ? -1 : 1) ||
+        a.product.id.localeCompare(b.product.id)
+      );
+    }
+    if (input.sort === 'most-visited') {
+      return (
+        Number(!!b.product.featured) - Number(!!a.product.featured) ||
+        b.index - a.index ||
+        a.product.id.localeCompare(b.product.id)
+      );
+    }
+    if (input.sort === 'best-selling') {
+      return (
+        (b.variant.stock > 0 ? 1 : 0) - (a.variant.stock > 0 ? 1 : 0) ||
+        b.index - a.index ||
         a.product.id.localeCompare(b.product.id)
       );
     }

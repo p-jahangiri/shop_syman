@@ -83,13 +83,29 @@ export function Header() {
   const usedHref = '/catalog?condition=used';
   const usedLabel = locale === 'fa' ? 'کالاهای کارکرده' : 'Used products';
   const hasUsedMenu = menuItems.some((item) => isUsedCatalogHref(item.href));
-  const categoryLinks = categories.map((category) => ({
-    label: category.name,
+  const rootCategories = categories.filter((category) => !category.parentId);
+  const hierarchicalCategoryLinks = (rootCategories.length > 0 ? rootCategories : categories).map((root) => {
+    const children = categories.filter((category) => category.parentId === root.key);
+    return {
+      label: root.name,
+      href: `/catalog?category=${encodeURIComponent(root.key)}`,
+      categoryKey: root.key,
+      children:
+        children.length > 0
+          ? children.map((child) => ({
+              label: child.name,
+              href: `/catalog?category=${encodeURIComponent(child.key)}`,
+              categoryKey: child.key,
+            }))
+          : undefined,
+    };
+  });
+  const allCategoryEntries = categories.map((category) => ({
     href: `/catalog?category=${encodeURIComponent(category.key)}`,
     categoryKey: category.key,
   }));
-  const categoryKeys = new Map(categoryLinks.map(({ href, categoryKey }) => [href, categoryKey]));
-  const categoryMenu = [{ label: t('همهٔ دسته‌ها'), href: '/catalog', children: categoryLinks }];
+  const categoryKeys = new Map(allCategoryEntries.map(({ href, categoryKey }) => [href, categoryKey]));
+  const categoryMenu = [{ label: t('همهٔ دسته‌ها'), href: '/catalog', children: hierarchicalCategoryLinks }];
   const categoryIcon = (item: MenuItem) => {
     const key = categoryKeys.get(item.href);
     return key === undefined ? (

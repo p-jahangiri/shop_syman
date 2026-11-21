@@ -3,6 +3,9 @@ import Box from '@mui/material/Box';
 import FormLabel from '@mui/material/FormLabel';
 import TextField from '@mui/material/TextField';
 import MenuItem from '@mui/material/MenuItem';
+import Chip from '@mui/material/Chip';
+import Stack from '@mui/material/Stack';
+import Checkbox from '@mui/material/Checkbox';
 import type { TextFieldProps } from '@mui/material/TextField';
 import { FieldHelp } from '../../components/forms/field-help';
 import type { AttributeDefinition } from '../../types/types';
@@ -189,27 +192,87 @@ export function ProductAttributeField({
             ))}
       </ProductTextField>
     );
-  if (definition.dataType === 'MultiSelect')
+  if (definition.dataType === 'MultiSelect') {
+    const selectedIds = value?.optionIds ?? [];
     return (
-      <ProductTextField
-        {...base}
-        select
-        value={value?.optionIds ?? []}
-        slotProps={{ select: { multiple: true } }}
-        onChange={(event) => {
-          const selected = event.target.value;
-          const options =
-            typeof selected === 'string' ? selected.split(',') : (selected as string[]);
-          onChange(options.length ? { attributeId: definition.id, optionIds: options } : null);
-        }}
+      <ProductField
+        label={base.label}
+        help={base.help}
+        path={base.path}
+        error={base.error}
+        required={base.required}
       >
-        {definition.options.map((option) => (
-          <MenuItem key={option.id} value={option.id}>
-            {option.labelFa}
-          </MenuItem>
-        ))}
-      </ProductTextField>
+        {(id, labelId) => (
+          <Box sx={{ width: '100%' }}>
+            {selectedIds.length > 0 && (
+              <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap', mb: 1 }}>
+                {selectedIds.map((optId) => {
+                  const opt = definition.options.find((o) => o.id === optId);
+                  return (
+                    <Chip
+                      key={optId}
+                      size="small"
+                      label={opt ? opt.labelFa : optId}
+                      onDelete={
+                        disabled
+                          ? undefined
+                          : () => {
+                              const next = selectedIds.filter((item) => item !== optId);
+                              onChange(
+                                next.length
+                                  ? { attributeId: definition.id, optionIds: next }
+                                  : null,
+                              );
+                            }
+                      }
+                      sx={{ borderRadius: 1.5 }}
+                    />
+                  );
+                })}
+              </Stack>
+            )}
+            <TextField
+              id={id}
+              select
+              fullWidth
+              disabled={disabled}
+              error={Boolean(base.error)}
+              helperText={base.error || (selectedIds.length ? undefined : 'گزینه‌ها را برای افزودن یا حذف انتخاب کنید.')}
+              value={selectedIds}
+              onChange={(event) => {
+                const selected = event.target.value;
+                const options =
+                  typeof selected === 'string' ? selected.split(',') : (selected as string[]);
+                onChange(
+                  options.length ? { attributeId: definition.id, optionIds: options } : null,
+                );
+              }}
+              slotProps={{
+                select: {
+                  labelId,
+                  multiple: true,
+                  renderValue: (selected) => {
+                    const ids = selected as string[];
+                    if (!ids.length) return 'گزینه‌ای انتخاب نشده';
+                    return ids
+                      .map((optId) => definition.options.find((o) => o.id === optId)?.labelFa ?? optId)
+                      .join('، ');
+                  },
+                },
+              }}
+            >
+              {definition.options.map((option) => (
+                <MenuItem key={option.id} value={option.id}>
+                  <Checkbox checked={selectedIds.includes(option.id)} size="small" sx={{ mr: 0.5 }} />
+                  {option.labelFa}
+                </MenuItem>
+              ))}
+            </TextField>
+          </Box>
+        )}
+      </ProductField>
     );
+  }
   return (
     <ProductTextField
       {...base}
