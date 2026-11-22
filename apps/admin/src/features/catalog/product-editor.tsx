@@ -799,27 +799,39 @@ function ProductEditorForm({
                   }
                   if (config.key === 'slug')
                     return (
-                      <ProductTextField
-                        key={config.key}
-                        {...props}
-                        required
-                        path="slug"
-                        label="نشانی صفحه (اسلاگ اینترنتی کالا)"
-                        help="آدرس انگلیسی و یکتای صفحهٔ کالا در سایت و موتورهای جست‌وجو (SEO). مثال: samsung-galaxy-a55. با ورود نام کالا، این فیلد خودکار پیشنهاد می‌شود."
-                        error={errors.slug}
-                        value={value.slug}
-                        onChange={(e) => {
-                          slugManual.current = true;
-                          change({
-                            slug: e.target.value
-                              .toLowerCase()
-                              .replace(/[\s_]+/g, '-')
-                              .replace(/[^a-z0-9-]/g, ''),
-                          });
-                        }}
-                        slotProps={{ htmlInput: { dir: 'ltr', maxLength: 150 } }}
-                        helperText="مسیر صفحه در مرورگر: /products/[نشانی-کالا]"
-                      />
+                      <Box key={config.key} sx={{ position: 'relative' }}>
+                        <ProductTextField
+                          {...props}
+                          path="slug"
+                          label="نشانی صفحه (اسلاگ اینترنتی کالا)"
+                          help="آدرس انگلیسی و یکتای صفحهٔ کالا در سایت و موتورهای جست‌وجو (SEO). با ورود نام کالا خودکار پر می‌شود و نیازی به پر کردن دستی نیست."
+                          error={errors.slug}
+                          value={value.slug}
+                          onChange={(e) => {
+                            slugManual.current = true;
+                            change({
+                              slug: e.target.value
+                                .toLowerCase()
+                                .replace(/[\s_]+/g, '-')
+                                .replace(/[^a-z0-9-]/g, ''),
+                            });
+                          }}
+                          slotProps={{ htmlInput: { dir: 'ltr', maxLength: 150 } }}
+                          helperText="به صورت خودکار از نام کالا تولید می‌شود (یا می‌توانید دلخواه ویرایش کنید)."
+                        />
+                        <Button
+                          size="small"
+                          variant="text"
+                          sx={{ position: 'absolute', top: 0, left: 0, fontSize: 11 }}
+                          onClick={() => {
+                            const auto = slugifyText(value.nameEn.trim() || value.nameFa.trim());
+                            slugManual.current = false;
+                            change({ slug: auto });
+                          }}
+                        >
+                          تولید خودکار
+                        </Button>
+                      </Box>
                     );
                   if (config.key === 'description')
                     return (
@@ -1414,6 +1426,34 @@ function ProductEditorForm({
                 >
                   {() => (
                     <Box sx={{ width: '100%' }}>
+                      <Stack direction="row" spacing={1} sx={{ mb: 1 }}>
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          disabled={disabled || value.chequePlanIds.length === plans.length}
+                          onClick={() =>
+                            change(
+                              { chequePlanIds: plans.map((p) => p.id) },
+                              ['chequePlanIds'],
+                            )
+                          }
+                        >
+                          انتخاب همهٔ طرح‌های چکی
+                        </Button>
+                        {value.chequePlanIds.length > 0 && (
+                          <Button
+                            size="small"
+                            color="error"
+                            variant="text"
+                            disabled={disabled}
+                            onClick={() =>
+                              change({ chequePlanIds: [] }, ['chequePlanIds'])
+                            }
+                          >
+                            حذف همه
+                          </Button>
+                        )}
+                      </Stack>
                       {value.chequePlanIds.length > 0 && (
                         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mb: 1.5 }}>
                           {value.chequePlanIds.map((planId) => {

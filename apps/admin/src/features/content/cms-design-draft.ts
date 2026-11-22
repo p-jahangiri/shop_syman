@@ -28,6 +28,7 @@ export function editableHomeBlocks(blocks?: HomeBlock[]) {
 export function updateAppearance(draft: DesignDraft, patch: SiteAppearance): Partial<DesignDraft> {
   const {
     showUsedProducts,
+    categoryCardStyles,
     motion,
     motionPreset,
     motionBanners,
@@ -35,8 +36,15 @@ export function updateAppearance(draft: DesignDraft, patch: SiteAppearance): Par
     motionSidebar,
     ...layout
   } = patch;
-  if (showUsedProducts !== undefined)
-    return { appearance: { ...draft.appearance, showUsedProducts } };
+  const appearancePatch: Partial<SiteAppearance> = {};
+  if (showUsedProducts !== undefined) appearancePatch.showUsedProducts = showUsedProducts;
+  if (categoryCardStyles !== undefined) appearancePatch.categoryCardStyles = categoryCardStyles;
+  if (layout.cards) appearancePatch.cards = layout.cards;
+
+  const safeLayout = { ...layout };
+  if (safeLayout.cards === 'compact' || safeLayout.cards === 'minimal') {
+    delete safeLayout.cards;
+  }
   const motionPatch = Object.fromEntries(
     Object.entries({ motion, motionPreset, motionBanners, motionCards, motionSidebar }).filter(
       ([, value]) => value !== undefined,
@@ -44,11 +52,15 @@ export function updateAppearance(draft: DesignDraft, patch: SiteAppearance): Par
   );
   const design = editableSiteDesign(draft);
   return {
+    appearance: {
+      ...draft.appearance,
+      ...appearancePatch,
+    },
     design: {
       ...design,
       overrides: {
         ...design.overrides,
-        ...(Object.keys(layout).length && { layout: { ...design.overrides?.layout, ...layout } }),
+        ...(Object.keys(safeLayout).length && { layout: { ...design.overrides?.layout, ...safeLayout } }),
         ...(Object.keys(motionPatch).length && {
           motion: { ...design.overrides?.motion, ...motionPatch },
         }),

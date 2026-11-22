@@ -20,6 +20,7 @@ import { ProductTextField } from './product-editor-fields';
 import {
   blankProductVariant,
   calculateDiscountPercent,
+  priceFromDiscountPercent,
   normalizedDigits,
   tomanToRial,
   rialToToman,
@@ -324,6 +325,43 @@ export function ProductVariantsTable({
                 />
               )}
             </Box>
+          );
+        },
+      },
+      {
+        field: 'discountPercent',
+        headerName: 'درصد تخفیف',
+        width: 105,
+        renderHeader: () => heading('discount', 'تخفیف ٪'),
+        renderCell: (p) => {
+          const percent = calculateDiscountPercent(p.row.price, p.row.referencePrice);
+          return (
+            <TextField
+              disabled={disabled || !p.row.referencePrice}
+              value={percent !== null ? String(percent) : ''}
+              placeholder="۰٪"
+              size="small"
+              onKeyDown={keepEditingKeysInField}
+              onChange={(e) => {
+                const val = parseInt(normalizedDigits(e.target.value), 10);
+                if (!isNaN(val) && val > 0 && val < 100 && p.row.referencePrice) {
+                  const calculated = priceFromDiscountPercent(p.row.referencePrice, val);
+                  if (calculated) {
+                    update(p.row.key, { price: calculated });
+                  }
+                } else if (e.target.value === '' && p.row.referencePrice) {
+                  update(p.row.key, { price: p.row.referencePrice });
+                }
+              }}
+              slotProps={{
+                htmlInput: {
+                  inputMode: 'numeric',
+                  dir: 'ltr',
+                  style: { textAlign: 'center', fontWeight: 700, color: percent ? '#d32f2f' : 'inherit' },
+                  'aria-label': 'درصد تخفیف ' + p.row.sku,
+                },
+              }}
+            />
           );
         },
       },

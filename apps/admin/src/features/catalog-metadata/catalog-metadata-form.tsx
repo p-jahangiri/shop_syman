@@ -339,8 +339,16 @@ function Identifier({
       label={label}
       value={value}
       error={Boolean(error)}
-      helperText={error ?? 'فقط حروف کوچک انگلیسی، عدد و خط تیره.'}
-      onChange={(event) => onChange(event.target.value)}
+      helperText={error ?? 'حروف کوچک انگلیسی، عدد و خط تیره؛ حداکثر ۱۵۰ نویسه.'}
+      placeholder="مثال: battery-capacity"
+      onChange={(event) =>
+        onChange(
+          event.target.value
+            .toLowerCase()
+            .replace(/[\s_]+/g, '-')
+            .replace(/[^a-z0-9-]/g, ''),
+        )
+      }
       slotProps={{ htmlInput: { dir: 'ltr', maxLength: 150 } }}
     />
   );

@@ -693,20 +693,22 @@ function StockForm({
             )}
 
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-              {mode === 'count' && (
-                <Button
-                  variant="outlined"
-                  size="small"
-                  sx={{ minWidth: 44, height: 48 }}
-                  onClick={() => {
-                    const cur = parseInt(input.trim() || String(stock.data.onHand), 10) || 0;
+              <Button
+                variant="outlined"
+                size="small"
+                sx={{ minWidth: 44, height: 48, fontWeight: 700 }}
+                onClick={() => {
+                  const cur = parseInt(input.trim() || (mode === 'count' ? String(stock.data.onHand) : '0'), 10) || 0;
+                  if (mode === 'count') {
                     if (cur > 0) setInput(String(cur - 1));
-                  }}
-                  title="کاهش یک واحد"
-                >
-                  - ۱
-                </Button>
-              )}
+                  } else {
+                    setInput(String(Math.max(0, cur - 1)));
+                  }
+                }}
+                title="کاهش یک واحد"
+              >
+                - ۱
+              </Button>
               <TextField
                 sx={{ flex: 1 }}
                 label={mode === 'count' ? 'تعداد فیزیکی شمارش‌شده' : deltaSign === 'minus' ? 'تعداد کاهش از انبار' : 'تعداد افزایش به انبار'}
@@ -729,20 +731,34 @@ function StockForm({
                   htmlInput: { inputMode: 'numeric', maxLength: 12 },
                 }}
               />
-              {mode === 'count' && (
+              <Button
+                variant="outlined"
+                size="small"
+                sx={{ minWidth: 44, height: 48, fontWeight: 700 }}
+                onClick={() => {
+                  const cur = parseInt(input.trim() || (mode === 'count' ? String(stock.data.onHand) : '0'), 10) || 0;
+                  setInput(String(cur + 1));
+                }}
+                title="افزایش یک واحد"
+              >
+                + ۱
+              </Button>
+            </Stack>
+            <Stack direction="row" spacing={1} sx={{ justifyContent: 'center' }}>
+              {[5, 10, 50].map((step) => (
                 <Button
-                  variant="outlined"
+                  key={step}
                   size="small"
-                  sx={{ minWidth: 44, height: 48 }}
+                  variant="text"
+                  sx={{ fontSize: 12, px: 1 }}
                   onClick={() => {
-                    const cur = parseInt(input.trim() || String(stock.data.onHand), 10) || 0;
-                    setInput(String(cur + 1));
+                    const cur = parseInt(input.trim() || (mode === 'count' ? String(stock.data.onHand) : '0'), 10) || 0;
+                    setInput(String(cur + step));
                   }}
-                  title="افزایش یک واحد"
                 >
-                  + ۱
+                  +{step}
                 </Button>
-              )}
+              ))}
             </Stack>
 
             {mode === 'delta' && (

@@ -65,7 +65,7 @@ before = source_hashes()
 environment = os.environ.copy()
 environment.update(SHOP_ISOLATED_BUILD="1", SHOP_QA_DIRECTORY=next_directory,
                    SHOP_DATA_MODE="api", SHOP_API_URL="http://127.0.0.1:5080",
-                   SHOP_PUBLIC_URL="http://127.0.0.1:3000", NEXT_TELEMETRY_DISABLED="1")
+                   SHOP_PUBLIC_URL="http://127.0.0.1:3000", NEXT_TELEMETRY_DISABLED="1", CI="1")
 environment.pop("SHOP_ENABLE_PREVIEW", None)
 report = {"run": run, "startedAtUtc": datetime.now(timezone.utc).isoformat(),
           "nextDirectory": str((app / next_directory).relative_to(root)),
