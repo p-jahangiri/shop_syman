@@ -129,6 +129,10 @@ namespace Shop.Api.Migrations.Catalog
 
             modelBuilder.Entity("Shop.Modules.Catalog.Domain.Brand", b =>
                 {
+                    b.Property<string>("ReturnPolicyFa").IsRequired().HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("ReturnPolicyEn").IsRequired().HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+
                     b.Property<string>("Id")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
@@ -186,6 +190,10 @@ namespace Shop.Api.Migrations.Catalog
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Icon")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
 
                     b.Property<string>("ImageUrl")
                         .IsRequired()
@@ -344,6 +352,14 @@ namespace Shop.Api.Migrations.Catalog
 
             modelBuilder.Entity("Shop.Modules.Catalog.Domain.Product", b =>
                 {
+                    b.Property<string>("ReturnPolicyFa").IsRequired().HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("ReturnPolicyEn").IsRequired().HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("InsuranceFa").IsRequired().HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("InsuranceEn").IsRequired().HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+
                     b.Property<string>("Id")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
@@ -609,6 +625,10 @@ namespace Shop.Api.Migrations.Catalog
 
             modelBuilder.Entity("Shop.Modules.Catalog.Domain.ProductVariant", b =>
                 {
+                    b.Property<string>("InsuranceFa").IsRequired().HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("InsuranceEn").IsRequired().HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+
                     b.Property<string>("Id")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
@@ -1090,6 +1110,8 @@ namespace Shop.Api.Migrations.Catalog
 
             modelBuilder.Entity("Shop.Modules.Catalog.Infrastructure.UsedItemInspection", b =>
                 {
+                    b.Property<string>("VideoUrl").HasMaxLength(1500).HasColumnType("nvarchar(1500)");
+
                     b.Property<string>("Id")
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
@@ -1367,6 +1389,26 @@ namespace Shop.Api.Migrations.Catalog
                         });
                 });
 
+            modelBuilder.Entity("Shop.Modules.Catalog.Infrastructure.CatalogInteraction", b => {
+                b.Property<string>("Id").HasMaxLength(32).HasColumnType("nvarchar(32)");
+                b.Property<string>("Kind").IsRequired().HasMaxLength(8).HasColumnType("nvarchar(8)");
+                b.Property<string>("ProductId").IsRequired().HasMaxLength(64).HasColumnType("nvarchar(64)");
+                b.Property<string>("Query").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                b.Property<DateTimeOffset>("At").HasColumnType("datetimeoffset");
+                b.HasKey("Id"); b.HasIndex("Kind", "At", "ProductId"); b.ToTable("Interactions", "catalog");
+            });
+            modelBuilder.Entity("Shop.Modules.Catalog.Infrastructure.ProductSalesV1", b => {
+                b.Property<string>("ProductId").IsRequired().HasMaxLength(64).HasColumnType("nvarchar(64)");
+                b.Property<string>("Name").IsRequired().HasMaxLength(250).HasColumnType("nvarchar(250)");
+                b.Property<long>("SoldQuantity").HasColumnType("bigint");
+                b.Property<decimal>("RevenueRial").HasColumnType("decimal(38,0)");
+                b.ToTable((string)null); b.ToView("ProductSalesV1", "sales");
+            });
+            modelBuilder.Entity("Shop.Modules.Catalog.Infrastructure.VariantDiscountV1", b => {
+                b.Property<string>("VariantId").IsRequired().HasMaxLength(64).HasColumnType("nvarchar(64)");
+                b.Property<decimal>("Ratio").HasColumnType("decimal(38,18)");
+                b.ToTable((string)null); b.ToView("VariantDiscountsV1", "catalog");
+            });
             modelBuilder.Entity("Shop.SharedKernel.AvailableStockV1", b =>
                 {
                     b.Property<int>("Available")

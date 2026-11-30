@@ -132,6 +132,8 @@ const variant = z
     colorNameEn: z.string(),
     labelFa: z.string(),
     labelEn: z.string(),
+    insuranceFa: z.string().max(2000).optional(),
+    insuranceEn: z.string().max(2000).optional(),
     warrantyFa: z.string(),
     warrantyEn: z.string(),
     isActive: z.boolean(),
@@ -152,6 +154,10 @@ export const productDetailSchema = z
         status: productStatus,
         isDigital: z.boolean(),
         featured: z.boolean(),
+        returnPolicyFa: z.string().max(2000).optional(),
+        returnPolicyEn: z.string().max(2000).optional(),
+        insuranceFa: z.string().max(2000).optional(),
+        insuranceEn: z.string().max(2000).optional(),
         translations: z
           .array(
             z

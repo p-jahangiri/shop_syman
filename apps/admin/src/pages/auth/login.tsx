@@ -41,6 +41,8 @@ export function Login({ onSession }: { onSession: (session: Session) => void }) 
   const [recovering, setRecovering] = useState(false);
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
+  const [lockoutDeadline, setLockoutDeadline] = useState(0);
+  const [lockoutRemaining, setLockoutRemaining] = useState(0);
   const {
     register,
     handleSubmit,
@@ -65,6 +67,36 @@ export function Login({ onSession }: { onSession: (session: Session) => void }) 
       document.removeEventListener('visibilitychange', tick);
     };
   }, [hasPending]);
+
+  useEffect(() => {
+    if (!lockoutDeadline) return;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((lockoutDeadline - Date.now()) / 1000));
+      setLockoutRemaining(left);
+      if (left === 0) {
+        setLockoutDeadline(0);
+        setError(undefined);
+      }
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [lockoutDeadline]);
+
+  function handleLockout(e: unknown) {
+    if (e instanceof ApiError && (e.code === 'account_locked' || e.status === 423)) {
+      let until = 0;
+      if (e.detail) {
+        const parsed = Date.parse(e.detail);
+        if (!Number.isNaN(parsed) && parsed > Date.now()) {
+          until = parsed;
+        }
+      }
+      if (!until) until = Date.now() + 3 * 60 * 1000;
+      setLockoutDeadline(until);
+      setLockoutRemaining(Math.max(0, Math.ceil((until - Date.now()) / 1000)));
+    }
+  }
   function challenge(result: Session) {
     const time = Date.now();
     setToken(result.accessToken);
@@ -102,6 +134,7 @@ export function Login({ onSession }: { onSession: (session: Session) => void }) 
     return false;
   }
   function failed(error: unknown) {
+    handleLockout(error);
     if (
       error instanceof ApiError &&
       error.status === 401 &&
@@ -130,6 +163,7 @@ export function Login({ onSession }: { onSession: (session: Session) => void }) 
       if (result.requiresMfa || result.requiresPasswordChange) challenge(result);
       else onSession(result);
     } catch (e) {
+      handleLockout(e);
       setError(e);
     } finally {
       resetField('password');
@@ -219,6 +253,42 @@ export function Login({ onSession }: { onSession: (session: Session) => void }) 
                   : 'از حساب مدیریتی اختصاصی خود استفاده کنید.'}
           </p>
           <ErrorBox error={error} />
+          {lockoutRemaining > 0 && (
+            <div
+              className="notice notice-lockout"
+              role="alert"
+              style={{
+                marginBottom: '1rem',
+                border: '1px solid #f59e0b',
+                backgroundColor: '#fffbeb',
+                color: '#92400e',
+                padding: '0.85rem 1rem',
+                borderRadius: '8px',
+                textAlign: 'center',
+              }}
+            >
+              <strong style={{ display: 'block', fontSize: '0.95rem', marginBottom: '0.35rem' }}>
+                ⚠️ حساب کاربری موقتاً قفل شده است
+              </strong>
+              <p style={{ margin: '0 0 0.5rem', fontSize: '0.85rem' }}>
+                به دلیل ورود مکرر رمز اشتباه، حساب به مدت ۳ دقیقه محدود شد. تا پایان زمان‌سنج زیر
+                امکان تلاش مجدد وجود ندارد:
+              </p>
+              <div
+                style={{
+                  fontWeight: 'bold',
+                  fontSize: '1.4rem',
+                  direction: 'ltr',
+                  fontFamily: 'monospace',
+                  color: '#b45309',
+                  letterSpacing: '1px',
+                }}
+              >
+                ⏱️ {String(Math.floor(lockoutRemaining / 60)).padStart(2, '0')}:
+                {String(lockoutRemaining % 60).padStart(2, '0')}
+              </div>
+            </div>
+          )}
           {expired ? (
             <div className="notice" role="alert">
               <strong>مهلت تأیید تمام شد</strong>
@@ -347,7 +417,12 @@ export function Login({ onSession }: { onSession: (session: Session) => void }) 
               ) : (
                 <form onSubmit={handleSubmit(password)}>
                   <Field label="نام کاربری یا ایمیل">
-                    <input autoComplete="username" dir="ltr" {...register('identifier')} />
+                    <input
+                      autoComplete="username"
+                      dir="ltr"
+                      disabled={busy || lockoutRemaining > 0}
+                      {...register('identifier')}
+                    />
                   </Field>
                   {errors.identifier && (
                     <small className="invalid">{errors.identifier.message}</small>
@@ -357,12 +432,17 @@ export function Login({ onSession }: { onSession: (session: Session) => void }) 
                       aria-label="رمز عبور"
                       autoComplete="current-password"
                       dir="ltr"
+                      disabled={busy || lockoutRemaining > 0}
                       {...register('password')}
                     />
                   </Field>
                   {errors.password && <small className="invalid">{errors.password.message}</small>}
-                  <button className="primary" disabled={busy}>
-                    {busy ? 'در حال ورود…' : 'ورود امن'}
+                  <button className="primary" disabled={busy || lockoutRemaining > 0}>
+                    {busy
+                      ? 'در حال ورود…'
+                      : lockoutRemaining > 0
+                        ? `امکان تلاش مجدد تا ${String(Math.floor(lockoutRemaining / 60)).padStart(2, '0')}:${String(lockoutRemaining % 60).padStart(2, '0')}`
+                        : 'ورود امن'}
                   </button>
                 </form>
               )}

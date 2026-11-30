@@ -25,22 +25,35 @@ export class ApiError extends Error {
     public code: string,
     message: string,
     public fieldErrors?: Record<string, string[]>,
+    public detail?: string,
   ) {
     super(message);
   }
 }
 const messages: Record<string, string> = {
+  account_locked: 'حساب کاربری به‌دلیل تلاش‌های ناموفق متوالی موقتاً قفل شده است.',
+  invalid_product_answer: 'سؤال و پاسخ عمومی را بازبینی کنید.',
+  product_not_published: 'این کالا دیگر در فروشگاه منتشر نیست.',
+  product_answer_conflict: 'این انتشار با متن دیگری ثبت شده است. گفت‌وگو را تازه‌سازی کنید.',
+  product_answers_full: 'تعداد پاسخ‌های عمومی این کالا به سقف رسیده است.',
   invalid_slug: 'نشانی یا کلید باید فقط از حروف کوچک انگلیسی، عدد و خط تیره ساخته شود.',
   invalid_brand: 'نام برند را با حداکثر ۱۲۰ نویسه وارد کنید.',
   invalid_category_tree: 'والد انتخاب‌شده وجود ندارد یا ساختار دسته‌ها را حلقه‌ای می‌کند.',
   invalid_translations: 'عنوان و محتوای فارسی و انگلیسی را بررسی کنید.',
   invalid_options: 'مقدار، برچسب و یکتایی گزینه‌ها را بررسی کنید.',
   attribute_in_use: 'این ویژگی در کالاها مقدار دارد و تغییر نوع آن نیاز به انتقال مقادیر دارد.',
+  attribute_delete_in_use:
+    'این ویژگی در دسته‌بندی یا کالا استفاده شده است؛ ابتدا محل‌های استفاده را حذف یا به ویژگی دیگری منتقل کنید.',
+  category_in_use:
+    'این دسته‌بندی هنوز زیر‌دسته یا کالا دارد؛ ابتدا آن‌ها را جابه‌جا، بایگانی یا حذف کنید.',
+  invalid_category_icon: 'شناسهٔ Iconify را مانند solar:smartphone-2-outline وارد کنید.',
   attribute_option_in_use:
     'این گزینه در کالاها استفاده شده و قابل حذف نیست؛ ابتدا مقدار کالاهای مرتبط را اصلاح کنید.',
   invalid_variant_axis: 'ویژگی چندگزینه‌ای نمی‌تواند محور یک تنوع مستقل باشد.',
   invalid_video: 'فایل MP4/WebM معتبر با کدک پشتیبانی‌شده، حداکثر۳۲مگابایت و۱۰دقیقه انتخاب کنید.',
   video_too_large: 'حجم ویدیو باید حداکثر۳۲مگابایت باشد.',
+  invalid_insurance_templates: 'متن، دسته‌های مرتبط و یکتایی پیش‌فرض بسته‌های بیمه را بررسی کنید.',
+  invalid_warranty_templates: 'متن، دسته‌های مرتبط و یکتایی پیش‌فرض الگوهای گارانتی را بررسی کنید.',
   invalid_product_videos: 'لینک مستقیم ویدیو و ارتباط آن با تنوع همین کالا را بررسی کنید.',
   video_not_ready: 'پردازش ویدیو کامل نشده است؛ فایل آماده را انتخاب کنید.',
   invalid_product_fields: 'فیلدهای مشخص‌شده را اصلاح کنید.',
@@ -70,6 +83,10 @@ const messages: Record<string, string> = {
   customer_login_continuity_conflict: customerLoginContinuityMessage,
   no_supported_login_method:
     'حداقل یک روش ورود را انتخاب کنید: ایمیل و رمز، نام کاربری و رمز یا کد پیامکی.',
+  invalid_staff_profile: 'نام کامل، شماره همراه و ایمیل معتبر را وارد کنید.',
+  staff_contact_conflict: 'این شماره همراه یا ایمیل به حساب دیگری متصل است.',
+  invalid_product_policy:
+    'متن مرجوعی و بیمه حداکثر ۲۰۰۰ نویسه است؛ فاصلهٔ ابتدا و انتهای متن را حذف کنید.',
   invalid_staff_account: 'نام کاربری، نام، رمز، ایمیل و نقش‌های انتخابی را بررسی کنید.',
   staff_username_conflict: 'این نام کاربری قبلاً ثبت شده است.',
   staff_creation_idempotency_conflict:
@@ -452,6 +469,7 @@ export async function api<T>(
         path.startsWith('/admin/catalog/workspace/')
           ? readAdminFieldErrors(problem.errors)
           : undefined,
+        typeof problem.detail === 'string' ? problem.detail : undefined,
       );
     }
     if (responseType === 'response') {

@@ -12,6 +12,9 @@ public sealed class Category : CatalogEntity
     public string Slug { get; set; } = "";
     public string? ParentId { get; set; }
     public string ImageUrl { get; set; } = "";
+    // A controlled Iconify identifier such as `solar:smartphone-2-outline`.
+    // The image remains the visual category cover; this is the compact UI icon.
+    public string? Icon { get; set; }
     public int SortOrder { get; set; }
     public bool IsActive { get; set; } = true;
     public List<CategoryTranslation> Translations { get; set; } = [];
@@ -28,13 +31,15 @@ public sealed class CategoryTranslation
 }
 public sealed class Brand : CatalogEntity
 {
+    public string ReturnPolicyFa { get; set; } = "";
+    public string ReturnPolicyEn { get; set; } = "";
     public string Name { get; set; } = "";
     public string SearchName { get; set; } = "";
     public string Slug { get; set; } = "";
     public string LogoUrl { get; set; } = "";
     public bool IsActive { get; set; } = true;
 }
-public enum AttributeDataType { Text, Number, Bool, Select, MultiSelect }
+public enum AttributeDataType { Text, Number, Bool, Select, MultiSelect, Date }
 public sealed class AttributeDefinition : CatalogEntity
 {
     public string Key { get; set; } = "";
@@ -75,6 +80,10 @@ public sealed class CategoryAttribute
 }
 public sealed class Product : CatalogEntity
 {
+    public string ReturnPolicyFa { get; set; } = "";
+    public string ReturnPolicyEn { get; set; } = "";
+    public string InsuranceFa { get; set; } = "";
+    public string InsuranceEn { get; set; } = "";
     public string SellerId { get; set; } = "sayman";
     public string CategoryId { get; set; } = "";
     public string BrandId { get; set; } = "";
@@ -102,6 +111,8 @@ public sealed class ProductTranslation
 }
 public sealed class ProductVariant : CatalogEntity
 {
+    public string InsuranceFa { get; set; } = "";
+    public string InsuranceEn { get; set; } = "";
     public string ProductId { get; set; } = "";
     [System.Text.Json.Serialization.JsonIgnore]
     public string? UsedInspectionId { get; set; }

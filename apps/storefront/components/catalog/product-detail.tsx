@@ -1,6 +1,8 @@
 'use client';
+import { recordCatalogInteraction } from '@/lib/catalog/catalog-interaction';
 import { UsedConditionReport } from '@sayman/web-shared/components/catalog/used-condition';
 import { ProductReviews } from './product-reviews';
+import { PhoneColorOptions, PhoneConfigurationOptions } from './phone-variant-picker';
 import { publicImageVariant } from '@sayman/web-shared/lib/media/media-paths.ts';
 import {
   inspectionGalleryKey,
@@ -9,7 +11,7 @@ import {
 import { useI18n, useStorefront } from '@/components/navigation/locale-provider';
 import Link from '@/components/navigation/localized-link';
 import Image from '@/components/media/content-image';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
   ArrowUpLeft,
@@ -18,24 +20,45 @@ import {
   GitCompareArrows,
   Share2,
   ShieldCheck,
-  PackageCheck,
   CreditCard,
+  CalendarDays,
+  WalletCards,
   Check,
   Plus,
-  Minus,
+  Umbrella,
   Expand,
   MessageCircle,
   Info,
   CirclePlay,
   Images,
   ChevronDown,
+  Smartphone,
+  HardDrive,
+  MemoryStick,
+  Cpu,
+  Camera,
+  Battery,
+  RotateCcw,
 } from 'lucide-react';
 import { availablePurchaseMethods, eligibleChequePlans } from '@/lib/catalog/purchasing';
+import { phoneConfigurations } from '@/lib/catalog/phone-configurations';
+import { insuranceAttributeKey, productInsurance } from '@/lib/catalog/insurance';
 import type { Product } from '@sayman/web-shared/lib/shared/types.ts';
 import { chequeQuote, discount } from '@sayman/web-shared/lib/shared/commerce.ts';
 import { useShop } from '../providers/shop-provider';
-import { ProductGrid } from './product-card';
+import { RecentlyViewed } from './recently-viewed';
 import { Button, Modal, groupNavigation } from '../shared/ui';
+import './product-detail-presentation.css';
+
+const phoneFeatureIcons = {
+  display: Smartphone,
+  storage: HardDrive,
+  ram: MemoryStick,
+  processor: Cpu,
+  camera: Camera,
+  battery: Battery,
+};
+const phoneFeatureOrder = [...Object.keys(phoneFeatureIcons), 'os', 'weight'];
 
 function revealFirstVideo(gallery: HTMLElement | null) {
   const video = gallery?.querySelector<HTMLDetailsElement>('.product-video');
@@ -94,15 +117,24 @@ function ProductVideoItem({
 export function ProductDetail({
   product,
   initialVariantId,
-  relatedProducts = [],
+  initialTab,
+  composeReview,
+  initialReviewRating,
+  relatedProducts,
+  questions,
 }: {
   product: Product;
   initialVariantId?: string;
-  relatedProducts?: Product[];
+  initialTab?: 'reviews' | 'questions';
+  composeReview?: boolean;
+  initialReviewRating?: number;
+  relatedProducts?: ReactNode;
+  questions?: ReactNode;
 }) {
   const { t, digits, toman, locale } = useI18n();
   const fa = locale === 'fa';
   const {
+    site,
     categories,
     chequePlans,
     attributeLabels,
@@ -111,18 +143,33 @@ export function ProductDetail({
     isPreview,
     dataSource,
   } = useStorefront();
+  useEffect(() => {
+    if (dataSource === 'api') recordCatalogInteraction('view', product.id);
+  }, [dataSource, product.id]);
   const fixturePreview = isPreview && dataSource !== 'api';
   const [variantId, setVariantId] = useState(
       product.variants.find((v) => v.id === initialVariantId)?.id ??
         product.variants.find((v) => v.stock > 0)?.id ??
         product.variants[0].id,
     ),
-    [count, setCount] = useState(1),
-    [tab, setTab] = useState('specs'),
+    [tab, setTab] = useState<string>(initialTab ?? 'specs'),
     [gallery, setGallery] = useState({ key: '', view: 0, zoom: false });
-  const { add, wishlist, toggleWish, compare, toggleCompare, notify, cartBusy, loadError, ready } =
-    useShop();
+  const {
+    add,
+    wishlist,
+    wishlistStatus,
+    toggleWish,
+    compare,
+    toggleCompare,
+    notify,
+    cartBusy,
+    loadError,
+    ready,
+  } = useShop();
   const variant = product.variants.find((v) => v.id === variantId)!;
+  const phone = phoneConfigurations(product);
+  const phoneGroup = phone?.groups.find((group) => group.variants.includes(variant));
+  const variantOptions = phoneGroup?.variants ?? product.variants;
   const videos = product.videos ?? [];
   const selectedVideos = videos.filter(
     (video) => !video.variantId || video.variantId === variant.id,
@@ -136,19 +183,145 @@ export function ProductDetail({
     if (videoGallery.current && window.location.hash === '#product-videos')
       revealFirstVideo(videoGallery.current);
   }, [variant.id, hasVideos]);
-  const hasDifferentPrices = product.variants.some((item) => item.priceRial !== variant.priceRial);
+  const hasDifferentPrices = variantOptions.some((item) => item.priceRial !== variant.priceRial);
   const category = categories.find((c) => c.key === product.category)!;
   const off = discount(variant.priceRial, variant.compareAtRial);
+  const originalPrice =
+    variant.compareAtRial && BigInt(variant.compareAtRial) > BigInt(variant.priceRial)
+      ? variant.compareAtRial
+      : undefined;
+  const example = product.badge === 'نمونهٔ آموزشی' || product.badge === 'Development demo';
+  const exampleSuffix = / · (?:نمونهٔ آموزشی|Demo)$/u;
+  const name = example ? product.name.replace(exampleSuffix, '') : product.name;
+  const englishName = example
+    ? product.englishName.replace(exampleSuffix, '')
+    : product.englishName;
+  const description =
+    example &&
+    /^(?:نمونهٔ Development برای آزمون|Development catalogue example\.)/u.test(product.description)
+      ? ''
+      : product.description;
+  const warranty = variant.warranty.trim();
+  const hasWarranty =
+    warranty &&
+    !/^گارانتی نمونه[ٔ‌ی]* [۰-۹0-9]+ ماهه$/u.test(warranty) &&
+    ![
+      'نمونهٔ آموزشی؛ قرارداد گارانتی واقعی نیست.',
+      'Development example; no real warranty contract.',
+    ].includes(warranty);
+  const returnGuidance =
+    product.returnPolicy?.trim() ||
+    product.brandReturnPolicy?.trim() ||
+    site.categoryReturnGuidance
+      ?.find((item) => item.categoryId === product.category)
+      ?.text?.trim() ||
+    site.defaultReturnGuidance?.trim();
+  const insurance = productInsurance(product, variant);
   const methods = availablePurchaseMethods(product, variant, purchaseMethods);
+  const availableAlternative =
+    variant.stock <= 0
+      ? [
+          ...variantOptions,
+          ...product.variants.filter((item) => !variantOptions.includes(item)),
+        ].find(
+          (item) =>
+            item.stock > 0 &&
+            Boolean(item.usedCondition) === Boolean(variant.usedCondition) &&
+            availablePurchaseMethods(product, item, purchaseMethods).length > 0,
+        )
+      : undefined;
   const plans = eligibleChequePlans(chequePlans, BigInt(variant.priceRial), [product]);
   const chequeMethod = methods.some((m) => m.kind === 'cheque');
   const quote =
     chequeMethod && plans[0] ? chequeQuote(BigInt(variant.priceRial), plans[0]) : undefined;
-  const specs = Object.entries({ ...product.attributes, ...variant.attributes }).filter(
+  const specs = Object.entries(
+    phoneGroup?.specs ?? { ...product.attributes, ...variant.attributes },
+  ).filter(
     ([key]) =>
-      category.attributeRules?.find((a) => a.key === key)?.showInSpecs ??
-      attributeDefinitions.find((a) => a.key === key)?.showInSpecs !== false,
+      key !== insuranceAttributeKey &&
+      (category.attributeRules?.find((a) => a.key === key)?.showInSpecs ??
+        attributeDefinitions.find((a) => a.key === key)?.showInSpecs !== false),
   );
+  const groupedSpecs = useMemo(() => {
+    const groupOrder = [
+      'مشخصات کلی',
+      'صفحه‌نمایش',
+      'پردازنده و سخت‌افزار',
+      'حافظه و رم',
+      'دوربین',
+      'باتری و شارژدهی',
+      'ارتباطات و اتصالات',
+      'طراحی و بدنه',
+      'سایر مشخصات',
+    ];
+    const groupKeyMap: Record<string, string> = {
+      display: 'صفحه‌نمایش',
+      screen: 'صفحه‌نمایش',
+      hardware: 'پردازنده و سخت‌افزار',
+      cpu: 'پردازنده و سخت‌افزار',
+      processor: 'پردازنده و سخت‌افزار',
+      memory: 'حافظه و رم',
+      ram: 'حافظه و رم',
+      storage: 'حافظه و رم',
+      camera: 'دوربین',
+      battery: 'باتری و شارژدهی',
+      connectivity: 'ارتباطات و اتصالات',
+      network: 'ارتباطات و اتصالات',
+      design: 'طراحی و بدنه',
+      physical: 'طراحی و بدنه',
+      general: 'مشخصات کلی',
+    };
+    function resolveGroup(key: string, label: string): string {
+      const rule = category.attributeRules?.find((r) => r.key === key);
+      const ruleGroup = (rule as { groupName?: string })?.groupName?.trim();
+      if (ruleGroup) {
+        return groupKeyMap[ruleGroup.toLowerCase()] || ruleGroup;
+      }
+      const lower = (key + ' ' + label).toLowerCase();
+      if (/باتری|شارژ|battery|charge/i.test(lower)) return 'باتری و شارژدهی';
+      if (/نمایش|صفحه|رزولوشن|display|screen|resolution|amoled|oled|hz/i.test(lower))
+        return 'صفحه‌نمایش';
+      if (/پردازنده|چیپست|گرافیک|cpu|gpu|chipset|processor/i.test(lower))
+        return 'پردازنده و سخت‌افزار';
+      if (/حافظه|رم|ram|storage|rom/i.test(lower)) return 'حافظه و رم';
+      if (/دوربین|سلفی|camera|selfie|مگاپیکسل|mp/i.test(lower)) return 'دوربین';
+      if (/وزن|ابعاد|بدنه|سیم|جنس|weight|dimension|sim|build/i.test(lower)) return 'طراحی و بدنه';
+      if (/شبکه|بلوتوث|وای|wifi|bluetooth|5g|4g|nfc|gps|پورت/i.test(lower))
+        return 'ارتباطات و اتصالات';
+      return 'مشخصات کلی';
+    }
+
+    const groups = new Map<string, typeof specs>();
+    for (const [key, value] of specs) {
+      const label = attributeLabels[key] ?? key;
+      const g = resolveGroup(key, label);
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g)!.push([key, value]);
+    }
+    const result: { title: string; items: typeof specs }[] = [];
+    for (const title of groupOrder) {
+      if (groups.has(title)) {
+        result.push({ title, items: groups.get(title)! });
+        groups.delete(title);
+      }
+    }
+    for (const [title, items] of groups.entries()) {
+      result.push({ title, items });
+    }
+    return result;
+  }, [specs, category.attributeRules, attributeLabels]);
+  const featureOrder =
+    product.category === 'phones'
+      ? phoneFeatureOrder
+      : (category.attributeRules ?? []).map((rule) => rule.key);
+  const rank = (key: string) => {
+    const index = featureOrder.indexOf(key);
+    return index === -1 ? featureOrder.length : index;
+  };
+  const highlights = specs
+    .filter(([, value]) => value.trim())
+    .sort(([left], [right]) => rank(left) - rank(right))
+    .slice(0, product.category === 'phones' ? 6 : 4);
   const galleryKey = inspectionGalleryKey(variant),
     images = productInspectionImages(product, variant.usedCondition, locale),
     view = gallery.key === galleryKey ? gallery.view : 0,
@@ -161,7 +334,8 @@ export function ProductDetail({
       view: old.key === galleryKey ? old.view : 0,
       zoom: open,
     }));
-  const related = relatedProducts;
+  const [shareUrl, setShareUrl] = useState('');
+  const shareButton = useRef<HTMLButtonElement>(null);
   const isIllustration = selectedImage.startsWith('/products/') && selectedImage.endsWith('.svg');
   const stockLabel = variant.stock
     ? fixturePreview
@@ -175,15 +349,16 @@ export function ProductDetail({
     url.searchParams.set('variant', id);
     window.history.replaceState(null, '', url.pathname + url.search + url.hash);
     setVariantId(id);
-    setCount(1);
     setGallery({ key: '', view: 0, zoom: false });
   }
   async function share() {
+    const url = new URL(window.location.pathname, window.location.origin);
+    url.searchParams.set('variant', variant.id);
     try {
-      await navigator.clipboard.writeText(window.location.href);
-      notify(t('لینک محصول کپی شد'));
+      await navigator.clipboard.writeText(url.href);
+      notify(fa ? 'لینک این تنوع کپی شد' : 'Variant link copied');
     } catch {
-      notify(t('برای اشتراک‌گذاری، نشانی صفحه را از مرورگر کپی کنید'));
+      setShareUrl(url.href);
     }
   }
   return (
@@ -194,7 +369,7 @@ export function ProductDetail({
           <ChevronLeft />
           <Link href={`/catalog?category=${category.key}`}>{t(category.name)}</Link>
           <ChevronLeft />
-          <span>{t(product.name)}</span>
+          <span dir="auto">{t(name)}</span>
         </div>
       </div>
       <section className="product-detail-grid">
@@ -204,6 +379,7 @@ export function ProductDetail({
               className={`icon-button ${wishlist.includes(product.id) ? 'is-active' : ''}`}
               aria-label={t('ذخیره در علاقه‌مندی‌ها')}
               aria-pressed={wishlist.includes(product.id)}
+              disabled={wishlistStatus && (!wishlistStatus.ready || wishlistStatus.busy)}
               onClick={() => toggleWish(product.id, product)}
             >
               <Heart size={20} fill={wishlist.includes(product.id) ? 'currentColor' : 'none'} />
@@ -216,7 +392,12 @@ export function ProductDetail({
             >
               <GitCompareArrows size={20} />
             </button>
-            <button className="icon-button" onClick={share} aria-label={t('کپی لینک محصول')}>
+            <button
+              className="icon-button"
+              ref={shareButton}
+              onClick={share}
+              aria-label={fa ? 'کپی لینک این تنوع' : 'Copy variant link'}
+            >
               <Share2 size={18} />
             </button>
           </div>
@@ -285,7 +466,7 @@ export function ProductDetail({
                 <ProductVideoItem
                   key={video.url + '|' + video.variantId}
                   url={video.url}
-                  productName={product.name}
+                  productName={name}
                   fa={locale === 'fa'}
                   label={
                     (locale === 'fa' ? 'ویدیوی کالا' : 'Product video') +
@@ -329,90 +510,117 @@ export function ProductDetail({
             <span>/</span>
             <Link href={`/catalog?q=${encodeURIComponent(product.brand)}`}>{t(product.brand)}</Link>
           </div>
-          <h1>{t(product.name)}</h1>
-          {product.englishName.trim() && product.englishName !== product.name && (
+          <h1 dir="auto">{t(name)}</h1>
+          {englishName.trim() && englishName !== name && (
             <p className="english-name" dir="auto">
-              {t(product.englishName)}
+              {t(englishName)}
             </p>
           )}
           <div className="detail-tags">
-            {t(product.badge && <span className="sample-label">{t(product.badge)}</span>)}
+            {!example && product.badge && <span className="sample-label">{t(product.badge)}</span>}
             <span className="detail-stock" data-in-stock={variant.stock > 0} aria-live="polite">
               <i aria-hidden="true" />
               {stockLabel}
             </span>
           </div>
           <div className="detail-divider" />
-          <div className="variant-section">
-            <h2>
-              {product.variants.length > 1
-                ? t('انتخاب تنوع محصول')
-                : fa
-                  ? 'تنوع کالا'
-                  : 'Product variant'}
-            </h2>
-            <div
-              className="variant-options"
-              role="radiogroup"
-              tabIndex={-1}
-              aria-label={t('انتخاب تنوع محصول')}
-              onKeyDown={groupNavigation}
-            >
-              {t(
-                product.variants.map((v) => (
-                  <button
-                    role="radio"
-                    tabIndex={variantId === v.id ? 0 : -1}
-                    aria-checked={variantId === v.id}
-                    key={v.id}
-                    className={variantId === v.id ? 'variant-option active' : 'variant-option'}
-                    onClick={() => selectVariant(v.id)}
-                  >
-                    {v.colorName && (
-                      <span
-                        className="variant-dot"
-                        style={{ background: v.color }}
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span>
-                      {t(v.label || v.colorName || v.sku)}
-                      {(v.colorName && v.label && v.colorName !== v.label) ||
-                      !v.stock ||
-                      hasDifferentPrices ? (
-                        <small>
-                          {[
-                            v.colorName && v.label && v.colorName !== v.label ? t(v.colorName) : '',
-                            v.stock
-                              ? hasDifferentPrices
-                                ? `${toman(v.priceRial)} ${t('تومان')}`
-                                : ''
-                              : t('فعلاً ناموجود'),
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </small>
-                      ) : null}
-                    </span>
-                    {t(variantId === v.id && <Check size={15} />)}
-                  </button>
-                )),
-              )}
-            </div>
-          </div>
-          {specs.length > 0 && (
-            <div className="detail-features">
-              <h2>{t('نگاهی به ویژگی‌ها')}</h2>
-              <div>
-                {t(
-                  specs.slice(0, 4).map(([key, value]) => (
-                    <div key={key}>
-                      <span>{t(attributeLabels[key] ?? key)}</span>
-                      <strong>{t(value)}</strong>
-                    </div>
-                  )),
-                )}
+          {phoneGroup?.colorOnly && (
+            <PhoneColorOptions
+              variants={variantOptions}
+              selected={variant}
+              onSelect={selectVariant}
+            />
+          )}
+          {phone && (
+            <PhoneConfigurationOptions
+              configurations={phone}
+              selected={variant}
+              attributeLabels={attributeLabels}
+              onSelect={selectVariant}
+            />
+          )}
+          {!phoneGroup?.colorOnly &&
+            (product.category !== 'phones' || variantOptions.length > 1) && (
+              <div className="variant-section">
+                <h2>
+                  {variantOptions.length > 1
+                    ? t('انتخاب تنوع محصول')
+                    : fa
+                      ? 'تنوع کالا'
+                      : 'Product variant'}
+                </h2>
+                <div
+                  className="variant-options"
+                  role="radiogroup"
+                  tabIndex={-1}
+                  aria-label={t('انتخاب تنوع محصول')}
+                  onKeyDown={groupNavigation}
+                >
+                  {t(
+                    variantOptions.map((v) => (
+                      <button
+                        id={`product-variant-${v.id}`}
+                        type="button"
+                        role="radio"
+                        tabIndex={variantId === v.id ? 0 : -1}
+                        aria-checked={variantId === v.id}
+                        key={v.id}
+                        className={variantId === v.id ? 'variant-option active' : 'variant-option'}
+                        onClick={() => selectVariant(v.id)}
+                      >
+                        {v.colorName && (
+                          <span
+                            className="variant-dot"
+                            style={{ background: v.color }}
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span>
+                          {t(v.label || v.colorName || v.sku)}
+                          {(v.colorName && v.label && v.colorName !== v.label) ||
+                          phoneGroup ||
+                          hasDifferentPrices ? (
+                            <small>
+                              {[
+                                v.colorName && v.label && v.colorName !== v.label
+                                  ? t(v.colorName)
+                                  : '',
+                                phoneGroup ? t(v.warranty) : '',
+                                phoneGroup ? v.sku : '',
+                                hasDifferentPrices ? `${toman(v.priceRial)} ${t('تومان')}` : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </small>
+                          ) : null}
+                        </span>
+                        {t(variantId === v.id && <Check size={15} />)}
+                      </button>
+                    )),
+                  )}
+                </div>
               </div>
+            )}
+          {highlights.length > 0 && (
+            <div className="detail-features">
+              <h2>{fa ? 'ویژگی‌های مهم' : 'Key specifications'}</h2>
+              <dl className="product-feature-summary">
+                {highlights.map(([key, value]) => {
+                  const Icon =
+                    product.category === 'phones' && Object.hasOwn(phoneFeatureIcons, key)
+                      ? phoneFeatureIcons[key as keyof typeof phoneFeatureIcons]
+                      : undefined;
+                  return (
+                    <div key={key}>
+                      <dt>
+                        {Icon && <Icon size={15} aria-hidden="true" />}
+                        {t(attributeLabels[key] ?? key)}
+                      </dt>
+                      <dd dir="auto">{t(value)}</dd>
+                    </div>
+                  );
+                })}
+              </dl>
               <a href="#product-tabs" onClick={() => setTab('specs')} className="text-link">
                 {t('همهٔ مشخصات')}
                 <ArrowLeft size={14} />
@@ -426,94 +634,153 @@ export function ProductDetail({
           </Link>
         </div>
         <aside className="purchase-panel">
-          <div className="purchase-heading">
-            <span className="brand-mini">{t('سایمان')}</span>
-            <span>{t('فروشندهٔ این کالا')}</span>
+          <div className="purchase-assurances">
+            <div className="purchase-heading">
+              <span className="brand-mini">{t('سایمان')}</span>
+              <span>{t('فروشندهٔ این کالا')}</span>
+            </div>
+            <UsedConditionReport condition={variant.usedCondition} locale={locale} />
+            {hasWarranty && (
+              <div className="purchase-detail product-warranty">
+                <ShieldCheck size={18} aria-hidden="true" />
+                <span>
+                  <strong>{fa ? 'گارانتی' : 'Warranty'}</strong>
+                  <span dir="auto">{t(warranty)}</span>
+                </span>
+              </div>
+            )}
+            {insurance && (
+              <div className="purchase-detail product-coverage">
+                <Umbrella size={18} aria-hidden="true" />
+                <span>
+                  <strong>{fa ? 'بیمهٔ کالا' : 'Product insurance'}</strong>
+                  <span dir="auto">{insurance}</span>
+                </span>
+              </div>
+            )}
           </div>
-          <UsedConditionReport condition={variant.usedCondition} locale={locale} />
-          <div className="purchase-detail">
-            <ShieldCheck size={18} />
-            <span>{t(variant.warranty)}</span>
-          </div>
-          <div className="purchase-detail">
-            <PackageCheck size={18} />
-            <span>
-              {t(
-                variant.stock
-                  ? fixturePreview
-                    ? t('{0} عدد موجودی نمونه', [digits(variant.stock)])
-                    : locale === 'fa'
-                      ? `${digits(variant.stock)} عدد موجود`
-                      : `${digits(variant.stock)} in stock`
-                  : t('در انتظار موجود شدن'),
-              )}
-            </span>
-          </div>
+
           <div className="detail-divider" />
-          <div className="purchase-price">
+          <div
+            className="purchase-price"
+            aria-live={phone ? 'polite' : undefined}
+            aria-atomic={phone ? true : undefined}
+          >
             <span>{locale === 'fa' ? 'قیمت کالا' : 'Product price'}</span>
             {t(
-              off > 0 && (
+              originalPrice && (
                 <div className="old-price">
+                  {off > 0 && (
+                    <span className="discount">
+                      {t(digits(off))}
+                      {t('٪')}
+                    </span>
+                  )}
                   <del>
-                    {t(toman(variant.compareAtRial!))}
-                    {t('تومان')}
+                    <bdi>{toman(originalPrice)}</bdi> {t('تومان')}
                   </del>
-                  <span className="discount">
-                    {t(digits(off))}
-                    {t('٪')}
-                  </span>
                 </div>
               ),
             )}
             <strong>
-              {t(toman(variant.priceRial))} <small>{t('تومان')}</small>
+              <bdi>{toman(variant.priceRial)}</bdi> <small>{t('تومان')}</small>
             </strong>
           </div>
           {t(
             variant.stock > 0 ? (
-              <>
-                <div className="purchase-quantity">
-                  <span>{t('تعداد')}</span>
-                  <div className="quantity-control">
-                    <button
-                      onClick={() => setCount((n) => n + 1)}
-                      disabled={count >= variant.stock}
-                      aria-label={t('افزایش تعداد')}
-                    >
-                      <Plus size={15} />
-                    </button>
-                    <span>{t(digits(count))}</span>
-                    <button
-                      onClick={() => setCount((n) => n - 1)}
-                      disabled={count <= 1}
-                      aria-label={t('کاهش تعداد')}
-                    >
-                      <Minus size={15} />
-                    </button>
-                  </div>
-                </div>
-                <Button
-                  className="full"
-                  disabled={!methods.length || cartBusy || loadError || !ready}
-                  onClick={() => add(variant.id, count, product)}
-                >
-                  {t('افزودن به سبد خرید')}
-                  <Plus size={18} />
-                </Button>
-              </>
-            ) : null,
+              <Button
+                className="full"
+                disabled={!methods.length || cartBusy || loadError || !ready}
+                onClick={() => add(variant.id, 1, product)}
+              >
+                {t('افزودن به سبد خرید')}
+                <Plus size={18} />
+              </Button>
+            ) : (
+              <Button className="full" disabled>
+                {stockLabel}
+              </Button>
+            ),
           )}
-          <div className="purchase-method-list">
-            <strong>{t('روش‌های خرید این کالا')}</strong>
-            {methods.map((m) => (
-              <span key={m.id}>
-                <Check size={13} />
-                {t(m.name)}
-              </span>
-            ))}
-            {!methods.length && <span>{t('روش خرید فعالی برای این کالا تعریف نشده است.')}</span>}
-          </div>
+          {availableAlternative && (
+            <div className="product-stock-alternative">
+              <strong>{fa ? 'تنوع دیگری موجود است' : 'Another variant is available'}</strong>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  selectVariant(availableAlternative.id);
+                  const alternativeGroup = phone?.groups.find((group) =>
+                    group.variants.includes(availableAlternative),
+                  );
+                  const focusId =
+                    alternativeGroup && alternativeGroup !== phoneGroup
+                      ? `phone-configuration-${alternativeGroup.id}`
+                      : `product-variant-${availableAlternative.id}`;
+                  document.getElementById(focusId)?.focus();
+                }}
+              >
+                {fa ? 'انتخاب' : 'Choose'}{' '}
+                {phone
+                  ? [
+                      ...new Set(
+                        [availableAlternative.colorName, availableAlternative.label].filter(
+                          Boolean,
+                        ),
+                      ),
+                    ].join(' · ') || availableAlternative.sku
+                  : availableAlternative.label ||
+                    availableAlternative.colorName ||
+                    availableAlternative.sku}
+              </Button>
+            </div>
+          )}
+          {variant.stock === 0 && (
+            <Link
+              className="text-link"
+              href={
+                '/purchase-requests?product=' +
+                encodeURIComponent(product.slug) +
+                '&variant=' +
+                encodeURIComponent(variant.id)
+              }
+            >
+              {locale === 'fa' ? 'درخواست تهیهٔ این مدل' : 'Request this model'}
+            </Link>
+          )}
+          <section className="purchase-method-list" aria-labelledby="purchase-methods-title">
+            <h2 id="purchase-methods-title">{t('روش‌های خرید این کالا')}</h2>
+            {methods.length ? (
+              <ul>
+                {methods.map((method) => {
+                  const Icon =
+                    method.kind === 'cheque'
+                      ? CalendarDays
+                      : method.kind === 'installment'
+                        ? WalletCards
+                        : CreditCard;
+                  return (
+                    <li key={method.id} data-kind={method.kind}>
+                      <Icon size={18} aria-hidden="true" />
+                      <span dir="auto">{t(method.name)}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p>{t('روش خرید فعالی برای این کالا تعریف نشده است.')}</p>
+            )}
+          </section>
+          {returnGuidance && (
+            <details className="purchase-return-guidance">
+              <summary>
+                <RotateCcw size={16} aria-hidden="true" />
+                {fa ? 'شرایط مرجوعی' : 'Return conditions'}
+                <ChevronDown size={15} aria-hidden="true" />
+              </summary>
+              <p dir="auto">{returnGuidance}</p>
+            </details>
+          )}
           {quote && (
             <div className="purchase-installment">
               <CreditCard size={19} />
@@ -551,8 +818,9 @@ export function ProductDetail({
           {t(
             [
               ['specs', t('مشخصات فنی')],
-              ['description', t('دربارهٔ این محصول')],
+              ...(description ? [['description', t('دربارهٔ این محصول')]] : []),
               ['reviews', t('دیدگاه‌ها')],
+              ...(questions ? [['questions', fa ? 'پرسش‌وپاسخ' : 'Questions & answers']] : []),
             ].map(([key, label]) => (
               <button
                 key={key}
@@ -579,16 +847,37 @@ export function ProductDetail({
             tab === 'specs' ? (
               <>
                 <h2>{t('جزئیاتی برای انتخاب دقیق‌تر')}</h2>
-                {specs.length > 0 ? (
-                  <div className="spec-table">
-                    {t(
-                      specs.map(([key, value]) => (
-                        <div key={key}>
-                          <span>{t(attributeLabels[key] ?? key)}</span>
-                          <strong>{t(value)}</strong>
+                {groupedSpecs.length > 0 ? (
+                  <div className="spec-groups">
+                    {groupedSpecs.map((group) => (
+                      <div key={group.title} className="spec-group">
+                        <h3 className="spec-group-title">
+                          {fa
+                            ? group.title
+                            : ((
+                                {
+                                  'مشخصات کلی': 'General',
+                                  'صفحه\u200cنمایش': 'Display',
+                                  'پردازنده و سخت\u200cافزار': 'Processor and hardware',
+                                  'حافظه و رم': 'Memory and storage',
+                                  دوربین: 'Camera',
+                                  'باتری و شارژدهی': 'Battery and charging',
+                                  'ارتباطات و اتصالات': 'Connectivity',
+                                  'طراحی و بدنه': 'Design and build',
+                                  'سایر مشخصات': 'Other specifications',
+                                } as Record<string, string>
+                              )[group.title] ?? group.title)}
+                        </h3>
+                        <div className="spec-table">
+                          {group.items.map(([key, value]) => (
+                            <div key={key}>
+                              <span>{t(attributeLabels[key] ?? key)}</span>
+                              <strong>{t(value)}</strong>
+                            </div>
+                          ))}
                         </div>
-                      )),
-                    )}
+                      </div>
+                    ))}
                   </div>
                 ) : (
                   <p className="small-note">
@@ -607,8 +896,8 @@ export function ProductDetail({
               </>
             ) : tab === 'description' ? (
               <>
-                <h2>{t(product.name)}</h2>
-                <p className="description-text">{t(product.description)}</p>
+                <h2>{t(name)}</h2>
+                <p className="description-text">{t(description)}</p>
                 <p className="small-note">
                   {fa
                     ? 'برای پرسش دربارهٔ گارانتی، سازگاری و تحویل کالا با پشتیبانی در ارتباط باشید.'
@@ -619,42 +908,67 @@ export function ProductDetail({
                   <ArrowLeft size={16} />
                 </Link>
               </>
+            ) : tab === 'questions' ? (
+              questions
             ) : (
-              <ProductReviews productId={product.id} />
+              <ProductReviews
+                productId={product.id}
+                productName={t(name)}
+                slug={product.slug}
+                compose={composeReview}
+                initialRating={initialReviewRating}
+              />
             ),
           )}
         </div>
       </section>
-      {t(
-        related.length > 0 && (
-          <section className="related-section">
-            <div className="section-heading">
-              <div>
-                <span className="eyebrow">{t('نگاهی به انتخاب‌های دیگر')}</span>
-                <h2>{t('کنار این انتخاب ببین')}</h2>
-              </div>
-              <Link className="text-link" href={`/catalog?category=${category.key}`}>
-                {t('همهٔ محصولات')}
-                <ArrowLeft size={17} />
-              </Link>
-            </div>
-            <ProductGrid items={related} />
-          </section>
-        ),
-      )}
+      <RecentlyViewed currentProductId={product.id} currentVariantId={variant.id} />
+      {relatedProducts}
+      <Modal
+        open={!!shareUrl}
+        onOpenChange={(open) => {
+          if (!open) setShareUrl('');
+        }}
+        title={fa ? 'لینک این تنوع' : 'Variant link'}
+        restoreFocusRef={shareButton}
+      >
+        <input
+          className="product-share-url"
+          aria-label={fa ? 'نشانی قابل کپی' : 'Link to copy'}
+          dir="ltr"
+          value={shareUrl}
+          readOnly
+          onFocus={(event) => event.currentTarget.select()}
+        />
+      </Modal>
       <div className="mobile-purchase">
-        <div>
-          <strong>{t(toman(variant.priceRial))}</strong>
+        <div className="mobile-phone-price">
+          {originalPrice && (
+            <span className="mobile-phone-discount">
+              {off > 0 && (
+                <span className="discount">
+                  {digits(off)}
+                  {t('٪')}
+                </span>
+              )}
+              <del>
+                <bdi>{toman(originalPrice)}</bdi>
+              </del>
+            </span>
+          )}
+          <strong>
+            <bdi>{toman(variant.priceRial)}</bdi>
+          </strong>
           <small>
             {fixturePreview ? t('تومان \u00B7 قیمت نمونه') : locale === 'fa' ? 'تومان' : 'toman'}
           </small>
         </div>
         <Button
           disabled={!variant.stock || !methods.length || cartBusy || loadError || !ready}
-          onClick={() => add(variant.id, count, product)}
+          onClick={() => add(variant.id, 1, product)}
         >
           {variant.stock === 0
-            ? t('فعلاً ناموجود')
+            ? stockLabel
             : methods.length
               ? t('افزودن به سبد')
               : fa
@@ -663,7 +977,7 @@ export function ProductDetail({
           <Plus size={17} />
         </Button>
       </div>
-      <Modal open={zoom} onOpenChange={setZoom} title={product.name}>
+      <Modal open={zoom} onOpenChange={setZoom} title={name}>
         <Image
           src={publicImageVariant(selectedImage, 'zoom')}
           alt={selectedPhoto.alt}

@@ -1,6 +1,15 @@
+import { homeBlockSchema } from '@sayman/web-shared/lib/content/home-blocks-contract.ts';
+export { homeBlockSchema };
+import {
+  siteDesignSchema,
+  categoryCardStylesSchema,
+} from '@sayman/web-shared/lib/content/site-design.ts';
 import { validProductVideoUrl } from '../catalog/product-video.ts';
 import { usedConditionSchema } from '@sayman/web-shared/lib/catalog/used-condition-contract.ts';
 import { storeIdentitySchema } from '@sayman/web-shared/lib/content/store-identity.ts';
+import { categoryReturnGuidanceSchema } from '@sayman/web-shared/lib/content/category-return-guidance.ts';
+import { sitePaletteSchema } from '@sayman/web-shared/lib/content/site-palette.ts';
+import { motionPresets } from '@sayman/web-shared/lib/content/appearance.ts';
 import { publicImageUrlSchema } from '@sayman/web-shared/lib/media/public-image-url.ts';
 import { z } from '@sayman/web-shared/lib/config/schema-runtime.ts';
 import type { MenuItem, MoneyRial } from '@sayman/web-shared/lib/shared/types.ts';
@@ -29,51 +38,6 @@ const internalPath = z
   // eslint-disable-next-line no-control-regex -- Reject forbidden control characters at the trust boundary.
   .refine((v) => !v.startsWith('//') && !v.includes('\\') && !/[\x00-\x1f]/.test(v));
 const imagePath = publicImageUrlSchema;
-const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
-export const homeBlockSchema = z
-  .object({
-    id: z.string().max(64),
-    kind: z.enum([
-      'categories',
-      'collection',
-      'promotions',
-      'products',
-      'spotlight',
-      'brands',
-      'cheque',
-    ]),
-    enabled: z.boolean(),
-    purchaseMethodKind: z.enum(['online', 'cheque', 'installment']).optional(),
-    eyebrow: z.string().optional(),
-    title: z.string().optional(),
-    description: z.string().optional(),
-    action: z.string().optional(),
-    href: internalPath.optional(),
-    categoryId: z.string().optional(),
-    limit: z.number().int().min(1).max(24).optional(),
-    productIds: z.array(z.string().max(64)).max(24).optional(),
-    startsAt: z.string().datetime().optional(),
-    endsAt: z.string().datetime().optional(),
-    items: z
-      .array(
-        z.object({
-          eyebrow: z.string(),
-          purchaseMethodKind: z.enum(['online', 'cheque', 'installment']).optional(),
-          title: z.string(),
-          action: z.string(),
-          href: internalPath,
-          image: imagePath,
-          watermark: z.string().optional(),
-        }),
-      )
-      .max(6)
-      .optional(),
-  })
-  .refine((b) => new Set(b.productIds).size === (b.productIds?.length ?? 0))
-  .refine((b) => !b.startsAt || !b.endsAt || Date.parse(b.startsAt) < Date.parse(b.endsAt))
-  .refine(
-    (b) => b.kind !== 'spotlight' || !b.enabled || Boolean(b.title?.trim() && b.productIds?.length),
-  );
 export const snapshotSchema = z.object({
   version: z.literal(1),
   isPreview: z.boolean(),
@@ -81,6 +45,8 @@ export const snapshotSchema = z.object({
   locale: z.enum(['fa', 'en']).optional(),
   site: z.object({
     storeIdentity: storeIdentitySchema.optional(),
+    categoryReturnGuidance: categoryReturnGuidanceSchema.optional(),
+    defaultReturnGuidance: z.string().max(2000).optional(),
     seo: z
       .object({
         title: z.string().max(150).optional(),
@@ -127,27 +93,28 @@ export const snapshotSchema = z.object({
     nav: z.array(menu).max(50),
     homeBlocks: z.array(homeBlockSchema).max(20).optional(),
     logoUrl: imagePath.optional(),
-    font: z.enum(['vazirmatn', 'system']).optional(),
+    font: z.enum(['vazirmatn', 'noto-arabic', 'system']).optional(),
     appearance: z
       .object({
         surface: z.enum(['glass', 'solid']).optional(),
         density: z.enum(['comfortable', 'compact']).optional(),
         corners: z.enum(['soft', 'rounded']).optional(),
-        motion: z.enum(['subtle', 'none']).optional(),
+        motion: z.enum(['subtle', 'full', 'none']).optional(),
+        motionPreset: z.enum(motionPresets).optional(),
+        motionBanners: z.boolean().optional(),
+        motionCards: z.boolean().optional(),
+        motionSidebar: z.boolean().optional(),
+        cards: z.enum(['classic', 'outline', 'editorial', 'compact', 'minimal']).optional(),
+        categoryCardStyles: categoryCardStylesSchema.optional(),
+        navigation: z.enum(['links', 'pills']).optional(),
         heroLayout: z.enum(['split', 'compact']).optional(),
         stickyHeader: z.boolean().optional(),
         showUsedProducts: z.boolean().optional(),
       })
       .strict()
       .optional(),
-    palette: z
-      .object({
-        primaryLight: color.optional(),
-        primaryDark: color.optional(),
-        heroLight: color.optional(),
-        heroDark: color.optional(),
-      })
-      .optional(),
+    palette: sitePaletteSchema.optional(),
+    design: siteDesignSchema.optional(),
     contact: z
       .object({
         phone: z.string().max(32).optional(),
@@ -163,6 +130,21 @@ export const snapshotSchema = z.object({
       slug: z.string(),
       name: z.string(),
       englishName: z.string(),
+      returnPolicy: z
+        .string()
+        .max(2000)
+        .nullish()
+        .transform((v) => v ?? undefined),
+      brandReturnPolicy: z
+        .string()
+        .max(2000)
+        .nullish()
+        .transform((v) => v ?? undefined),
+      insurance: z
+        .string()
+        .max(2000)
+        .nullish()
+        .transform((v) => v ?? undefined),
       category: z.string(),
       brand: z.string(),
       description: z.string(),
@@ -197,6 +179,11 @@ export const snapshotSchema = z.object({
             compareAtRial: optionalMoney,
             stock: z.number().int().nonnegative(),
             warranty: z.string(),
+            insurance: z
+              .string()
+              .max(2000)
+              .nullish()
+              .transform((v) => v ?? undefined),
             attributes: attributes.optional(),
             purchaseMethodIds: z
               .array(z.string())
@@ -215,6 +202,7 @@ export const snapshotSchema = z.object({
       name: z.string(),
       description: z.string(),
       image: imagePath,
+      icon: z.string().max(120).optional(),
       filters: z.array(z.object({ key: z.string(), label: z.string() })),
       attributeRules: z
         .array(
@@ -223,6 +211,7 @@ export const snapshotSchema = z.object({
             comparable: z.boolean(),
             showInSpecs: z.boolean(),
             variantAxis: z.boolean(),
+            groupName: z.string().max(2000).optional(),
           }),
         )
         .optional(),

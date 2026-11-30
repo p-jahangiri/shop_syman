@@ -43,6 +43,7 @@ def source_hashes():
         files.update(
             p for p in (root / folder).rglob("*")
             if p.is_file() and "node_modules" not in p.parts
+            and not p.name.startswith("._")
             and str(p.relative_to(root)) not in ["apps/storefront/public/sw.js",
                 "apps/storefront/public/pwa/fonts/vazirmatn-arabic.woff2",
                 "apps/storefront/public/pwa/fonts/vazirmatn-latin.woff2",
@@ -50,6 +51,7 @@ def source_hashes():
         )
     for folder in ["apps/admin", "apps/storefront"]:
         files.update(p for p in (root / folder).iterdir() if p.is_file()
+                     and not p.name.startswith("._")
                      and p.suffix in [".ts", ".tsx", ".json", ".mjs", ".html"]
                      and p.name not in ["next-env.d.ts", "tsconfig.tsbuildinfo"])
     files.update(root / p for p in ["package.json", "package-lock.json", "eslint.config.mjs"])
@@ -63,7 +65,7 @@ before = source_hashes()
 environment = os.environ.copy()
 environment.update(SHOP_ISOLATED_BUILD="1", SHOP_QA_DIRECTORY=next_directory,
                    SHOP_DATA_MODE="api", SHOP_API_URL="http://127.0.0.1:5080",
-                   SHOP_PUBLIC_URL="http://127.0.0.1:3000", NEXT_TELEMETRY_DISABLED="1")
+                   SHOP_PUBLIC_URL="http://127.0.0.1:3000", NEXT_TELEMETRY_DISABLED="1", CI="1")
 environment.pop("SHOP_ENABLE_PREVIEW", None)
 report = {"run": run, "startedAtUtc": datetime.now(timezone.utc).isoformat(),
           "nextDirectory": str((app / next_directory).relative_to(root)),
@@ -72,7 +74,11 @@ report = {"run": run, "startedAtUtc": datetime.now(timezone.utc).isoformat(),
           "passed": False, "targets": targets, "steps": [], "apiMinimumMigrationCount": arguments.min_api_migrations}
 try:
     for name, command in [
-        ("storefront", ["npm", "run", "build", "--workspace", "@sayman/storefront"]),
+        # Turbopack has intermittently left an owned production build idle on
+        # this macOS workspace.  The canonical release builder chooses the
+        # stable webpack path; the generated standalone output is identical
+        # in shape and remains fully hash-verified before activation.
+        ("storefront", ["npm", "run", "build", "--workspace", "@sayman/storefront", "--", "--webpack"]),
         ("admin", ["npm", "run", "build", "--workspace", "@sayman/admin", "--",
                    "--outDir", str(admin_directory)]),
     ]:

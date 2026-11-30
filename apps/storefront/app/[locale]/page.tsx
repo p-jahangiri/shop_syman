@@ -4,20 +4,26 @@ import {
   getCatalogFilters,
 } from '@/lib/catalog/catalog-server';
 import { ProductsScope } from '@/components/navigation/locale-provider';
-import { pageMetadata } from '@/lib/seo/seo';
+import { homePageMetadata } from '@/lib/seo/seo';
 import { Fragment } from 'react';
 import { serverI18n } from '@/lib/navigation/server-locale';
 import Link from '@/components/navigation/localized-link';
 import Image from '@/components/media/content-image';
+import { Icon } from '@iconify/react';
 import { ArrowLeft, ArrowUpLeft, Sparkles, Check, CreditCard, PackageSearch } from 'lucide-react';
 import { ProductGrid } from '@/components/catalog/product-card';
+import { RecentlyViewed } from '@/components/catalog/recently-viewed';
 import { HomeCollection } from '@/components/content/home-collection';
+import { GuideDiscovery } from '@/components/guides/guide-discovery';
+import { MagazineDiscovery } from '@/components/magazine/magazine-discovery';
+import { BudgetFinderLink } from '@/components/budget-finder/budget-finder-link';
 import { Button } from '@/components/shared/ui';
 import { Spotlight } from '@/components/catalog/spotlight';
-import { activeHomeBlocks, curatedProducts } from '@/lib/content/home-blocks';
+import { activeHomeBlocks, defaultHomeBlocks, curatedProducts } from '@/lib/content/home-blocks';
 import type { HomeBlock } from '@sayman/web-shared/lib/shared/types.ts';
 import { isPurchaseContentEnabled, isPurchaseHrefEnabled } from '@/lib/catalog/purchasing';
 import { isUsedCatalogHref } from '@sayman/web-shared/lib/content/appearance.ts';
+import '@/components/shopping/shopping.css';
 import './home-page.css';
 const lines = (text: string) =>
   text.split('\n').map((line, i) => (
@@ -28,13 +34,7 @@ const lines = (text: string) =>
   ));
 export async function generateMetadata() {
   const snapshot = await serverI18n();
-  return pageMetadata(
-    snapshot,
-    snapshot.locale,
-    '/',
-    snapshot.site.seo?.title ?? snapshot.site.tagline,
-    snapshot.site.seo?.description ?? snapshot.site.about,
-  );
+  return homePageMetadata(snapshot, snapshot.locale);
 }
 export default async function HomePage() {
   const { locale, t, site, categories, purchaseMethods } = await serverI18n();
@@ -42,10 +42,7 @@ export default async function HomePage() {
   const linkVisible = (href: string) =>
     isPurchaseHrefEnabled(href, purchaseMethods) && (showUsedProducts || !isUsedCatalogHref(href));
   const now = Date.now();
-  const blocks: HomeBlock[] = site.homeBlocks ?? [
-    { id: 'categories', kind: 'categories', enabled: true, title: t('دنیای دیجیتال تو') },
-    { id: 'collection', kind: 'collection', enabled: true },
-  ];
+  const blocks: HomeBlock[] = site.homeBlocks ?? defaultHomeBlocks(t('دنیای دیجیتال تو'));
   const active = activeHomeBlocks(blocks, now).filter(
     (block) =>
       isPurchaseContentEnabled(block, purchaseMethods) &&
@@ -199,6 +196,16 @@ export default async function HomePage() {
           ) : (
             <h1 className="sr-only">{site.name}</h1>
           )}
+          <MagazineDiscovery locale={locale} />
+          <BudgetFinderLink locale={locale} />
+          <nav
+            className="shopping-links"
+            aria-label={locale === 'fa' ? 'راهنما و درخواست خرید' : 'Buying help'}
+          >
+            <Link className="button button-outline" href="/purchase-requests">
+              {locale === 'fa' ? 'درخواست گوشی دلخواه' : 'Request a phone'}
+            </Link>
+          </nav>
           {active.map((block) => {
             if (block.kind === 'categories')
               return (
@@ -213,6 +220,9 @@ export default async function HomePage() {
                         data-tone={i % 4}
                       >
                         <div className="home-category-copy">
+                          {c.icon ? (
+                            <Icon className="home-category-icon" icon={c.icon} aria-hidden="true" />
+                          ) : null}
                           <h3>{c.name}</h3>
                           {c.description && <p>{c.description}</p>}
                         </div>
@@ -375,6 +385,8 @@ export default async function HomePage() {
               );
             return null;
           })}
+          <GuideDiscovery locale={locale} />
+          <RecentlyViewed />
         </div>
       </div>
     </ProductsScope>

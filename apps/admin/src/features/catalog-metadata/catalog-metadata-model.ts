@@ -7,6 +7,7 @@ export const attributeTypeLabels: Record<AttributeDefinition['dataType'], string
   Bool: 'بله / خیر',
   Select: 'تک‌انتخابی',
   MultiSelect: 'چندانتخابی',
+  Date: 'تاریخ',
 };
 export const hasOptions = (type: AttributeDefinition['dataType']) =>
   type === 'Select' || type === 'MultiSelect';

@@ -39,18 +39,101 @@ public sealed partial class CmsDbContext(DbContextOptions<CmsDbContext> options)
     }
 }
 public record ContentInput(JsonObject Content, string? Version);
+public record UsedVisibilityInput(bool Enabled, string Version);
 public sealed class ContentService(CmsDbContext db, IPublicImageReferences images, ICustomerLoginContinuity loginContinuity, bool development = false) : ISiteContentReader
 {
+    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
+
+    public async Task<object> ReadUsedVisibilityAsync(CancellationToken ct) {
+        var document = await db.Documents.AsNoTracking().SingleAsync(x => x.Key == "site" && x.Locale == "fa", ct);
+        return new { Version = Convert.ToBase64String(document.Version), Enabled = SiteAppearanceRules.ShowUsedProducts(JsonNode.Parse(document.PublishedJson ?? throw new BusinessException("content_unpublished", "Publish the storefront settings first."))!.AsObject()) };
+    }
+    public async Task SetUsedVisibilityAsync(UsedVisibilityInput input, string actor, CancellationToken ct) {
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
+        var document = await db.Documents.SingleAsync(x => x.Key == "site" && x.Locale == "fa", ct);
+        if (input.Version != Convert.ToBase64String(document.Version)) throw new BusinessException("version_conflict", "Content changed. Reload first.");
+        string Change(string json) {
+            var site = JsonNode.Parse(json)!.AsObject();
+            if (site["appearance"] is not JsonObject) site["appearance"] = new JsonObject();
+            site["appearance"]!["showUsedProducts"] = input.Enabled;
+            SiteAppearanceRules.Validate(site);
+            return site.ToJsonString();
+        }
+        document.DraftJson = Change(document.DraftJson);
+        document.PublishedJson = Change(document.PublishedJson ?? throw new BusinessException("content_unpublished", "Publish the storefront settings first."));
+        document.Revision++; document.UpdatedBy = actor; document.UpdatedAt = DateTimeOffset.UtcNow;
+        db.Revisions.Add(new() { Key = "site", Locale = "fa", Revision = document.Revision, Json = document.PublishedJson, PublishedBy = actor });
+        await db.SaveChangesAsync(ct); if (transaction is not null) await transaction.CommitAsync(ct);
+    }
+    public async Task<WarrantyTemplateLibrary> ReadWarrantyTemplatesAsync(CancellationToken ct)
+    {
+        var document = await db.Documents.AsNoTracking()
+            .SingleOrDefaultAsync(row => row.Key == WarrantyTemplateRules.Key && row.Locale == "fa", ct);
+        if (document is null) return new(null, []);
+        var items = JsonSerializer.Deserialize<WarrantyTemplate[]>(document.DraftJson, WebJson)
+            ?? throw new InvalidOperationException("Warranty templates could not be read.");
+        return new(Convert.ToBase64String(document.Version), items);
+    }
+
+    public Task SaveWarrantyTemplatesAsync(WarrantyTemplateLibrary input, string actor, CancellationToken ct)
+    {
+        WarrantyTemplateRules.Validate(input.Items);
+        return SaveDocumentAsync(WarrantyTemplateRules.Key, "fa", JsonSerializer.Serialize(input.Items, WebJson), input.Version, actor, ct);
+    }
+
+    public async Task<InsuranceTemplateLibrary> ReadInsuranceTemplatesAsync(CancellationToken ct)
+    {
+        var document = await db.Documents.AsNoTracking()
+            .SingleOrDefaultAsync(row => row.Key == InsuranceTemplateRules.Key && row.Locale == "fa", ct);
+        if (document is null) return new(null, []);
+        var items = JsonSerializer.Deserialize<InsuranceTemplate[]>(document.DraftJson, WebJson)
+            ?? throw new InvalidOperationException("Insurance templates could not be read.");
+        return new(Convert.ToBase64String(document.Version), items);
+    }
+
+    public Task SaveInsuranceTemplatesAsync(InsuranceTemplateLibrary input, string actor, CancellationToken ct)
+    {
+        InsuranceTemplateRules.Validate(input.Items);
+        return SaveDocumentAsync(InsuranceTemplateRules.Key, "fa", JsonSerializer.Serialize(input.Items, WebJson), input.Version, actor, ct);
+    }
+
     public async Task<JsonObject> ReadAsync(string key, string locale, CancellationToken ct)
     {
-        var json = await db.Documents.AsNoTracking().Where(x => x.Key == key && x.Locale == locale).Select(x => x.PublishedJson).SingleOrDefaultAsync(ct);
+        var documents = db.Documents.AsNoTracking().Where(x => x.Key == key);
+        var shared = key == "site" && locale == "en";
+        var rows = await documents.Where(x => x.Locale == locale || (shared && x.Locale == "fa"))
+            .Select(x => new { x.Locale, x.PublishedJson }).ToListAsync(ct);
+        var json = rows.SingleOrDefault(x => x.Locale == locale)?.PublishedJson;
         var content = json is null ? new JsonObject() : JsonNode.Parse(json)!.AsObject();
-        if (key == "site") StoreIdentityRules.ProjectPublic(content, development);
+        if (key == "site")
+        {
+            var settings = shared ? rows.SingleOrDefault(x => x.Locale == "fa")?.PublishedJson : null;
+            if (json is not null && settings is not null)
+                SharedSiteSettings.Apply(JsonNode.Parse(settings)!.AsObject(), content);
+            content.Remove("paletteLibrary");
+            StoreIdentityRules.ProjectPublic(content, development);
+        }
         return content;
     }
-    public async Task<object> AdminAsync(CancellationToken ct) => new { Documents = await db.Documents.AsNoTracking().OrderBy(x => x.Key).ThenBy(x => x.Locale).ToListAsync(ct), Revisions = await db.Revisions.AsNoTracking().OrderByDescending(x => x.Id).Take(50).Select(x => new { x.Id, x.Key, x.Locale, x.Revision, x.PublishedBy, x.PublishedAt }).ToListAsync(ct) };
+    public Task<ContentDocument?> ProductHelpDraftAsync(string id, string locale, CancellationToken ct)
+    {
+        var key = ProductHelpRules.Key(id);
+        return db.Documents.AsNoTracking().SingleOrDefaultAsync(x => x.Key == key && x.Locale == locale, ct);
+    }
+
+    public async Task<object> AdminAsync(CancellationToken ct) => new { Documents = await db.Documents.AsNoTracking().Where(x => x.Key != WarrantyTemplateRules.Key && x.Key != InsuranceTemplateRules.Key && !x.Key.StartsWith(ProductHelpRules.Prefix) && !x.Key.StartsWith(ProductAnswersService.Prefix)).OrderBy(x => x.Key).ThenBy(x => x.Locale).ToListAsync(ct), Revisions = await db.Revisions.AsNoTracking().Where(x => !x.Key.StartsWith(ProductHelpRules.Prefix) && !x.Key.StartsWith(ProductAnswersService.Prefix)).OrderByDescending(x => x.Id).Take(50).Select(x => new { x.Id, x.Key, x.Locale, x.Revision, x.PublishedBy, x.PublishedAt }).ToListAsync(ct) };
     public static void Validate(string key, string locale, JsonObject value)
     {
+        if (locale is "fa" or "en" && ProductHelpRules.IsKey(key))
+        {
+            _ = ProductHelpRules.Read(key, value);
+            return;
+        }
+        if (locale is "fa" or "en" && key == CategoryReturnGuidance.DocumentKey)
+        {
+            CategoryReturnGuidance.Validate(value);
+            return;
+        }
         if (locale is not ("fa" or "en") || key is not ("site" or "auth" or "support")) throw new BusinessException("invalid_content", "Unsupported content key, locale or document size.");
         if (key == "support") { _ = SupportContentRules.Read(value); return; }
         if (JsonSerializer.SerializeToUtf8Bytes(value).Length > 100000) throw new BusinessException("invalid_content", "Unsupported content key, locale or document size.");
@@ -102,26 +185,20 @@ public sealed class ContentService(CmsDbContext db, IPublicImageReferences image
         foreach (var link in new[] { "actionHref", "secondaryHref" }) if (hero[link] is not null) ValidatePath(hero[link]);
         if (hero["image"] is not null) ValidateImage(hero["image"]);
         if (value["logoUrl"] is not null) ValidateImage(value["logoUrl"]);
-        if (value["font"] is not null && value["font"]!.ToString() is not ("vazirmatn" or "system")) throw new BusinessException("invalid_branding", "Select a supported local font.");
+        if (value["font"] is not null && value["font"]!.ToString() is not ("vazirmatn" or "noto-arabic" or "system")) throw new BusinessException("invalid_branding", "Select a supported local font.");
+        if (value["defaultReturnGuidance"] is not null && (value["defaultReturnGuidance"] is not JsonValue note || !note.TryGetValue<string>(out var textNote) || textNote.Length > 2000 || textNote != textNote.Trim() || textNote.Any(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t')))) throw new BusinessException("invalid_content", "Return guidance must be bounded, trimmed text.");
         SiteAppearanceRules.Validate(value);
+        SiteDesignRules.Validate(locale, value);
         StoreIdentityRules.Validate(value);
         SitePurchaseRules.Validate(value);
-        if (value["palette"] is JsonObject palette) {
-            foreach (var pair in palette) if (pair.Key is not ("primaryLight" or "primaryDark" or "heroLight" or "heroDark") || pair.Value is not JsonValue colorNode || !colorNode.TryGetValue<string>(out var color) || !System.Text.RegularExpressions.Regex.IsMatch(color, "^#[0-9a-fA-F]{6}$")) throw new BusinessException("invalid_branding", "Use six-digit hex colors in supported palette fields.");
-            if (palette["primaryLight"] is not null && Contrast(palette["primaryLight"]!.ToString(), "#ffffff") < 4.5 || palette["primaryDark"] is not null && Contrast(palette["primaryDark"]!.ToString(), "#253321") < 4.5) throw new BusinessException("invalid_branding_contrast", "Primary colors must keep readable button text in both themes.");
-        }
-        else if (value["palette"] is not null) throw new BusinessException("invalid_branding", "Palette must be an object.");
+        SitePaletteRules.Validate(value["palette"]);
+        SitePaletteRules.ValidateLibrary(value["paletteLibrary"], value["palette"]);
         if (value["contact"] is JsonObject contact) {
             foreach (var pair in contact) if (pair.Key is not ("phone" or "email" or "address" or "hours") || pair.Value is not JsonValue textNode || !textNode.TryGetValue<string>(out var text) || text.Length > (pair.Key == "address" ? 1000 : pair.Key == "email" ? 254 : pair.Key == "phone" ? 32 : 200)) throw new BusinessException("invalid_contact", "Contact fields must contain bounded text.");
             if (contact["phone"] is not null && !System.Text.RegularExpressions.Regex.IsMatch(contact["phone"]!.ToString(), "^[0-9+() -]{5,32}$")) throw new BusinessException("invalid_contact", "Use an ASCII phone number.");
             if (contact["email"] is not null && (!System.Net.Mail.MailAddress.TryCreate(contact["email"]!.ToString(), out var email) || email.Address != contact["email"]!.ToString())) throw new BusinessException("invalid_contact", "Email address is invalid.");
         }
         else if (value["contact"] is not null) throw new BusinessException("invalid_contact", "Contact must be an object.");
-    }
-    private static double Contrast(string a, string b)
-    {
-        static double Luminance(string hex) { var channels = new[] { 1, 3, 5 }.Select(i => Convert.ToInt32(hex.Substring(i, 2), 16) / 255d).Select(c => c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4)).ToArray(); return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722; }
-        var first = Luminance(a); var second = Luminance(b); return (Math.Max(first, second) + 0.05) / (Math.Min(first, second) + 0.05);
     }
     private static void ValidatePath(JsonNode? node) { if (node is not JsonValue v || !v.TryGetValue<string>(out var path) || path.Length > 1500 || !path.StartsWith('/') || path.StartsWith("//", StringComparison.Ordinal) || path.Contains('\\') || path.Any(char.IsControl)) throw new BusinessException("invalid_content_link", "Content links must use an internal path."); }
     private static void ValidateImage(JsonNode? node) { if (node is not JsonValue v || !v.TryGetValue<string>(out var image) || !PublicImageUrlRules.IsValid(image)) throw new BusinessException("invalid_image_url", "Use an issued public image path, a bundled product image or an HTTPS image URL without credentials or a fragment."); }
@@ -137,22 +214,31 @@ public sealed class ContentService(CmsDbContext db, IPublicImageReferences image
     public async Task SaveAsync(string key, string locale, ContentInput input, string actorId, CancellationToken ct)
     {
         Validate(key, locale, input.Content);
+        if (ProductHelpRules.IsKey(key)) ProductHelpRules.RequireEnvironment(input.Content, development);
         if (key == "site") StoreIdentityRules.RequireEnvironment(input.Content, development);
         if (key == "site") await images.RequireReadyAsync(CmsImageReferences.Site(input.Content), ct);
+        await SaveDocumentAsync(key, locale, input.Content.ToJsonString(), input.Version, actorId, ct);
+    }
+
+    private async Task SaveDocumentAsync(string key, string locale, string draft, string? version, string actorId, CancellationToken ct)
+    {
         var entity = await db.Documents.SingleOrDefaultAsync(x => x.Key == key && x.Locale == locale, ct);
-        if (entity is null) { if (input.Version is not null) throw new BusinessException("version_conflict", "Content changed. Reload first."); entity = new() { Key = key, Locale = locale }; db.Documents.Add(entity); }
-        else if (input.Version != Convert.ToBase64String(entity.Version)) throw new BusinessException("version_conflict", "Content changed. Reload first.");
-        entity.DraftJson = input.Content.ToJsonString(); entity.UpdatedAt = DateTimeOffset.UtcNow; entity.UpdatedBy = actorId; await db.SaveChangesAsync(ct);
+        if (entity is null) { if (version is not null) throw new BusinessException("version_conflict", "Content changed. Reload first."); entity = new() { Key = key, Locale = locale }; db.Documents.Add(entity); }
+        else if (version != Convert.ToBase64String(entity.Version)) throw new BusinessException("version_conflict", "Content changed. Reload first.");
+        entity.DraftJson = draft; entity.UpdatedAt = DateTimeOffset.UtcNow; entity.UpdatedBy = actorId; await db.SaveChangesAsync(ct);
     }
     public async Task PublishAsync(string key, string locale, string version, string actorId, long? restoreRevisionId, CancellationToken ct, string? section = null)
     {
-        if (section is not null && (section != "socialLinks" || key != "site" || restoreRevisionId is not null))
+        if (key == WarrantyTemplateRules.Key || key == InsuranceTemplateRules.Key)
+            throw new BusinessException("invalid_content", "Warranty and insurance templates are managed through the catalog.");
+        if (section is not null && (section != "socialLinks" || key != "site" || locale != "fa" || restoreRevisionId is not null))
             throw new BusinessException("invalid_publish_section", "Only saved site social links can be published separately.");
         var entity = await db.Documents.SingleOrDefaultAsync(x => x.Key == key && x.Locale == locale, ct) ?? throw new BusinessException("not_found", "Content was not found.");
         if (version != Convert.ToBase64String(entity.Version)) throw new BusinessException("version_conflict", "Content changed. Reload first.");
         var json = section is not null ? MergeSocialLinks(entity) : restoreRevisionId is null ? entity.DraftJson : (await db.Revisions.SingleOrDefaultAsync(x => x.Id == restoreRevisionId && x.Key == key && x.Locale == locale, ct) ?? throw new BusinessException("not_found", "Revision was not found.")).Json;
         var content = JsonNode.Parse(json)!.AsObject();
         Validate(key, locale, content);
+        if (ProductHelpRules.IsKey(key)) ProductHelpRules.RequireEnvironment(content, development);
         if (key == "site") StoreIdentityRules.RequireEnvironment(content, development);
         if (key == "auth") await loginContinuity.RequireAsync(content["emailPassword"]!.GetValue<bool>(),content["usernamePassword"]!.GetValue<bool>(),content["mobileOtp"]!.GetValue<bool>(),ct);
         if (key == "site") await images.RequireReadyAsync(CmsImageReferences.Site(content), ct);
@@ -186,6 +272,7 @@ public sealed class ContentService(CmsDbContext db, IPublicImageReferences image
     {
         if (await db.Documents.AnyAsync(x => x.Key == key && x.Locale == locale, ct)) return;
         Validate(key, locale, value);
+        if (ProductHelpRules.IsKey(key)) ProductHelpRules.RequireEnvironment(value, development);
         if (key == "site") StoreIdentityRules.RequireEnvironment(value, development);
         if (key == "auth") await loginContinuity.RequireAsync(value["emailPassword"]!.GetValue<bool>(),value["usernamePassword"]!.GetValue<bool>(),value["mobileOtp"]!.GetValue<bool>(),ct);
         if (key == "site") await images.RequireReadyAsync(CmsImageReferences.Site(value), ct);

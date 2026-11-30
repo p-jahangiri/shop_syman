@@ -48,3 +48,6 @@ deploy/shared/
 **/__pycache__/
 *.py[cod]
 **/.pytest_cache/
+._*
+**/.local/
+.local/

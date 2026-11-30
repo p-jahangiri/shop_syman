@@ -74,7 +74,7 @@ builder.Services.AddIdentityCore<ShopUser>(o => {
     o.Password.RequiredLength = 12; o.Password.RequireDigit = true; o.Password.RequireUppercase = true; o.Password.RequireLowercase = true; o.Password.RequireNonAlphanumeric = true;
     // Username-only staff accounts need no fabricated email. The validator and
     // existing filtered SQL unique index retain uniqueness when email is present.
-    o.User.RequireUniqueEmail = false; o.Lockout.MaxFailedAccessAttempts = 5; o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+    o.User.RequireUniqueEmail = false; o.Lockout.MaxFailedAccessAttempts = 5; o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(3);
     o.Tokens.AuthenticatorTokenProvider = TokenOptions.DefaultAuthenticatorProvider;
 }).AddRoles<IdentityRole>().AddEntityFrameworkStores<IdentityDbContext>().AddDefaultTokenProviders().AddUserValidator<OptionalIdentityEmailValidator>();
 builder.Services.Configure<PasswordHasherOptions>(o => o.IterationCount = AuthService.PasswordHashIterations);
@@ -200,8 +200,11 @@ builder.Services.AddScoped<CmsPageSitemapService>();
 builder.Services.AddScoped(s => new SupportContentReader(s.GetRequiredService<CmsDbContext>(), builder.Environment.IsDevelopment()));
 builder.Services.AddScoped<IPublicImageReferences,CatalogPublicImageReferences>();
 builder.Services.AddScoped<ICustomerLoginContinuity,CustomerLoginContinuity>();
+builder.Services.AddSingleton<OfficialNewsFeed>();
+builder.Services.AddScoped<ProductAnswersService>();
 builder.Services.AddScoped<ContentService>(s => new(s.GetRequiredService<CmsDbContext>(), s.GetRequiredService<IPublicImageReferences>(), s.GetRequiredService<ICustomerLoginContinuity>(), builder.Environment.IsDevelopment())); builder.Services.AddScoped<ISiteContentReader>(s => s.GetRequiredService<ContentService>());
 builder.Services.AddScoped<ICatalogService, CatalogService>();
+builder.Services.AddScoped<CatalogAnalytics>();
 builder.Services.AddScoped<IAdminPriceHistory, AdminPriceHistory>();
 builder.Services.AddScoped<IAccountingCatalogLinks>(s=>(IAccountingCatalogLinks)s.GetRequiredService<ICatalogService>());
 builder.Services.AddScoped<IAccountingImports>(s=>new AccountingImportService(s.GetRequiredService<CatalogDbContext>(),s.GetRequiredService<TimeProvider>(),builder.Environment.IsDevelopment()));
@@ -281,6 +284,7 @@ builder.Services.AddRateLimiter(o => {
     o.AddPolicy("private_file_upload",context=>RateLimitPartition.GetFixedWindowLimiter(context.User.FindFirstValue("sub")??"unknown",_=>new(){PermitLimit=10,Window=TimeSpan.FromMinutes(1),QueueLimit=0}));
     o.AddPolicy("support", context => RateLimitPartition.GetFixedWindowLimiter(context.User.FindFirstValue("sub") ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new() { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     o.AddPolicy("reviews",context=>RateLimitPartition.GetFixedWindowLimiter(context.User.FindFirstValue("sub")??context.Connection.RemoteIpAddress?.ToString()??"unknown",_=>new(){PermitLimit=60,Window=TimeSpan.FromMinutes(1),QueueLimit=0}));
+    o.AddPolicy("review-watch", _ => RateLimitPartition.GetConcurrencyLimiter("public-review-streams", _ => new() { PermitLimit = 64, QueueLimit = 0 }));
     o.AddPolicy("orders", context => RateLimitPartition.GetFixedWindowLimiter(context.User.FindFirstValue("sub") ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new() { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     o.AddPolicy("cart", context => RateLimitPartition.GetFixedWindowLimiter(context.User.FindFirstValue("sub") ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new() { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     o.AddPolicy("media-upload",context=>RateLimitPartition.GetFixedWindowLimiter(context.User.FindFirstValue("sub")??context.Connection.RemoteIpAddress?.ToString()??"unknown",_=>new(){PermitLimit=10,Window=TimeSpan.FromMinutes(1),QueueLimit=0}));
@@ -291,6 +295,7 @@ builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 512000);
 builder.Services.AddPhoneInbox();
 builder.Services.AddPhoneDiscovery(builder.Configuration,builder.Environment.IsDevelopment());
 var app = builder.Build();
+var developmentAuthCookies = app.Environment.IsDevelopment() && !app.Configuration.GetValue<bool>("Authentication:RequireSecureCookies");
 _ = app.Services.GetRequiredService<AuthConfiguration>();
 app.ValidatePublicMedia();
 _ = app.Services.GetRequiredService<IPrivateFileStore>();
@@ -327,6 +332,14 @@ if (args.Contains("--seed-moments-dev")) {
     await using var scope = app.Services.CreateAsyncScope();
     var result = await DevelopmentSeed.AddMomentsAsync(scope.ServiceProvider, app.Environment, app.Environment.ContentRootPath, CancellationToken.None);
     Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(result));
+    return;
+}
+if (args.Contains("--seed-arvan-scenarios"))
+{
+    if (args.Length != 1 || !app.Environment.IsDevelopment() || !app.Configuration.GetValue<bool>("ArvanDemo:AllowSeed"))
+        throw new InvalidOperationException("The explicit online scenario command requires the internal demonstration deployment.");
+    var result = await ArvanDemoScenarios.RunAsync(app.Services, app.Environment, CancellationToken.None);
+    Console.WriteLine("ARVAN_SCENARIOS " + System.Text.Json.JsonSerializer.Serialize(result));
     return;
 }
 if (args.Contains("--seed-review-examples"))
@@ -419,6 +432,38 @@ if (args.Contains("--migrate-review-photos")) {
     Console.WriteLine("Review photos migration verified. No seed or catalog repair was performed.");
     return;
 }
+if (args.Contains("--migrate-review-participation")) {
+    if (!app.Environment.IsDevelopment() || args.Length != 1)
+        throw new InvalidOperationException("The scoped local review participation migration requires Development and no other command.");
+    await using var scope = app.Services.CreateAsyncScope();
+    var database = scope.ServiceProvider.GetRequiredService<ReviewsDbContext>().Database;
+    string[] expected = ["20261024214419_ProductReviews", "20261103173000_ReviewPhotos", "20261110090000_ReviewParticipation"];
+    var applied = (await database.GetAppliedMigrationsAsync()).ToArray();
+    if (!database.GetMigrations().SequenceEqual(expected, StringComparer.Ordinal)
+        || !applied.SequenceEqual(expected.Take(2), StringComparer.Ordinal))
+        throw new InvalidOperationException("The review participation migration requires the exact supported local Reviews history.");
+    await database.MigrateAsync();
+    if (!(await database.GetAppliedMigrationsAsync()).SequenceEqual(expected, StringComparer.Ordinal))
+        throw new InvalidOperationException("The Reviews migration history could not be verified.");
+    Console.WriteLine("Review participation migration verified. No seed or catalog repair was performed.");
+    return;
+}
+if (args.Contains("--migrate-review-album")) {
+    if (!app.Environment.IsDevelopment() || args.Length != 1)
+        throw new InvalidOperationException("The scoped local review album migration requires Development and no other command.");
+    await using var scope = app.Services.CreateAsyncScope();
+    var database = scope.ServiceProvider.GetRequiredService<ReviewsDbContext>().Database;
+    string[] expected = ["20261024214419_ProductReviews", "20261103173000_ReviewPhotos", "20261110090000_ReviewParticipation", "20261110110000_ReviewAlbum"];
+    var applied = (await database.GetAppliedMigrationsAsync()).ToArray();
+    if (!database.GetMigrations().SequenceEqual(expected, StringComparer.Ordinal)
+        || !applied.SequenceEqual(expected.Take(3), StringComparer.Ordinal))
+        throw new InvalidOperationException("The review album migration requires the exact supported local Reviews history.");
+    await database.MigrateAsync();
+    if (!(await database.GetAppliedMigrationsAsync()).SequenceEqual(expected, StringComparer.Ordinal))
+        throw new InvalidOperationException("The Reviews migration history could not be verified.");
+    Console.WriteLine("Review participation migration verified. No seed or catalog repair was performed.");
+    return;
+}
 if (args.Contains("--migrate") || args.Contains("--seed-dev")) {
     if (args.Contains("--seed-dev") && !app.Environment.IsDevelopment()) throw new InvalidOperationException("Development seed is unavailable outside Development.");
     await using var scope = app.Services.CreateAsyncScope();
@@ -469,7 +514,7 @@ app.Use(async (context, next) => {
         || context.Request.Path.StartsWithSegments("/api/admin/sms") || context.Request.Path.StartsWithSegments("/api/admin/content/auth"))) {
         await Problem(context, "otp_unavailable", CustomerOtpHttpErrors.Message("otp_unavailable"), 503);
     }
-    catch (BusinessException e) { await Problem(context, e.Code, e.Message, e.Code is "rma_unavailable" or "order_shipping_unavailable" or "order_tax_unavailable" or "staff_creation_unavailable" or "phone_discovery_unavailable" or "digital_delivery_unavailable" or "parcel_unavailable" or "partial_fulfillment_unavailable" or "partial_fulfillment_capacity_unavailable" or "wishlist_unavailable" or "wishlist_busy" or "credit_reminder_policy_unavailable" or "credit_reminder_policy_busy" or "credit_reminder_unavailable" or "credit_reminder_busy" or "cheque_report_unavailable" or "credit_clearance_unavailable" or "credit_clearance_busy" or "cheque_review_hold_unavailable" or "cheque_review_hold_busy" or "cheque_approval_unavailable" or "cheque_approval_busy" or "credit_upfront_unavailable" or "credit_upfront_busy" or "cms_redirect_unavailable" or "cms_redirect_busy" or "cms_redirect_capacity_unavailable" or "cms_blog_unavailable" or "cms_blog_busy" or "cms_page_unavailable" or "cms_page_busy" or "cheque_ledger_unavailable" or "cheque_ledger_busy" or "credit_schedule_unavailable" or "credit_schedule_busy" or "credit_order_unavailable" or "credit_quote_unavailable" or "credit_application_unavailable" or "credit_application_busy" or "private_file_unavailable" or "private_file_busy" or "notification_unavailable" or "support_content_unavailable" or "ticket_unavailable" or "ticket_busy" or "order_condition_unavailable" or "reviews_unavailable" or "cart_offer_capacity_unavailable" or "cart_v2_capacity_unavailable" or "sourcing_conversion_capacity_unavailable" or "sourcing_allocation_capacity_unavailable" or "sourcing_agreement_capacity_unavailable" or "receiving_capacity_unavailable" or "sourcing_supply_capacity_unavailable" or "sourcing_supply_note_unavailable" or "sourcing_offer_capacity_unavailable" or "sourcing_unavailable" or "sourcing_capacity_unavailable" or "sourcing_note_unavailable" or "market_unavailable" or "accounting_import_unavailable" or "shipment_unavailable" or "payment_order_unavailable" or "payment_attempt_unavailable" or "payment_verification_unavailable" or "payment_authority_unavailable" or "gateway_response_unavailable" or "gateway_unconfigured" or "catalog_unavailable" or "catalog_reindex_required" or "media_unavailable" or "sitemap_capacity_unavailable" or "address_unavailable" or "purchase_detail_capacity_unavailable" ? 503 : e.Code is "image_too_large" or "private_file_too_large" ? 413 : e.Code is "invalid_credentials" ? 401 : e.Code is "not_found" or "rma_not_found" ? 404 : e.Code is "shipment_contract_upgrade_required" or "cart_contract_upgrade_required" or "order_contract_upgrade_required" or "reservation_contract_upgrade_required" or "serial_contract_upgrade_required" or "inventory_contract_upgrade_required" or "sourcing_supply_contract_upgrade_required" || e.Code.Contains("conflict", StringComparison.Ordinal) ? 409 : 400); }
+    catch (BusinessException e) { await Problem(context, e.Code, e.Message, e.Code is "account_locked" ? 423 : e.Code is "rma_unavailable" or "order_shipping_unavailable" or "order_tax_unavailable" or "staff_creation_unavailable" or "phone_discovery_unavailable" or "digital_delivery_unavailable" or "parcel_unavailable" or "partial_fulfillment_unavailable" or "partial_fulfillment_capacity_unavailable" or "wishlist_unavailable" or "wishlist_busy" or "credit_reminder_policy_unavailable" or "credit_reminder_policy_busy" or "credit_reminder_unavailable" or "credit_reminder_busy" or "cheque_report_unavailable" or "credit_clearance_unavailable" or "credit_clearance_busy" or "cheque_review_hold_unavailable" or "cheque_review_hold_busy" or "cheque_approval_unavailable" or "cheque_approval_busy" or "credit_upfront_unavailable" or "credit_upfront_busy" or "cms_redirect_unavailable" or "cms_redirect_busy" or "cms_redirect_capacity_unavailable" or "cms_blog_unavailable" or "cms_blog_busy" or "cms_page_unavailable" or "cms_page_busy" or "cheque_ledger_unavailable" or "cheque_ledger_busy" or "credit_schedule_unavailable" or "credit_schedule_busy" or "credit_order_unavailable" or "credit_quote_unavailable" or "credit_application_unavailable" or "credit_application_busy" or "private_file_unavailable" or "private_file_busy" or "notification_unavailable" or "support_content_unavailable" or "ticket_unavailable" or "ticket_busy" or "order_condition_unavailable" or "reviews_unavailable" or "review_photos_busy" or "cart_offer_capacity_unavailable" or "cart_v2_capacity_unavailable" or "sourcing_conversion_capacity_unavailable" or "sourcing_allocation_capacity_unavailable" or "sourcing_agreement_capacity_unavailable" or "receiving_capacity_unavailable" or "sourcing_supply_capacity_unavailable" or "sourcing_supply_note_unavailable" or "sourcing_offer_capacity_unavailable" or "sourcing_unavailable" or "sourcing_capacity_unavailable" or "sourcing_note_unavailable" or "market_unavailable" or "accounting_import_unavailable" or "shipment_unavailable" or "payment_order_unavailable" or "payment_attempt_unavailable" or "payment_verification_unavailable" or "payment_authority_unavailable" or "gateway_response_unavailable" or "gateway_unconfigured" or "catalog_unavailable" or "catalog_reindex_required" or "media_unavailable" or "sitemap_capacity_unavailable" or "address_unavailable" or "purchase_detail_capacity_unavailable" ? 503 : e.Code is "image_too_large" or "private_file_too_large" ? 413 : e.Code is "invalid_credentials" ? 401 : e.Code is "not_found" or "rma_not_found" ? 404 : e.Code is "shipment_contract_upgrade_required" or "cart_contract_upgrade_required" or "order_contract_upgrade_required" or "reservation_contract_upgrade_required" or "serial_contract_upgrade_required" or "inventory_contract_upgrade_required" or "sourcing_supply_contract_upgrade_required" || e.Code.Contains("conflict", StringComparison.Ordinal) ? 409 : 400); }
     catch (DbUpdateConcurrencyException) { await Problem(context, "version_conflict", "The record changed. Reload and try again.", 409); }
     catch (DbUpdateException e) when (e.InnerException is SqlException { Number: 1205 }) { await Problem(context, "transaction_conflict", "A concurrent operation occurred. Reload and retry with the same request id.", 409); }
     catch (DbUpdateException e) when (e.InnerException is SqlException { Number: 2601 or 2627 or 547 }) { await Problem(context, "data_constraint", "A unique value is already used or a referenced record is still in use.", 409); }
@@ -496,11 +541,13 @@ app.MapOrders(origins);
 app.MapOrderParcels(origins,adminOrigins);
 app.MapDigitalDeliveries(origins,adminOrigins);
 app.MapReturns(origins,adminOrigins);
-app.MapCustomerAccount(origins,app.Environment.IsDevelopment());
+app.MapCustomerAccount(origins,developmentAuthCookies);
 app.MapAddressBook(origins);
 app.MapWishlist(origins);
 app.MapReviews(origins);
 app.MapPublicSupportContent();
+app.MapProductHelp(origins);
+app.MapNews();
 app.MapCmsPages(adminOrigins);
 app.MapCmsBlogPosts(adminOrigins);
 app.MapCmsBlogSitemap();
@@ -525,18 +572,18 @@ authRoutes.MapPost("/password", async (PasswordLogin input, AuthService service,
     var adminEntry = context.Request.Headers["X-Sayman-Admin"] == "1";
     if (adminEntry || IsAdminClient(context)) CheckOrigin(context, adminOrigins);
     var result = await service.PasswordAsync(input, adminEntry || settings["emailPassword"]?.GetValue<bool>() == true, adminEntry || settings["usernamePassword"]?.GetValue<bool>() == true, adminEntry, ct);
-    return AuthResponse(result, context, app.Environment.IsDevelopment());
+    return AuthResponse(result, context, developmentAuthCookies);
 }).AllowAnonymous();
 authRoutes.MapPost("/staff/password", async (ChangeInitialStaffPasswordInput input, ClaimsPrincipal user, AuthService service, HttpContext context, CancellationToken ct) => {
     CheckOrigin(context, adminOrigins);
-    return AuthResponse(await service.ChangeInitialStaffPasswordAsync(UserId(user), user.FindFirstValue("sst") ?? "", input, context.TraceIdentifier, ct), context, app.Environment.IsDevelopment());
+    return AuthResponse(await service.ChangeInitialStaffPasswordAsync(UserId(user), user.FindFirstValue("sst") ?? "", input, context.TraceIdentifier, ct), context, developmentAuthCookies);
 }).RequireAuthorization("staff_password_change");
 authRoutes.MapPost("/mfa/setup", async (ClaimsPrincipal user, AuthService service, HttpContext context, CancellationToken ct) => { CheckOrigin(context, adminOrigins); return Results.Ok(await service.SetupMfaAsync(UserId(user), user.FindFirstValue("sst") ?? "", user.HasClaim("mfa_recovery", "verified"), RecoveryDeadline(user), ct)); }).RequireAuthorization("mfa_pending");
-authRoutes.MapPost("/mfa/verify", async (MfaVerification input, ClaimsPrincipal user, AuthService service, HttpContext context, CancellationToken ct) => { if (IsAdminClient(context)) CheckOrigin(context, adminOrigins); return AuthResponse(await service.VerifyMfaAsync(UserId(user), user.FindFirstValue("sst") ?? "", user.HasClaim("mfa_recovery", "verified"), input.Code, context.TraceIdentifier, ct), context, app.Environment.IsDevelopment()); }).RequireAuthorization("mfa_pending");
-authRoutes.MapMfaRecovery(adminOrigins, app.Environment.IsDevelopment());
-authRoutes.MapStaffPassword(adminOrigins, app.Environment.IsDevelopment());
-authRoutes.MapPost("/refresh", async (AuthService service, HttpContext context, CancellationToken ct) => { CheckOrigin(context, IsAdminClient(context) ? adminOrigins : origins); return AuthResponse(await service.RefreshAsync(AuthHttpSecurity.ReadCookie(context, app.Environment.IsDevelopment()) ?? "", ct, IsAdminClient(context)), context, app.Environment.IsDevelopment()); }).AllowAnonymous();
-authRoutes.MapPost("/logout", async (AuthService service, HttpContext context, CancellationToken ct) => { CheckOrigin(context, IsAdminClient(context) ? adminOrigins : origins); await service.LogoutAsync(AuthHttpSecurity.ReadCookie(context, app.Environment.IsDevelopment()), ct); AuthHttpSecurity.Clear(context, app.Environment.IsDevelopment()); return Results.NoContent(); }).AllowAnonymous();
+authRoutes.MapPost("/mfa/verify", async (MfaVerification input, ClaimsPrincipal user, AuthService service, HttpContext context, CancellationToken ct) => { if (IsAdminClient(context)) CheckOrigin(context, adminOrigins); return AuthResponse(await service.VerifyMfaAsync(UserId(user), user.FindFirstValue("sst") ?? "", user.HasClaim("mfa_recovery", "verified"), input.Code, context.TraceIdentifier, ct), context, developmentAuthCookies); }).RequireAuthorization("mfa_pending");
+authRoutes.MapMfaRecovery(adminOrigins, developmentAuthCookies);
+authRoutes.MapStaffPassword(adminOrigins, developmentAuthCookies);
+authRoutes.MapPost("/refresh", async (AuthService service, HttpContext context, CancellationToken ct) => { CheckOrigin(context, IsAdminClient(context) ? adminOrigins : origins); return AuthResponse(await service.RefreshAsync(AuthHttpSecurity.ReadCookie(context, developmentAuthCookies) ?? "", ct, IsAdminClient(context)), context, developmentAuthCookies); }).AllowAnonymous();
+authRoutes.MapPost("/logout", async (AuthService service, HttpContext context, CancellationToken ct) => { CheckOrigin(context, IsAdminClient(context) ? adminOrigins : origins); await service.LogoutAsync(AuthHttpSecurity.ReadCookie(context, developmentAuthCookies), ct); AuthHttpSecurity.Clear(context, developmentAuthCookies); return Results.NoContent(); }).AllowAnonymous();
 authRoutes.MapGet("/me", (ClaimsPrincipal user) => Results.Ok(new { Id = UserId(user), Name = user.FindFirstValue("name"), DisplayName = user.FindFirstValue("display_name"), Permissions = user.FindAll("permission").Select(c => c.Value).ToArray(), Roles = user.FindAll("role").Select(c => c.Value).ToArray() })).RequireAuthorization("customer");
 authRoutes.MapPost("/otp", async (CustomerOtpStartInput input, ICustomerOtpService service, HttpContext http, CancellationToken ct) => {
     if (IsAdminClient(http) || http.Request.Headers["X-Sayman-Admin"] == "1" || http.Request.Query.Count != 0) return Results.BadRequest();
@@ -544,7 +591,7 @@ authRoutes.MapPost("/otp", async (CustomerOtpStartInput input, ICustomerOtpServi
 }).AllowAnonymous();
 authRoutes.MapPost("/otp/verify", async (CustomerOtpVerifyInput input, ICustomerOtpService service, HttpContext http, CancellationToken ct) => {
     if (IsAdminClient(http) || http.Request.Headers["X-Sayman-Admin"] == "1" || http.Request.Query.Count != 0) return Results.BadRequest();
-    return AuthResponse(await service.VerifyAsync(input, http.TraceIdentifier, ct), http, app.Environment.IsDevelopment());
+    return AuthResponse(await service.VerifyAsync(input, http.TraceIdentifier, ct), http, developmentAuthCookies);
 }).AllowAnonymous();
 authRoutes.MapPost("/register", () => Results.Problem(statusCode: 503, title: "verification_unconfigured", detail: "Account verification provider is not configured.")).AllowAnonymous();
 authRoutes.MapPost("/password-reset", () => Results.Problem(statusCode: 503, title: "verification_unconfigured", detail: "Verified recovery provider is not configured.")).AllowAnonymous();
@@ -558,6 +605,31 @@ admin.MapCustomerDirectory(adminOrigins);
 admin.MapAdminStock();
 admin.MapAdminSerials();
 admin.MapAdminProducts();
+admin.MapGet("/catalog/return-defaults/{locale}", async (string locale, ContentService content, CancellationToken ct) => {
+    if (locale is not ("fa" or "en")) return Results.BadRequest();
+    var site = await content.ReadAsync("site", locale, ct); var categories = await content.ReadAsync(CategoryReturnGuidance.DocumentKey, locale, ct);
+    return Results.Ok(new { DefaultText = site["defaultReturnGuidance"]?.GetValue<string>() ?? "", Items = categories["items"]?.DeepClone() ?? new System.Text.Json.Nodes.JsonArray() });
+}).RequireAuthorization("catalog.read");
+admin.MapGet("/catalog/analytics", async (CatalogAnalytics analytics, CancellationToken ct) => Results.Ok(await analytics.ReadAsync(ct))).RequireAuthorization("catalog.read");
+admin.MapGet("/catalog/top-sales", async (CatalogAnalytics analytics, CancellationToken ct) => Results.Ok(await analytics.SalesAsync(ct))).RequireAuthorization("sales.read");
+admin.MapGet("/catalog/warranty-templates", async (ContentService content, CancellationToken ct) =>
+    Results.Ok(await content.ReadWarrantyTemplatesAsync(ct))).RequireAuthorization("catalog.read");
+admin.MapPut("/catalog/warranty-templates", async (WarrantyTemplateLibrary input, ClaimsPrincipal user, ContentService content, ICatalogService catalog, CancellationToken ct) =>
+{
+    if (input.Items is not { Length: <= 32 } || input.Items.Any(item => item is null || item.CategoryIds is not { Length: <= 32 })) throw new BusinessException("invalid_warranty_templates", "Invalid template categories.");
+    if (!await catalog.CategoriesExistAsync(input.Items.SelectMany(item => item.CategoryIds).Distinct().ToArray(), ct)) throw new BusinessException("invalid_warranty_templates", "A selected category no longer exists.");
+    await content.SaveWarrantyTemplatesAsync(input, UserId(user), ct);
+    return Results.NoContent();
+}).RequireAuthorization("catalog.write");
+admin.MapGet("/catalog/insurance-templates", async (ContentService content, CancellationToken ct) =>
+    Results.Ok(await content.ReadInsuranceTemplatesAsync(ct))).RequireAuthorization("catalog.read");
+admin.MapPut("/catalog/insurance-templates", async (InsuranceTemplateLibrary input, ClaimsPrincipal user, ContentService content, ICatalogService catalog, CancellationToken ct) =>
+{
+    if (input.Items is not { Length: <= 32 } || input.Items.Any(item => item is null || item.CategoryIds is not { Length: <= 32 })) throw new BusinessException("invalid_insurance_templates", "Invalid template categories.");
+    if (!await catalog.CategoriesExistAsync(input.Items.SelectMany(item => item.CategoryIds).Distinct().ToArray(), ct)) throw new BusinessException("invalid_insurance_templates", "A selected category no longer exists.");
+    await content.SaveInsuranceTemplatesAsync(input, UserId(user), ct);
+    return Results.NoContent();
+}).RequireAuthorization("catalog.write");
 admin.MapProductWorkspace(adminOrigins);
 admin.MapAdminPriceHistory();
 admin.MapAdminMarket();
@@ -572,13 +644,16 @@ admin.MapAdminUsedItems();
 admin.MapGet("/catalog", async (bool? metadataOnly, ICatalogService service, CancellationToken ct) => Results.Ok(metadataOnly == true ? await service.AdminMetadataAsync(ct) : await service.AdminReadAsync(ct))).RequireAuthorization("catalog.read");
 admin.MapPost("/categories", async (CategoryInput input, ICatalogService service, CancellationToken ct) => Results.Ok(new { Id = await service.SaveCategoryAsync(null, input, ct) })).RequireAuthorization("catalog.write");
 admin.MapPut("/categories/{id}", async (string id, CategoryInput input, ICatalogService service, CancellationToken ct) => Results.Ok(new { Id = await service.SaveCategoryAsync(id, input, ct) })).RequireAuthorization("catalog.write");
+admin.MapDelete("/categories/{id}", async (string id,string version,ICatalogService service,CancellationToken ct)=>{await service.DeleteCategoryAsync(id,version,ct);return Results.NoContent();}).RequireAuthorization("catalog.write");
 admin.MapPost("/brands", async (BrandInput input, ICatalogService service, CancellationToken ct) => Results.Ok(new { Id = await service.SaveBrandAsync(null, input, ct) })).RequireAuthorization("catalog.write");
 admin.MapPut("/brands/{id}", async (string id, BrandInput input, ICatalogService service, CancellationToken ct) => Results.Ok(new { Id = await service.SaveBrandAsync(id, input, ct) })).RequireAuthorization("catalog.write");
 admin.MapPost("/attributes", async (AttributeInput input, ICatalogService service, CancellationToken ct) => Results.Ok(new { Id = await service.SaveAttributeAsync(null, input, ct) })).RequireAuthorization("catalog.write");
 admin.MapPut("/attributes/{id}", async (string id, AttributeInput input, ICatalogService service, CancellationToken ct) => Results.Ok(new { Id = await service.SaveAttributeAsync(id, input, ct) })).RequireAuthorization("catalog.write");
+admin.MapDelete("/attributes/{id}", async (string id,string version,ICatalogService service,CancellationToken ct)=>{await service.DeleteAttributeAsync(id,version,ct);return Results.NoContent();}).RequireAuthorization("catalog.write");
 admin.MapPost("/products", async (ProductInput input, ClaimsPrincipal user, ICatalogService service, CancellationToken ct) => Results.Ok(new { Id = await service.SaveProductAsync(null, input, UserId(user), ct) })).RequireAuthorization("catalog.write");
 admin.MapPut("/products/{id}", async (string id, ProductInput input, ClaimsPrincipal user, ICatalogService service, CancellationToken ct) => Results.Ok(new { Id = await service.SaveProductAsync(id, input, UserId(user), ct) })).RequireAuthorization("catalog.write");
 admin.MapGet("/inventory", async (bool? includeMovements, InventoryService service, CancellationToken ct) => Results.Ok(await service.ReadAsync(ct, includeMovements ?? true))).RequireAuthorization("inventory.read");
+admin.MapGet("/inventory/movements/totals", async (string? variantId, string? direction, DateTimeOffset? fromAt, DateTimeOffset? toAt, IStockMovementHistory service, CancellationToken ct) => Results.Ok(await service.TotalsAsync(StockMovementFilter.Create(variantId, direction, fromAt, toAt), ct))).RequireAuthorization("inventory.read");
 admin.MapGet("/inventory/movements", async (string? variantId, string? direction, DateTimeOffset? fromAt, DateTimeOffset? toAt, string? cursor, IStockMovementHistory service, CancellationToken ct) => {
     var filter = StockMovementFilter.Create(variantId, direction, fromAt, toAt);
     // Reject malformed or mismatched cursors even when a reader is replaced in an isolated test.
@@ -628,6 +703,9 @@ app.MapHub<PrivateRealtimeHub>("/api/realtime",ConfigurePrivateHub).RequireAutho
 app.MapHub<PrivateRealtimeHub>("/api/admin/realtime",ConfigurePrivateHub).RequireAuthorization("staff_mfa","support.read").RequireRateLimiting("private_realtime");
 admin.MapGet("/orders/{ownerId}/{id}", async (string ownerId, string id, OrderService service, CancellationToken ct) => Results.Ok(await service.ReadAsync(ownerId, id, ct))).RequireAuthorization("sales.write");
 admin.MapPost("/orders/{id}/cancel", async (string id, AdminCancelOrderInput input, ClaimsPrincipal user, OrderService service, CancellationToken ct) => Results.Ok(await service.CancelAsync(input.OwnerId, id, input.Version, UserId(user), ct))).RequireAuthorization("sales.write");
+admin.MapProductHelpAdmin(adminOrigins);
+admin.MapGet("/content/used-visibility", async (ContentService service, CancellationToken ct) => Results.Ok(await service.ReadUsedVisibilityAsync(ct))).RequireAuthorization("cms.read");
+admin.MapPut("/content/used-visibility", async (UsedVisibilityInput input, ClaimsPrincipal user, ContentService service, CancellationToken ct) => { await service.SetUsedVisibilityAsync(input, UserId(user), ct); return Results.NoContent(); }).RequireAuthorization("cms.write");
 admin.MapGet("/content", async (ContentService service, CancellationToken ct) => Results.Ok(await service.AdminAsync(ct))).RequireAuthorization("cms.read");
 admin.MapPut("/content/{key}/{locale}", async (string key, string locale, ContentInput input, ClaimsPrincipal user, ContentService service, CancellationToken ct) => { await service.SaveAsync(key, locale, input, UserId(user), ct); return Results.NoContent(); }).RequireAuthorization("cms.write");
 admin.MapPost("/content/{key}/{locale}/publish", async (string key, string locale, PublishInput input, ClaimsPrincipal user, ContentService service, CancellationToken ct) => { await service.PublishAsync(key, locale, input.Version, UserId(user), input.RestoreRevisionId, ct, input.Section); return Results.NoContent(); }).RequireAuthorization("cms.write");

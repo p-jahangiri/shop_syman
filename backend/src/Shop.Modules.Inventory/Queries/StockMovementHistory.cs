@@ -10,8 +10,10 @@ namespace Shop.Modules.Inventory;
 
 public sealed record StockMovementData(string Id, string VariantId, int Delta, int Balance, string Reason, string ActorId, string RequestId, DateTimeOffset At);
 public sealed record StockMovementPage(int Version, int PageSize, StockMovementData[] Items, [property:JsonIgnore(Condition=JsonIgnoreCondition.Never)] string? NextCursor);
+public sealed record StockMovementTotals(string Count, string TotalIn, string TotalOut, string NetChange);
 public interface IStockMovementHistory
 {
+    Task<StockMovementTotals> TotalsAsync(StockMovementFilter filter, CancellationToken ct) => throw new NotSupportedException();
     Task<StockMovementPage> ReadAsync(StockMovementFilter filter, string? cursor, CancellationToken ct);
 }
 public sealed record StockMovementFilter
@@ -57,7 +59,7 @@ public static class StockMovementPaging
         catch (Exception e) when (e is FormatException or JsonException or ArgumentException) { throw Invalid(); }
     }
     private static BusinessException Invalid() => new("invalid_movement_cursor", "The movement page cursor is invalid or belongs to different filters.");
-    public static IQueryable<StockMovement> Query(InventoryDbContext db, StockMovementFilter filter, long? before)
+    public static IQueryable<StockMovement> Match(InventoryDbContext db, StockMovementFilter filter, long? before)
     {
         var rows = db.Movements.AsNoTracking();
         if (filter.VariantId is not null) rows = rows.Where(x => x.VariantId == filter.VariantId);
@@ -66,11 +68,17 @@ public static class StockMovementPaging
         if (filter.FromAt is not null) rows = rows.Where(x => x.At >= filter.FromAt);
         if (filter.ToAt is not null) rows = rows.Where(x => x.At < filter.ToAt);
         if (before is not null) rows = rows.Where(x => x.Id < before);
-        return rows.OrderByDescending(x => x.Id).Take(PageSize + 1);
+        return rows;
     }
+    public static IQueryable<StockMovement> Query(InventoryDbContext db, StockMovementFilter filter, long? before) => Match(db, filter, before).OrderByDescending(x => x.Id).Take(PageSize + 1);
 }
 public sealed class StockMovementHistory(InventoryDbContext db) : IStockMovementHistory
 {
+    public async Task<StockMovementTotals> TotalsAsync(StockMovementFilter filter, CancellationToken ct) {
+        var total = await StockMovementPaging.Match(db, filter, null).GroupBy(_ => 1)
+            .Select(g => new { Count = g.LongCount(), TotalIn = g.Sum(x => x.Delta > 0 ? (long)x.Delta : 0), TotalOut = g.Sum(x => x.Delta < 0 ? -(long)x.Delta : 0) }).SingleOrDefaultAsync(ct);
+        return new((total?.Count ?? 0).ToString(CultureInfo.InvariantCulture), (total?.TotalIn ?? 0).ToString(CultureInfo.InvariantCulture), (total?.TotalOut ?? 0).ToString(CultureInfo.InvariantCulture), ((total?.TotalIn ?? 0) - (total?.TotalOut ?? 0)).ToString(CultureInfo.InvariantCulture));
+    }
     public async Task<StockMovementPage> ReadAsync(StockMovementFilter filter, string? cursor, CancellationToken ct)
     {
         var before = StockMovementPaging.Decode(cursor, filter);

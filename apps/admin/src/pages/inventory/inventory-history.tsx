@@ -1,3 +1,8 @@
+import { ErrorBox } from '../../components/ui';
+import {
+  movementTotalsSchema,
+  movementTotalsPath,
+} from '../../api/contracts/inventory/inventory-history-contract';
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Button from '@mui/material/Button';
@@ -200,6 +205,12 @@ export function InventoryHistory({
     retry: false,
   });
 
+  const totals = useQuery({
+    queryKey: ['admin', 'stock-movement-totals', filters],
+    queryFn: async ({ signal }) =>
+      movementTotalsSchema.parse(await api(movementTotalsPath(filters), { signal })),
+    gcTime: 0,
+  });
   function update(patch: Partial<MovementFilters>) {
     setFilters((current) => ({ ...current, ...patch }));
     setCursors([null]);
@@ -237,6 +248,51 @@ export function InventoryHistory({
           />
         )}
       </div>
+      {totals.data &&
+        (() => {
+          const totalIn = BigInt(totals.data.totalIn);
+          const totalOut = BigInt(totals.data.totalOut);
+          const netChange = BigInt(totals.data.netChange);
+          return (
+            <div
+              style={{
+                display: 'flex',
+                gap: '12px',
+                flexWrap: 'wrap',
+                margin: '12px 0 16px',
+                padding: '12px 16px',
+                background: 'var(--surface-soft)',
+                borderRadius: '10px',
+                border: '1px solid var(--border)',
+                color: 'var(--foreground)',
+                alignItems: 'center',
+              }}
+            >
+              <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>گزارش بازه‌ای گردش انبار:</span>
+              <Chip
+                size="small"
+                label={`ورود فیزیکی: +${number.format(totalIn)} واحد`}
+                color="success"
+                variant="outlined"
+              />
+              <Chip
+                size="small"
+                label={`خروج فیزیکی: -${number.format(totalOut)} واحد`}
+                color="warning"
+                variant="outlined"
+              />
+              <Chip
+                size="small"
+                label={`تغییر خالص موجودی: ${signed.format(netChange)} واحد`}
+                color={netChange > 0 ? 'success' : netChange < 0 ? 'error' : 'default'}
+              />
+              <span style={{ fontSize: '0.8rem', color: 'var(--muted)', marginRight: 'auto' }}>
+                تعداد رویدادها در این بازه: {number.format(BigInt(totals.data.count))}
+              </span>
+            </div>
+          );
+        })()}
+      <ErrorBox error={totals.error} />
       <WorkspaceDataTable
         label="جدول گردش انبار"
         itemLabel="رویداد"

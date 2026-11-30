@@ -106,6 +106,7 @@ function CsvGuide({ catalog }: { catalog: Catalog }) {
                   <td>
                     {{
                       Text: ['fa', 'en'],
+                      Date: ['fa', 'en'],
                       Number: ['number'],
                       Bool: ['bool'],
                       Select: ['option_id'],

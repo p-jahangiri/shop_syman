@@ -1,3 +1,7 @@
+import {
+  ConnectedDashboardInsights,
+  ConnectedDashboardTraffic,
+} from '../../features/dashboard/connected-dashboard-insights';
 import { useId, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -9,7 +13,9 @@ import {
   Globe2,
   LayoutGrid,
   Plus,
+  Search,
   SlidersHorizontal,
+  Star,
   Ticket,
   Warehouse,
 } from 'lucide-react';
@@ -26,15 +32,13 @@ import {
   readDashboardTickets,
 } from '../../features/dashboard/admin-dashboard-data';
 import { orderDashboardSummary, orderWindow } from '../../features/dashboard/admin-dashboard-model';
-import { navigation, type Page } from '../../layout/admin-navigation';
+import { navigation, navigationGroups, type Page } from '../../layout/admin-navigation';
 import { canAccessAdminPage } from '../../auth/admin-page-access';
 import {
   adminDashboardShortcuts,
   adminStockLimits,
   defaultAdminDashboardPreferences,
   moveAdminPreference,
-  readAdminDashboardPreferences,
-  writeAdminDashboardPreferences,
   type AdminDashboardPreferences,
   type AdminDashboardShortcut,
   type AdminDashboardWidget,
@@ -48,6 +52,9 @@ type Props = {
   accountId: string;
   displayName: string;
   permissions: readonly string[];
+  preferences: AdminDashboardPreferences;
+  onSavePreferences: (value: AdminDashboardPreferences) => void;
+  onOpenFinder: () => void;
   onNavigate: (page: Page) => void;
 };
 
@@ -61,11 +68,11 @@ const widgetInfo = {
     icon: ChartNoAxesCombined,
     tone: 'olive',
   },
-  traffic: { label: 'بازدید فروشگاه', page: null, icon: Globe2, tone: 'blue' },
-  shortcuts: { label: 'دسترسی سریع', page: null, icon: LayoutGrid, tone: 'olive' },
+  traffic: { label: 'بازدید کالاها', page: 'products', icon: Globe2, tone: 'blue' },
+  shortcuts: { label: 'منتخب‌های من', page: null, icon: Star, tone: 'olive' },
 } as const;
 const destinations = new Map(navigation.map((item) => [item.id, item]));
-const shortcutDescription = {
+const shortcutDescription: Partial<Record<AdminDashboardShortcut, string>> = {
   orders: 'سفارش، رزرو و تحویل',
   products: 'کالا، تنوع و قیمت',
   inventory: 'مانده و گردش کالا',
@@ -76,7 +83,7 @@ const shortcutDescription = {
   payments: 'پرداخت و تطبیق مالی',
   customers: 'سوابق مشتریان',
   content: 'محتوای فروشگاه',
-} satisfies Record<AdminDashboardShortcut, string>;
+};
 
 const fa = new Intl.NumberFormat('fa-IR');
 const date = new Intl.DateTimeFormat('fa-IR', { dateStyle: 'long', timeZone: 'Asia/Tehran' });
@@ -99,8 +106,15 @@ function canOpen(page: Page, permissions: readonly string[]) {
   return !!destination && canAccessAdminPage(destination, permissions);
 }
 
-export function AdminDashboard({ accountId, displayName, permissions, onNavigate }: Props) {
-  const [preferences, setPreferences] = useState(() => readAdminDashboardPreferences(accountId));
+export function AdminDashboard({
+  accountId,
+  displayName,
+  permissions,
+  preferences,
+  onSavePreferences,
+  onOpenFinder,
+  onNavigate,
+}: Props) {
   const [editing, setEditing] = useState(false);
   const allowedWidgets = preferences.order.filter((widget) => {
     const page = widgetInfo[widget].page;
@@ -123,14 +137,61 @@ export function AdminDashboard({ accountId, displayName, permissions, onNavigate
           <h1>میز کار</h1>
           <p>{displayName}، وضعیت امروز فروشگاه و کارهای نیازمند پیگیری را یکجا ببینید.</p>
         </div>
-        <Button
-          variant="outlined"
-          startIcon={<SlidersHorizontal size={17} />}
-          onClick={() => setEditing(true)}
-        >
-          شخصی‌سازی داشبورد
-        </Button>
+        <div className="dashboard-heading-actions">
+          <Button variant="contained" startIcon={<Search size={17} />} onClick={onOpenFinder}>
+            رفتن به بخش
+          </Button>
+          <Button
+            variant="outlined"
+            startIcon={<SlidersHorizontal size={17} />}
+            onClick={() => setEditing(true)}
+          >
+            شخصی‌سازی داشبورد
+          </Button>
+        </div>
       </header>
+      <ActionRequiredCards
+        accountId={accountId}
+        permissions={permissions}
+        stockLimit={preferences.stockLimit}
+        onNavigate={onNavigate}
+      />
+      {showShortcuts && (
+        <section
+          className="panel dashboard-widget dashboard-shortcut-widget"
+          aria-label="منتخب‌های من"
+        >
+          <WidgetHeading widget="shortcuts" />
+          {visibleShortcuts.length ? (
+            <div className="dashboard-shortcut-grid">
+              {visibleShortcuts.map((page) => {
+                const item = destinations.get(page)!;
+                return (
+                  <button type="button" key={page} onClick={() => onNavigate(page)}>
+                    <span className="dashboard-shortcut-icon">
+                      <item.icon size={19} aria-hidden="true" />
+                    </span>
+                    <span className="dashboard-shortcut-text">
+                      <strong>{item.label}</strong>
+                      <small>
+                        {shortcutDescription[page] ??
+                          navigationGroups.find((group) => group.pages.some((id) => id === page))
+                            ?.label}
+                      </small>
+                    </span>
+                    <ArrowUpRight size={16} aria-hidden="true" />
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="dashboard-no-shortcuts">
+              <p>میان‌بری انتخاب نشده است.</p>
+              <Button onClick={onOpenFinder}>انتخاب بخش‌های پرکاربرد</Button>
+            </div>
+          )}
+        </section>
+      )}
       {visibleWidgets.length ? (
         <div className="dashboard-widget-grid">
           {visibleWidgets.map((widget) => (
@@ -150,38 +211,11 @@ export function AdminDashboard({ accountId, displayName, permissions, onNavigate
           <p>نمایشگرها را از شخصی‌سازی داشبورد فعال کنید.</p>
         </section>
       )}
-      {showShortcuts && (
-        <section
-          className="panel dashboard-widget dashboard-shortcut-widget"
-          aria-label="دسترسی سریع"
-        >
-          <WidgetHeading widget="shortcuts" />
-          {visibleShortcuts.length ? (
-            <div className="dashboard-shortcut-grid">
-              {visibleShortcuts.map((page) => {
-                const item = destinations.get(page)!;
-                return (
-                  <button type="button" key={page} onClick={() => onNavigate(page)}>
-                    <span className="dashboard-shortcut-icon">
-                      <item.icon size={19} aria-hidden="true" />
-                    </span>
-                    <span className="dashboard-shortcut-text">
-                      <strong>{item.label}</strong>
-                      <small>{shortcutDescription[page]}</small>
-                    </span>
-                    <ArrowUpRight size={16} aria-hidden="true" />
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="dashboard-no-shortcuts">
-              <p>میان‌بری انتخاب نشده است.</p>
-              <Button onClick={() => setEditing(true)}>افزودن میان‌بر</Button>
-            </div>
-          )}
-        </section>
-      )}
+      <ConnectedDashboardInsights
+        accountId={accountId}
+        permissions={permissions}
+        onNavigate={onNavigate}
+      />
       {editing && (
         <DashboardPreferencesDialog
           preferences={preferences}
@@ -189,8 +223,7 @@ export function AdminDashboard({ accountId, displayName, permissions, onNavigate
           allowedShortcuts={allowedShortcuts}
           onClose={() => setEditing(false)}
           onSave={(next) => {
-            setPreferences(next);
-            writeAdminDashboardPreferences(accountId, next);
+            onSavePreferences(next);
             setEditing(false);
           }}
         />
@@ -281,8 +314,7 @@ function DashboardWidget({
         <section className="panel dashboard-widget dashboard-traffic">
           <WidgetHeading widget="traffic" />
           <div className="dashboard-traffic-body">
-            <strong>منبع آمار متصل نیست</strong>
-            <p>پس از اتصال ابزار تحلیل بازدید، روند ترافیک فروشگاه در این بخش نمایش داده می‌شود.</p>
+            <ConnectedDashboardTraffic accountId={accountId} />
           </div>
         </section>
       );
@@ -561,6 +593,7 @@ function DashboardPreferencesDialog({
 }) {
   const title = useId();
   const [draft, setDraft] = useState(preferences);
+  const [nextShortcut, setNextShortcut] = useState<AdminDashboardShortcut | ''>('');
   const order = draft.order.filter(
     (widget) => widget !== 'shortcuts' && allowedWidgets.includes(widget),
   );
@@ -633,7 +666,7 @@ function DashboardPreferencesDialog({
         )}
         {allowedShortcuts.length > 0 && (
           <fieldset>
-            <legend>دسترسی سریع</legend>
+            <legend>منتخب‌ها</legend>
             <label className="dashboard-shortcut-setting">
               <input
                 type="checkbox"
@@ -648,7 +681,7 @@ function DashboardPreferencesDialog({
                   }));
                 }}
               />
-              نمایش دسترسی سریع در پایین داشبورد
+              نمایش منتخب‌ها بالای داشبورد
             </label>
             <ol>
               {selected.map((page, index) => (
@@ -686,19 +719,32 @@ function DashboardPreferencesDialog({
             </ol>
             {available.length > 0 && (
               <div className="dashboard-add-shortcut">
-                {available.map((page) => (
-                  <Button
-                    variant="outlined"
-                    size="small"
-                    startIcon={<Plus size={14} />}
-                    key={page}
-                    onClick={() =>
-                      setDraft((old) => ({ ...old, shortcuts: [...old.shortcuts, page] }))
-                    }
-                  >
-                    {destinations.get(page)!.label}
-                  </Button>
-                ))}
+                <select
+                  aria-label="انتخاب بخش برای افزودن به منتخب‌ها"
+                  value={nextShortcut}
+                  onChange={(event) =>
+                    setNextShortcut(available.find((item) => item === event.target.value) ?? '')
+                  }
+                >
+                  <option value="">یک بخش را انتخاب کنید</option>
+                  {available.map((page) => (
+                    <option key={page} value={page}>
+                      {destinations.get(page)!.label}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  variant="outlined"
+                  startIcon={<Plus size={14} />}
+                  disabled={!nextShortcut || !available.includes(nextShortcut)}
+                  onClick={() => {
+                    if (!nextShortcut || !available.includes(nextShortcut)) return;
+                    setDraft((old) => ({ ...old, shortcuts: [...old.shortcuts, nextShortcut] }));
+                    setNextShortcut('');
+                  }}
+                >
+                  افزودن
+                </Button>
               </div>
             )}
           </fieldset>
@@ -747,5 +793,112 @@ function MoveButtons({
         <ArrowDown size={16} />
       </button>
     </div>
+  );
+}
+
+function ActionRequiredCards({
+  accountId,
+  permissions,
+  onNavigate,
+  stockLimit,
+}: Pick<Props, 'accountId' | 'permissions' | 'onNavigate'> & { stockLimit: number }) {
+  const cards = [
+    {
+      widget: 'orders',
+      page: 'orders',
+      title: 'سفارش‌های در صف تکمیل',
+      detail: 'سفارش‌های ثبت‌شده در ۱۴ روز اخیر',
+      read: async (signal: AbortSignal) => {
+        const d = await readDashboardOrders(signal);
+        return {
+          count: d.items.filter((o) => o.state === 'Paid' || o.state === 'CreditApproved').length,
+          complete: d.complete,
+        };
+      },
+    },
+    {
+      widget: 'tickets',
+      page: 'tickets',
+      title: 'تیکت‌های نیازمند پاسخ',
+      detail: 'تیکت‌های باز صندوق پشتیبانی',
+      read: async (signal: AbortSignal) => {
+        const d = await readDashboardTickets(signal);
+        return { count: d.open, complete: d.complete };
+      },
+    },
+    {
+      widget: 'inventory',
+      page: 'inventory',
+      title: 'تنوع‌های کم‌موجود یا ناموجود',
+      detail: 'موجودی آزاد تا ' + fa.format(stockLimit) + ' واحد',
+      read: async (signal: AbortSignal) => {
+        const d = await readDashboardStock(signal);
+        return {
+          count: d.items.filter((i) => i.available <= stockLimit).length,
+          complete: d.complete,
+        };
+      },
+    },
+    {
+      widget: 'cheques',
+      page: 'credit-schedules',
+      title: 'چک‌های سررسیدشده',
+      detail: 'بازهٔ ۳۰ روزهٔ سررسید',
+      read: async (signal: AbortSignal) => {
+        const d = await readDashboardCheques(signal);
+        return { count: d.overdue, complete: d.complete };
+      },
+    },
+  ] as const;
+  const allowed = cards.filter((card) => canOpen(card.page, permissions));
+  if (!allowed.length) return null;
+  return (
+    <section className="dashboard-action-required" aria-label="نیازمند اقدام فوری">
+      <h3>نیازمند اقدام</h3>
+      <div className="action-required-grid">
+        {allowed.map((card) => (
+          <ActionCard key={card.widget} accountId={accountId} card={card} onNavigate={onNavigate} />
+        ))}
+      </div>
+    </section>
+  );
+}
+function ActionCard({
+  accountId,
+  card,
+  onNavigate,
+}: {
+  accountId: string;
+  card: {
+    widget: string;
+    page: Page;
+    title: string;
+    detail: string;
+    read: (signal: AbortSignal) => Promise<{ count: number; complete: boolean }>;
+  };
+  onNavigate: Props['onNavigate'];
+}) {
+  const query = useQuery({
+    queryKey: ['admin', 'dashboard-actions', accountId, adminViewRevision(), card.widget],
+    queryFn: ({ signal }) => card.read(signal),
+    staleTime: 60_000,
+    refetchInterval: 120_000,
+  });
+  return (
+    <button
+      type="button"
+      className="action-card"
+      style={{ textAlign: 'start' }}
+      onClick={() => onNavigate(card.page)}
+    >
+      <strong>
+        {query.data ? fa.format(query.data.count) : query.isError ? 'دریافت ناموفق' : '…'}
+      </strong>
+      <h4>{card.title}</h4>
+      <p>{card.detail}</p>
+      {query.data && !query.data.complete && <small>شمارش محدود به داده‌های دریافت‌شده است.</small>}
+      {query.isRefetchError && <small>به‌روزرسانی ناموفق؛ آخرین داده نمایش داده می‌شود.</small>}
+      <span className="action-card-link">بازکردن بخش ←</span>
+    </button>
   );
 }

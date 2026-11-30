@@ -20,7 +20,7 @@ export interface AttributeValue {
 }
 export interface AttributeDefinition extends Versioned {
   key: string;
-  dataType: 'Text' | 'Number' | 'Bool' | 'Select' | 'MultiSelect';
+  dataType: 'Text' | 'Number' | 'Bool' | 'Select' | 'MultiSelect' | 'Date';
   unit?: string;
   translations: Translation[];
   options: { id: string; value: string; labelFa: string; labelEn: string; sortOrder: number }[];
@@ -39,18 +39,23 @@ export interface Category extends Versioned {
   slug: string;
   parentId?: string;
   imageUrl: string;
+  icon?: string;
   sortOrder: number;
   isActive: boolean;
   translations: Translation[];
   attributes: CategoryAttribute[];
 }
 export interface Brand extends Versioned {
+  returnPolicyFa?: string;
+  returnPolicyEn?: string;
   name: string;
   slug: string;
   logoUrl: string;
   isActive: boolean;
 }
 export interface Variant extends Versioned {
+  insuranceFa?: string;
+  insuranceEn?: string;
   sku: string;
   priceRial: string;
   compareAtPriceRial?: string;
@@ -66,6 +71,10 @@ export interface Variant extends Versioned {
   purchaseMethods: { methodId: string }[];
 }
 export interface Product extends Versioned {
+  returnPolicyFa?: string;
+  returnPolicyEn?: string;
+  insuranceFa?: string;
+  insuranceEn?: string;
   slug: string;
   categoryId: string;
   brandId: string;
@@ -123,7 +132,7 @@ export interface Inventory {
   }[];
 }
 export interface ContentDocument {
-  key: 'site' | 'auth' | 'support';
+  key: 'site' | 'auth' | 'support' | 'category-returns';
   locale: 'fa' | 'en';
   draftJson: string;
   publishedJson?: string;

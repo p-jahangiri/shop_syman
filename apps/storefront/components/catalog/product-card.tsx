@@ -8,17 +8,25 @@ import { discount } from '@sayman/web-shared/lib/shared/commerce.ts';
 import { availablePurchaseMethods } from '@/lib/catalog/purchasing';
 import { useShop } from '../providers/shop-provider';
 import './product-presentation.css';
+
+// Five tones keep both horizontal and vertical neighbors distinct in
+// the two-, three-, and four-column catalog layouts.
+const gridTones = [0, 1, 2, 3, 4] as const;
 export function ProductCard({
   product,
+  tone,
   compact = false,
   variantId,
+  cardStyle,
 }: {
   product: Product;
+  tone: (typeof gridTones)[number];
   compact?: boolean;
   variantId?: string;
+  cardStyle?: 'classic' | 'outline' | 'editorial' | 'compact' | 'minimal';
 }) {
   const { t, digits, toman, locale } = useI18n();
-  const { categories, purchaseMethods } = useStorefront();
+  const { purchaseMethods } = useStorefront();
   const { wishlist, compare, toggleWish, toggleCompare, add, cartBusy, loadError, ready } =
     useShop();
   const variant =
@@ -42,15 +50,12 @@ export function ProductCard({
         .map((item) => [item.color, item.colorName]),
     ).entries(),
   ];
+  const isCompact = compact || cardStyle === 'compact';
   return (
     <article
-      className={`product-card ${compact ? 'compact' : ''}`}
-      data-tone={
-        Math.max(
-          0,
-          categories.findIndex((category) => category.key === product.category),
-        ) % 4
-      }
+      className={`product-card ${isCompact ? 'compact' : ''} ${cardStyle ? `card-${cardStyle}` : ''}`}
+      data-tone={tone}
+      data-card-style={cardStyle}
     >
       <div className="product-card-head">
         <span title={t(product.brand)}>{t(product.brand)}</span>
@@ -185,15 +190,43 @@ export function ProductCard({
 export function ProductGrid({
   items,
   variantIds,
+  density = 'comfortable',
+  cardStyle,
+  categoryKey,
 }: {
   items: Product[];
   variantIds?: Record<string, string>;
+  density?: 'comfortable' | 'compact';
+  cardStyle?: 'classic' | 'outline' | 'editorial' | 'compact' | 'minimal';
+  categoryKey?: string;
 }) {
   const { t } = useI18n();
-  useStorefront();
+  const { site } = useStorefront();
+  const categoryCardStyle = categoryKey
+    ? site?.appearance?.categoryCardStyles?.[categoryKey]
+    : undefined;
+  const effectiveCardStyle = cardStyle || categoryCardStyle || site?.appearance?.cards || 'classic';
+  const isCompact =
+    density === 'compact' ||
+    site?.appearance?.density === 'compact' ||
+    effectiveCardStyle === 'compact';
   return (
-    <div className="product-grid">
-      {t(items.map((p) => <ProductCard key={p.id} product={p} variantId={variantIds?.[p.id]} />))}
+    <div
+      className={`product-grid ${isCompact ? 'grid-compact' : ''}`}
+      data-card-style={effectiveCardStyle}
+    >
+      {t(
+        items.map((p, index) => (
+          <ProductCard
+            key={p.id}
+            product={p}
+            tone={gridTones[index % gridTones.length]}
+            variantId={variantIds?.[p.id]}
+            compact={isCompact}
+            cardStyle={effectiveCardStyle}
+          />
+        )),
+      )}
     </div>
   );
 }

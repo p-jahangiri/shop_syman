@@ -1,4 +1,5 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
@@ -11,9 +12,10 @@ import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
 import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
+import { Icon } from '@iconify/react';
 import { Plus, Trash2 } from 'lucide-react';
 import { adminListMatches } from '../../utils/admin-list-text';
-import { ApiError } from '../../api/api';
+import { api, ApiError } from '../../api/api';
 import { useSave } from '../../components/forms/forms';
 import { ImageEditor } from '../media/media';
 import { normalizedDigits } from '../catalog/product-editor-model';
@@ -42,19 +44,113 @@ const number = new Intl.NumberFormat('fa-IR');
 const blankRule = (attributeId: string, sortOrder: number): CategoryAttribute => ({
   attributeId,
   sortOrder,
-  groupName: 'general',
+  groupName: 'مشخصات کلی',
   isRequired: false,
   isFilterable: true,
   isComparable: true,
   showInSpecs: true,
   isVariantAxis: false,
 });
+const standardAttributeGroups = [
+  'مشخصات کلی',
+  'صفحه‌نمایش',
+  'پردازنده و سخت‌افزار',
+  'حافظه و رم',
+  'دوربین',
+  'باتری و شارژدهی',
+  'صدا و بلندگو',
+  'ارتباطات و اتصالات',
+  'طراحی و بدنه',
+  'سایر مشخصات',
+] as const;
 const ruleOptions = [
   ['isRequired', 'اجباری'],
   ['isFilterable', 'فیلتر فروشگاه'],
   ['isComparable', 'مقایسه'],
   ['showInSpecs', 'نمایش در مشخصات'],
   ['isVariantAxis', 'محور تنوع'],
+] as const;
+const iconCategories = [
+  {
+    category: 'گوشی، تبلت و سیم‌کارت',
+    icons: [
+      ['solar:smartphone-2-outline', 'گوشی'],
+      ['solar:smartphone-update-outline', 'موبایل'],
+      ['solar:tablet-outline', 'تبلت'],
+      ['solar:sim-card-minimalistic-outline', 'سیم‌کارت'],
+      ['solar:accumulator-outline', 'باتری و شارژ'],
+      ['solar:case-outline', 'قاب گوشی'],
+    ],
+  },
+  {
+    category: 'لپ‌تاپ و کامپیوتر',
+    icons: [
+      ['solar:laptop-minimalistic-outline', 'لپ‌تاپ'],
+      ['solar:monitor-outline', 'مانیتور'],
+      ['solar:cpu-outline', 'پردازنده'],
+      ['solar:keyboard-outline', 'کیبورد'],
+      ['solar:mouse-outline', 'ماوس'],
+      ['solar:printer-minimalistic-outline', 'چاپگر'],
+      ['solar:server-minimalistic-outline', 'سرور'],
+      ['solar:hard-drive-outline', 'حافظه و SSD'],
+    ],
+  },
+  {
+    category: 'صوتی و تصویری',
+    icons: [
+      ['solar:headphones-round-sound-outline', 'هدفون'],
+      ['solar:speaker-minimalistic-outline', 'اسپیکر'],
+      ['solar:videocamera-record-outline', 'ویدیو'],
+      ['solar:camera-outline', 'دوربین'],
+      ['solar:tv-outline', 'تلویزیون'],
+      ['solar:microphone-3-outline', 'میکروفون'],
+    ],
+  },
+  {
+    category: 'گیمینگ و بازی',
+    icons: [
+      ['solar:gamepad-outline', 'دسته بازی'],
+      ['solar:gamepad-minimalistic-outline', 'کنسول'],
+      ['solar:joystick-minimalistic-outline', 'جوستیک'],
+    ],
+  },
+  {
+    category: 'گجت و ساعت هوشمند',
+    icons: [
+      ['solar:watch-square-outline', 'ساعت مربع'],
+      ['solar:watch-round-outline', 'ساعت گرد'],
+      ['solar:health-outline', 'سلامت'],
+    ],
+  },
+  {
+    category: 'لوازم جانبی و ابزار',
+    icons: [
+      ['solar:usb-circle-outline', 'کابل'],
+      ['solar:plug-circle-outline', 'آداپتور'],
+      ['solar:bag-4-outline', 'کیف'],
+      ['solar:box-minimalistic-outline', 'بسته‌بندی'],
+      ['solar:wi-fi-router-minimalistic-outline', 'مودم'],
+      ['solar:shield-check-outline', 'گارانتی'],
+      ['solar:smart-home-outline', 'خانه هوشمند'],
+      ['solar:wrench-outline', 'ابزار'],
+    ],
+  },
+] as const;
+const unitChoices = [
+  ['', 'بدون واحد'],
+  ['GB', 'گیگابایت (GB)'],
+  ['TB', 'ترابایت (TB)'],
+  ['MB', 'مگابایت (MB)'],
+  ['mAh', 'میلی‌آمپرساعت (mAh)'],
+  ['Hz', 'هرتز (Hz)'],
+  ['W', 'وات (W)'],
+  ['V', 'ولت (V)'],
+  ['mm', 'میلی‌متر (mm)'],
+  ['cm', 'سانتی‌متر (cm)'],
+  ['inch', 'اینچ'],
+  ['g', 'گرم (g)'],
+  ['kg', 'کیلوگرم (kg)'],
+  ['%', 'درصد (%)'],
 ] as const;
 
 function MetadataForm({
@@ -63,6 +159,8 @@ function MetadataForm({
   onSave,
   mutation,
   busy = false,
+  danger,
+  maxWidth = 'lg',
   children,
 }: {
   title: string;
@@ -70,6 +168,8 @@ function MetadataForm({
   onSave: (event: FormEvent<HTMLFormElement>) => void;
   mutation: SaveState;
   busy?: boolean;
+  danger?: ReactNode;
+  maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | false;
   children: ReactNode;
 }) {
   const titleId = useId(),
@@ -79,7 +179,7 @@ function MetadataForm({
     <Dialog
       open
       fullWidth
-      maxWidth="md"
+      maxWidth={maxWidth}
       aria-labelledby={titleId}
       onClose={(_, reason) => {
         if (!blocked && reason === 'escapeKeyDown') onClose();
@@ -95,6 +195,8 @@ function MetadataForm({
         </form>
       </DialogContent>
       <DialogActions>
+        {danger}
+        <span style={{ flex: 1 }} />
         <Button onClick={onClose} disabled={blocked}>
           انصراف
         </Button>
@@ -103,6 +205,65 @@ function MetadataForm({
         </Button>
       </DialogActions>
     </Dialog>
+  );
+}
+function DeleteMetadataButton({
+  kind,
+  item,
+  onClose,
+}: {
+  kind: 'categories' | 'attributes';
+  item: Category | AttributeDefinition;
+  onClose: () => void;
+}) {
+  const client = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+  const mutation = useMutation({
+    mutationFn: () =>
+      api<void>(
+        '/admin/' +
+          kind +
+          '/' +
+          encodeURIComponent(item.id) +
+          '?version=' +
+          encodeURIComponent(item.version),
+        { method: 'DELETE' },
+      ),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: ['admin'] });
+      onClose();
+    },
+  });
+  const title = kind === 'categories' ? 'دسته' : 'ویژگی';
+  return (
+    <>
+      <Button color="error" disabled={mutation.isPending} onClick={() => setConfirming(true)}>
+        حذف {title}
+      </Button>
+      <Dialog open={confirming} onClose={() => !mutation.isPending && setConfirming(false)}>
+        <DialogTitle>حذف {title}</DialogTitle>
+        <DialogContent dividers>
+          <p>
+            حذف فقط وقتی انجام می‌شود که این {title} در جای دیگری استفاده نشده باشد. اگر استفاده‌ای
+            وجود داشته باشد، تعداد کالا، تنوع یا دستهٔ وابسته نشان داده می‌شود و چیزی حذف نمی‌شود.
+          </p>
+          <ErrorBox error={mutation.error} />
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={mutation.isPending} onClick={() => setConfirming(false)}>
+            انصراف
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={mutation.isPending}
+            onClick={() => mutation.mutate()}
+          >
+            {mutation.isPending ? 'در حال بررسی…' : 'حذف قطعی'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </>
   );
 }
 function invalid(form: HTMLFormElement) {
@@ -188,8 +349,16 @@ function Identifier({
       label={label}
       value={value}
       error={Boolean(error)}
-      helperText={error ?? 'فقط حروف کوچک انگلیسی، عدد و خط تیره.'}
-      onChange={(event) => onChange(event.target.value)}
+      helperText={error ?? 'حروف کوچک انگلیسی، عدد و خط تیره؛ حداکثر ۱۵۰ نویسه.'}
+      placeholder="مثال: battery-capacity"
+      onChange={(event) =>
+        onChange(
+          event.target.value
+            .toLowerCase()
+            .replace(/[\s_]+/g, '-')
+            .replace(/[^a-z0-9-]/g, ''),
+        )
+      }
       slotProps={{ htmlInput: { dir: 'ltr', maxLength: 150 } }}
     />
   );
@@ -226,6 +395,8 @@ function BrandForm({
   const [submitted, setSubmitted] = useState(false);
   const [value, set] = useState(() => ({
     name: item?.name ?? '',
+    returnPolicyFa: item?.returnPolicyFa ?? '',
+    returnPolicyEn: item?.returnPolicyEn ?? '',
     slug: item?.slug ?? '',
     logoUrl: item?.logoUrl ?? '',
     isActive: item?.isActive ?? true,
@@ -254,7 +425,13 @@ function BrandForm({
           return;
         }
         if (!mutation.isPending && !upload)
-          mutation.mutate({ ...value, name: value.name.trim(), slug: value.slug.trim() });
+          mutation.mutate({
+            ...value,
+            name: value.name.trim(),
+            slug: value.slug.trim(),
+            returnPolicyFa: value.returnPolicyFa.trim(),
+            returnPolicyEn: value.returnPolicyEn.trim(),
+          });
       }}
     >
       <div className="catalog-meta-form-grid">
@@ -274,6 +451,24 @@ function BrandForm({
           error={(submitted ? slugError : undefined) ?? codeError(mutation.error, 'invalid_slug')}
         />
       </div>
+      <div className="catalog-meta-form-grid">
+        <TextField
+          label="شرایط مرجوعی برند (فارسی)"
+          multiline
+          minRows={3}
+          value={value.returnPolicyFa}
+          onChange={(e) => set({ ...value, returnPolicyFa: e.target.value })}
+          slotProps={{ htmlInput: { maxLength: 2000 } }}
+        />
+        <TextField
+          label="شرایط مرجوعی برند (انگلیسی)"
+          multiline
+          minRows={3}
+          value={value.returnPolicyEn}
+          onChange={(e) => set({ ...value, returnPolicyEn: e.target.value })}
+          slotProps={{ htmlInput: { maxLength: 2000, dir: 'ltr' } }}
+        />
+      </div>
       <Active
         label="برند فعال است"
         checked={value.isActive}
@@ -290,6 +485,297 @@ function BrandForm({
   );
 }
 
+function QuickAttributeDialog({
+  open,
+  onClose,
+  onCreated,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCreated: (attributeId: string, groupName: string) => void;
+}) {
+  const [nameFa, setNameFa] = useState('');
+  const [nameEn, setNameEn] = useState('');
+  const [key, setKey] = useState('');
+  const [dataType, setDataType] = useState<AttributeDefinition['dataType']>('Text');
+  const [groupName, setGroupName] = useState<string>('مشخصات کلی');
+  const [unit, setUnit] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const client = useQueryClient();
+
+  const autoKey = (text: string) =>
+    text
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+
+  async function handleSave() {
+    if (!nameFa.trim()) {
+      setError(new Error('نام فارسی ویژگی را وارد کنید.'));
+      return;
+    }
+    const finalKey = key.trim() || autoKey(nameEn) || 'attr-' + Date.now().toString(36);
+    setSaving(true);
+    setError(undefined);
+    try {
+      await api('/admin/attributes', {
+        method: 'POST',
+        body: JSON.stringify({
+          key: finalKey,
+          dataType,
+          unit: unit.trim() || null,
+          translations: [
+            { locale: 'fa', name: nameFa.trim() },
+            { locale: 'en', name: nameEn.trim() || nameFa.trim() },
+          ],
+          options: [],
+        }),
+      });
+      await client.invalidateQueries({ queryKey: ['admin', 'catalog'] });
+      onCreated(finalKey, groupName);
+      onClose();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
+      <DialogTitle>تعریف ویژگی جدید برای دسته</DialogTitle>
+      <DialogContent dividers>
+        <ErrorBox error={error} />
+        <Stack spacing={2} sx={{ mt: 1 }}>
+          <TextField
+            label="نام فارسی فیلد / ویژگی *"
+            value={nameFa}
+            onChange={(e) => setNameFa(e.target.value)}
+            placeholder="مثال: وضعیت سلامت باتری، وضعیت گرافیک، فیس‌آیدی…"
+            required
+          />
+          <TextField
+            label="نام انگلیسی (اختیاری)"
+            value={nameEn}
+            onChange={(e) => setNameEn(e.target.value)}
+            placeholder="مثال: Battery Health, GPU Status"
+            slotProps={{ htmlInput: { dir: 'ltr' } }}
+          />
+          <TextField
+            label="کلید یکتا (حروف انگلیسی، عدد و خط تیره)"
+            value={key}
+            placeholder="در صورت خالی بودن خودکار ساخته می‌شود"
+            onChange={(e) => setKey(e.target.value)}
+            slotProps={{ htmlInput: { dir: 'ltr' } }}
+          />
+          <TextField
+            select
+            label="سرشاخه مشخصات فنی"
+            value={groupName}
+            onChange={(e) => setGroupName(e.target.value)}
+          >
+            {standardAttributeGroups.map((grp) => (
+              <MenuItem key={grp} value={grp}>
+                {grp}
+              </MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            select
+            label="نوع داده"
+            value={dataType}
+            onChange={(e) => setDataType(e.target.value as AttributeDefinition['dataType'])}
+          >
+            {Object.entries(attributeTypeLabels).map(([dt, lbl]) => (
+              <MenuItem key={dt} value={dt}>
+                {lbl}
+              </MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            select
+            label="واحد اندازه‌گیری"
+            value={unit}
+            onChange={(e) => setUnit(e.target.value)}
+          >
+            {unitChoices.map(([u, lbl]) => (
+              <MenuItem key={u} value={u}>
+                {lbl}
+              </MenuItem>
+            ))}
+          </TextField>
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose} disabled={saving}>
+          انصراف
+        </Button>
+        <Button variant="contained" onClick={handleSave} disabled={saving}>
+          {saving ? 'در حال ثبت…' : 'ایجاد و اتصال به دسته'}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+function CategoryIconPicker({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (icon: string) => void;
+}) {
+  const [search, setSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('');
+
+  const allIcons = useMemo(() => {
+    const list: [string, string][] = [];
+    for (const group of iconCategories) {
+      for (const [icon, label] of group.icons) {
+        list.push([icon, label]);
+      }
+    }
+    return list;
+  }, []);
+
+  const filteredIcons = useMemo(() => {
+    return allIcons.filter(([icon, label]) => {
+      if (selectedCategory) {
+        const group = iconCategories.find((g) => g.category === selectedCategory);
+        if (!group?.icons.some(([i]) => i === icon)) return false;
+      }
+      if (search.trim()) {
+        const q = search.trim().toLowerCase();
+        return label.toLowerCase().includes(q) || icon.toLowerCase().includes(q);
+      }
+      return true;
+    });
+  }, [allIcons, selectedCategory, search]);
+
+  const isValidIconify = !value || /^[a-z0-9-]+:[a-z0-9-]+$/.test(value.trim());
+
+  return (
+    <section className="catalog-rule-section" aria-label="آیکون دسته">
+      <div className="catalog-option-heading">
+        <div>
+          <h3>آیکون دسته (Iconify)</h3>
+          <p>آیکون در منوها، هدر و دسته‌بندی‌های سایت نمایش داده می‌شود.</p>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          {value ? (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '4px 8px',
+                border: '1px solid var(--border-color, #ccc)',
+                borderRadius: '6px',
+              }}
+            >
+              <Icon icon={value} width={24} height={24} aria-hidden="true" />
+              <bdi style={{ fontSize: '0.85rem' }}>{value}</bdi>
+            </div>
+          ) : (
+            <span style={{ fontSize: '0.85rem', color: 'var(--text-muted, #777)' }}>
+              بدون آیکون
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', margin: '8px 0' }}>
+        <Button
+          size="small"
+          type="button"
+          variant={!value ? 'contained' : 'outlined'}
+          onClick={() => onChange('')}
+        >
+          بدون آیکون
+        </Button>
+        <Button
+          size="small"
+          type="button"
+          variant={selectedCategory === '' ? 'contained' : 'outlined'}
+          onClick={() => setSelectedCategory('')}
+        >
+          همه آیکون‌ها
+        </Button>
+        {iconCategories.map((grp) => (
+          <Button
+            key={grp.category}
+            size="small"
+            type="button"
+            variant={selectedCategory === grp.category ? 'contained' : 'outlined'}
+            onClick={() => setSelectedCategory(grp.category)}
+          >
+            {grp.category}
+          </Button>
+        ))}
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', margin: '8px 0' }}>
+        <TextField
+          size="small"
+          label="جست‌وجوی آیکون"
+          value={search}
+          placeholder="مثال: گوشی، لپ‌تاپ، باتری…"
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <TextField
+          size="small"
+          label="شناسهٔ Iconify دلخواه (یا انتخاب از لیست)"
+          value={value}
+          error={!isValidIconify}
+          helperText={
+            !isValidIconify
+              ? 'فرمت نامعتبر است. فرمت صحیح: set:name (مانند solar:tag-bold)'
+              : 'نام پکیج و آیکون'
+          }
+          onChange={(event) => onChange(event.target.value)}
+          slotProps={{ htmlInput: { dir: 'ltr', maxLength: 120 } }}
+        />
+      </div>
+
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))',
+          gap: '6px',
+          maxHeight: '200px',
+          overflowY: 'auto',
+          padding: '8px',
+          border: '1px solid var(--border-color, #e0e0e0)',
+          borderRadius: '8px',
+        }}
+      >
+        {filteredIcons.map(([icon, label]) => (
+          <Button
+            key={icon}
+            size="small"
+            type="button"
+            variant={value === icon ? 'contained' : 'outlined'}
+            startIcon={<Icon icon={icon} width={18} height={18} aria-hidden="true" />}
+            onClick={() => onChange(icon)}
+            sx={{ justifyContent: 'flex-start', fontSize: '0.8rem', textTransform: 'none' }}
+          >
+            {label}
+          </Button>
+        ))}
+        {filteredIcons.length === 0 && (
+          <div
+            style={{ gridColumn: '1 / -1', padding: '12px', textAlign: 'center', color: '#888' }}
+          >
+            آیکونی با این عنوان پیدا نشد. می‌توانید شناسه دلخواه Iconify را در کادر بالا وارد کنید.
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function CategoryRules({
   attributes,
   rules,
@@ -301,42 +787,104 @@ function CategoryRules({
 }) {
   const [search, setSearch] = useState('');
   const [linkedOnly, setLinkedOnly] = useState(false);
+  const [groupFilter, setGroupFilter] = useState('');
+  const [createAttrOpen, setCreateAttrOpen] = useState(false);
   const indexed = new Map(rules.map((rule) => [rule.attributeId, rule]));
   const nextOrder = Math.max(-1, ...rules.map((rule) => rule.sortOrder)) + 1;
-  const matching = attributes.filter(
-    (a) =>
-      (!linkedOnly || indexed.has(a.id)) &&
-      adminListMatches(
-        [a.key, attributeTypeLabels[a.dataType], ...a.translations.map((tr) => tr.name)],
-        search,
-      ),
-  );
+
+  function moveRule(attributeId: string, delta: number) {
+    const sorted = [...rules].sort((a, b) => a.sortOrder - b.sortOrder);
+    const index = sorted.findIndex((r) => r.attributeId === attributeId);
+    const targetIndex = index + delta;
+    if (targetIndex < 0 || targetIndex >= sorted.length) return;
+    const tempOrder = sorted[index].sortOrder;
+    sorted[index] = { ...sorted[index], sortOrder: sorted[targetIndex].sortOrder };
+    sorted[targetIndex] = { ...sorted[targetIndex], sortOrder: tempOrder };
+    if (sorted[index].sortOrder === sorted[targetIndex].sortOrder) {
+      sorted[index] = { ...sorted[index], sortOrder: index + delta };
+      sorted[targetIndex] = { ...sorted[targetIndex], sortOrder: index };
+    }
+    onChange([...sorted]);
+  }
+
+  const matching = attributes.filter((a) => {
+    const rule = indexed.get(a.id);
+    if (linkedOnly && !rule) return false;
+    if (groupFilter && rule?.groupName !== groupFilter) return false;
+    return adminListMatches(
+      [a.key, attributeTypeLabels[a.dataType], ...a.translations.map((tr) => tr.name)],
+      search,
+    );
+  });
   return (
     <section className="catalog-rule-section" aria-label="ویژگی‌های دسته">
       <div className="catalog-option-heading">
         <div>
-          <h3>ویژگی‌های دسته</h3>
-          <p>ویژگی‌های لازم برای فرم کالا، فیلتر و نمایش مشخصات را انتخاب کنید.</p>
+          <h3>ویژگی‌ها و مشخصات فنی دسته</h3>
+          <p>ویژگی‌ها را متصل کرده، سرشاخه (گروه) و ترتیب نمایش هر یک را تنظیم کنید.</p>
         </div>
-        <Chip
-          label={number.format(rules.length) + ' متصل'}
-          size="small"
-          color="info"
-          variant="outlined"
-        />
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <Chip
+            label={number.format(rules.length) + ' متصل'}
+            size="small"
+            color="info"
+            variant="outlined"
+          />
+          <Button
+            size="small"
+            variant="contained"
+            startIcon={<Plus size={16} />}
+            onClick={() => setCreateAttrOpen(true)}
+          >
+            تعریف فیلد / ویژگی جدید
+          </Button>
+        </div>
       </div>
+      <QuickAttributeDialog
+        open={createAttrOpen}
+        onClose={() => setCreateAttrOpen(false)}
+        onCreated={(attributeId, groupName) => {
+          onChange([
+            ...rules,
+            {
+              attributeId,
+              sortOrder: nextOrder,
+              groupName,
+              isRequired: false,
+              isFilterable: true,
+              isComparable: true,
+              showInSpecs: true,
+              isVariantAxis: false,
+            },
+          ]);
+        }}
+      />
       <div className="catalog-meta-form-grid">
         <TextField
           label="جست‌وجوی ویژگی"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
+        <TextField
+          select
+          label="فیلتر بر اساس سرشاخه"
+          value={groupFilter}
+          onChange={(event) => setGroupFilter(event.target.value)}
+        >
+          <MenuItem value="">همه گروه‌ها</MenuItem>
+          {standardAttributeGroups.map((g) => (
+            <MenuItem key={g} value={g}>
+              {g}
+            </MenuItem>
+          ))}
+        </TextField>
         <Active label="فقط ویژگی‌های متصل" checked={linkedOnly} onChange={setLinkedOnly} />
       </div>
       <div className="catalog-rule-list">
         {matching.map((a) => {
           const rule = indexed.get(a.id);
           const title = metadataName(a, a.key);
+          const ruleIndex = rules.findIndex((r) => r.attributeId === a.id);
           return (
             <div className="catalog-rule" key={a.id}>
               <div className="catalog-option-heading">
@@ -354,31 +902,96 @@ function CategoryRules({
                 <Chip label={attributeTypeLabels[a.dataType]} size="small" variant="outlined" />
               </div>
               {rule && (
-                <div className="catalog-rule-flags">
-                  {ruleOptions.map(([key, label]) => (
-                    <FormControlLabel
-                      key={key}
-                      control={
-                        <Switch
-                          size="small"
-                          checked={rule[key]}
-                          disabled={
-                            key === 'isVariantAxis' && a.dataType === 'MultiSelect' && !rule[key]
-                          }
-                          slotProps={{ input: { 'aria-label': label + ' ' + title } }}
-                          onChange={(_, checked) =>
-                            onChange(
-                              rules.map((item) =>
-                                item.attributeId === a.id ? { ...item, [key]: checked } : item,
-                              ),
-                            )
-                          }
-                        />
+                <>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      margin: '8px 0',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <TextField
+                      size="small"
+                      select
+                      label="سرشاخه مشخصات"
+                      value={rule.groupName || 'مشخصات کلی'}
+                      onChange={(e) =>
+                        onChange(
+                          rules.map((item) =>
+                            item.attributeId === a.id
+                              ? { ...item, groupName: e.target.value }
+                              : item,
+                          ),
+                        )
                       }
-                      label={label}
-                    />
-                  ))}
-                </div>
+                      sx={{ minWidth: 170 }}
+                    >
+                      {standardAttributeGroups.map((grp) => (
+                        <MenuItem key={grp} value={grp}>
+                          {grp}
+                        </MenuItem>
+                      ))}
+                      {rule.groupName &&
+                        !standardAttributeGroups.some((group) => group === rule.groupName) && (
+                          <MenuItem value={rule.groupName}>{rule.groupName}</MenuItem>
+                        )}
+                    </TextField>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        disabled={ruleIndex <= 0}
+                        onClick={() => moveRule(a.id, -1)}
+                      >
+                        ▲ بالا
+                      </Button>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        disabled={ruleIndex === -1 || ruleIndex >= rules.length - 1}
+                        onClick={() => moveRule(a.id, 1)}
+                      >
+                        ▼ پایین
+                      </Button>
+                      <span
+                        style={{
+                          fontSize: '0.8rem',
+                          color: 'var(--text-muted, #777)',
+                          marginRight: '6px',
+                        }}
+                      >
+                        ترتیب: {rule.sortOrder}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="catalog-rule-flags">
+                    {ruleOptions.map(([key, label]) => (
+                      <FormControlLabel
+                        key={key}
+                        control={
+                          <Switch
+                            size="small"
+                            checked={rule[key]}
+                            disabled={
+                              key === 'isVariantAxis' && a.dataType === 'MultiSelect' && !rule[key]
+                            }
+                            slotProps={{ input: { 'aria-label': label + ' ' + title } }}
+                            onChange={(_, checked) =>
+                              onChange(
+                                rules.map((item) =>
+                                  item.attributeId === a.id ? { ...item, [key]: checked } : item,
+                                ),
+                              )
+                            }
+                          />
+                        }
+                        label={label}
+                      />
+                    ))}
+                  </div>
+                </>
               )}
             </div>
           );
@@ -406,6 +1019,7 @@ function CategoryForm({
     slug: item?.slug ?? '',
     parentId: item?.parentId ?? null,
     imageUrl: item?.imageUrl ?? '/products/phone-silver.svg',
+    icon: item?.icon ?? '',
     sortOrder: String(item?.sortOrder ?? 0),
     isActive: item?.isActive ?? true,
     translations: metadataTranslations(item?.translations),
@@ -439,6 +1053,10 @@ function CategoryForm({
       onClose={onClose}
       busy={upload}
       mutation={mutation}
+      maxWidth="xl"
+      danger={
+        item ? <DeleteMetadataButton kind="categories" item={item} onClose={onClose} /> : undefined
+      }
       onSave={(event) => {
         event.preventDefault();
         setSubmitted(true);
@@ -520,6 +1138,10 @@ function CategoryForm({
         onChange={(urls) => set((old) => ({ ...old, imageUrl: urls[0] ?? '' }))}
         onBusy={setUpload}
       />
+      <CategoryIconPicker
+        value={value.icon}
+        onChange={(icon) => set((old) => ({ ...old, icon }))}
+      />
       {submitted && invalidAxis && (
         <Alert severity="error">
           در بخش ویژگی‌ها، گزینهٔ «محور تنوع» را برای ویژگی چندانتخابی خاموش کنید.
@@ -599,11 +1221,15 @@ function AttributeForm({
   const typeError = axisConflict
     ? 'ابتدا این ویژگی را از محورهای تنوع دسته‌های مرتبط بردارید.'
     : codeError(mutation.error, 'attribute_in_use');
+  const unitIsPreset = unitChoices.some(([unit]) => unit === value.unit);
   return (
     <MetadataForm
       title={title}
       onClose={onClose}
       mutation={mutation}
+      danger={
+        item ? <DeleteMetadataButton kind="attributes" item={item} onClose={onClose} /> : undefined
+      }
       onSave={(event) => {
         event.preventDefault();
         setSubmitted(true);
@@ -655,13 +1281,38 @@ function AttributeForm({
           ))}
         </TextField>
         <TextField
-          label="واحد (اختیاری)"
-          value={value.unit}
-          onChange={(event) => set({ ...value, unit: event.target.value })}
-          helperText="مثل گیگابایت یا میلی‌آمپرساعت"
-          slotProps={{ htmlInput: { maxLength: 80 } }}
-        />
+          select
+          label="واحد نمایش"
+          value={unitIsPreset ? value.unit : '__custom__'}
+          onChange={(event) =>
+            set({
+              ...value,
+              unit: event.target.value === '__custom__' ? value.unit : event.target.value,
+            })
+          }
+          helperText="واحد فقط کنار مقدار عددی نمایش داده می‌شود و روی قیمت اثر ندارد."
+        >
+          {unitChoices.map(([unit, label]) => (
+            <MenuItem key={unit || 'none'} value={unit}>
+              {label}
+            </MenuItem>
+          ))}
+          <MenuItem value="__custom__">واحد دیگر…</MenuItem>
+        </TextField>
+        {!unitIsPreset && (
+          <TextField
+            label="واحد دلخواه"
+            value={value.unit}
+            onChange={(event) => set({ ...value, unit: event.target.value })}
+            helperText="از یک واحد کوتاه و روشن استفاده کنید."
+            slotProps={{ htmlInput: { maxLength: 80 } }}
+          />
+        )}
       </div>
+      <Alert severity="info">
+        متن برای نام یا توضیح آزاد، عدد برای مقدار و واحد، تاریخ برای تاریخ تقویمی، بله/خیر برای
+        قابلیت، و انتخابی برای گزینه‌های کنترل‌شده است. «تاریخ» در فیلتر فروشگاه قرار نمی‌گیرد.
+      </Alert>
       {!hasOptions(value.dataType) && Boolean(item?.options.length) && (
         <Alert severity="warning">
           با ذخیرهٔ این نوع داده، گزینه‌های قبلی از تعریف ویژگی برداشته می‌شوند. گزینه‌های

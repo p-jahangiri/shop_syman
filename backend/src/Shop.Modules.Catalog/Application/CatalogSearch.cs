@@ -12,7 +12,7 @@ public record CatalogSearchQuery(string? CategoryId, string[] Tokens, string[] B
 {
     public static CatalogSearchQuery Create(CatalogSearchInput input)
     {
-        if (input.Page is < 1 or > 10000 || input.PageSize is < 1 or > 48 || input.Sort is not ("selected" or "price-asc" or "price-desc" or "newest")) throw new BusinessException("invalid_catalog_page", "Use a supported sort, page from 1 to 10000 and page size from 1 to 48.");
+        if (input.Page is < 1 or > 10000 || input.PageSize is < 1 or > 48 || input.Sort is not ("selected" or "price-asc" or "price-desc" or "newest" or "most-visited" or "best-selling" or "most-discounted")) throw new BusinessException("invalid_catalog_page", "Use a supported sort, page from 1 to 10000 and page size from 1 to 48.");
         var brands = input.BrandIds ?? []; var attributes = input.Attributes ?? [];
         if (input.CategoryId is { Length: > 64 } || input.Query is { Length: > 200 } || brands.Length > 20 || brands.Any(id => string.IsNullOrWhiteSpace(id) || id.Length > 64) || brands.Distinct().Count() != brands.Length || attributes.Length > 8 || attributes.Any(a => a is null) || attributes.Select(a => a.Key).Distinct().Count() != attributes.Length || attributes.Any(a => string.IsNullOrWhiteSpace(a.Key) || a.Key.Length > 150 || a.Values is null || a.Values.Length is < 1 or > 20 || a.Values.Any(v => v is null || v.Length is < 1 or > 2000) || a.Values.Distinct().Count() != a.Values.Length)) throw new BusinessException("invalid_catalog_filter", "Catalog filters must be unique, supported and bounded.");
         if (attributes.Length > 0 && string.IsNullOrWhiteSpace(input.CategoryId)) throw new BusinessException("filter_category_required", "Choose a category before filtering dynamic attributes.");

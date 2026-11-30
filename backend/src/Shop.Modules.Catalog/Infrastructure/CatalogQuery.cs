@@ -12,12 +12,16 @@ public sealed class CatalogCandidate
     public Product Product { get; set; } = null!;
     public ProductVariant Variant { get; set; } = null!;
     public Brand Brand { get; set; } = null!;
+    public decimal DiscountRatio { get; set; }
     public int Available { get; set; }
 }
 public sealed record CatalogWinner(string Id,string VariantId,string BrandId,byte[] ProductVersion,byte[] VariantVersion,byte[] BrandVersion);
 public sealed class CatalogPageKey
 {
     public string Id { get; set; } = "";
+    public long SoldQuantity { get; set; }
+    public int Views { get; set; }
+    public decimal DiscountPercent { get; set; }
     public long PriceRial { get; set; }
     public bool Featured { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
@@ -57,11 +61,12 @@ public static class CatalogQuery
         var result = from p in db.Products.AsNoTracking()
                      from v in variants.Where(v => v.ProductId == p.Id)
                      join brand in db.Brands.AsNoTracking() on p.BrandId equals brand.Id
+                     join discount in db.Set<VariantDiscountV1>() on v.Id equals discount.VariantId
                      join a in db.AvailableStock on v.Id equals a.VariantId into stock
                      from a in stock.DefaultIfEmpty()
                      where p.Status == "Published" && (p.PublishAt == null || p.PublishAt <= now) && categoryIds.Contains(p.CategoryId)
                         && brand.IsActive
-                     select new CatalogCandidate { Product = p, Variant = v, Brand=brand, Available = (int?)a.Available ?? 0 };
+                     select new CatalogCandidate { Product = p, Variant = v, Brand=brand, DiscountRatio = discount.Ratio, Available = (int?)a.Available ?? 0 };
         if (query.BrandIds.Length > 0) result = result.Where(x => query.BrandIds.Contains(x.Product.BrandId));
         foreach (var term in query.Tokens) result = result.Where(x => x.Product.Translations.Any(t => t.SearchName.Contains(term)) || x.Variant.SearchSku.Contains(term) || x.Brand.SearchName.Contains(term));
         if (query.MinPriceRial is { } min) result = result.Where(x => x.Variant.PriceRial >= min);
@@ -111,9 +116,13 @@ public static class CatalogQuery
     }
     public static IQueryable<CatalogPageKey> Keys(IQueryable<CatalogCandidate> candidates) => candidates.GroupBy(x => new { x.Product.Id, x.Product.Featured, x.Product.CreatedAt }).Select(g => new CatalogPageKey {
         Id = g.Key.Id, Featured = g.Key.Featured, CreatedAt = g.Key.CreatedAt,
+        DiscountPercent = g.Max(x => x.DiscountRatio),
         PriceRial = g.Min(x => x.Available > 0 ? (long?)x.Variant.PriceRial : null) ?? g.Min(x => x.Variant.PriceRial)
     });
     public static IOrderedQueryable<CatalogPageKey> Order(IQueryable<CatalogPageKey> keys, string sort) => sort switch {
+        "most-discounted" => keys.OrderByDescending(x => x.DiscountPercent).ThenBy(x => x.Id),
+        "best-selling" => keys.OrderByDescending(x => x.SoldQuantity).ThenBy(x => x.Id),
+        "most-visited" => keys.OrderByDescending(x => x.Views).ThenBy(x => x.Id),
         "price-asc" => keys.OrderBy(x => x.PriceRial).ThenBy(x => x.Id),
         "price-desc" => keys.OrderByDescending(x => x.PriceRial).ThenBy(x => x.Id),
         "newest" => keys.OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id),
@@ -204,6 +213,12 @@ public sealed partial class CatalogService
         var requestedKeys=query.Attributes.Select(a=>a.Key).ToArray();var requestedOptions=query.Attributes.SelectMany(a=>a.Values).ToArray();
         var definitions=await db.AttributeDefinitions.AsNoTracking().Include(d=>d.Options.Where(o=>requestedOptions.Contains(o.Id))).Where(d=>filterIds.Contains(d.Id)&&requestedKeys.Contains(d.Key)).ToArrayAsync(ct);
         var matching=CatalogQuery.Match(db,query,locale,categoryIds,definitions,DateTimeOffset.UtcNow);var keys=CatalogQuery.Keys(matching);var total=await keys.CountAsync(ct);
+        if (query.Sort is "most-visited" or "best-selling") {
+            var since = DateTimeOffset.UtcNow.AddDays(-30);
+            keys = keys.Select(k => new CatalogPageKey { Id = k.Id, PriceRial = k.PriceRial, Featured = k.Featured, CreatedAt = k.CreatedAt, DiscountPercent = k.DiscountPercent,
+                SoldQuantity = db.Set<ProductSalesV1>().Where(s => s.ProductId == k.Id).Select(s => (long?)s.SoldQuantity).FirstOrDefault() ?? 0,
+                Views = db.Set<CatalogInteraction>().Count(i => i.Kind == "view" && i.ProductId == k.Id && i.At >= since) });
+        }
         var pageIds=await CatalogQuery.Order(keys,query.Sort).Skip((query.Page-1)*query.PageSize).Take(query.PageSize).Select(k=>k.Id).ToArrayAsync(ct);
         if(pageIds.Length==0){await CatalogReadVersions.EnsureSnapshotsAsync<Category>(db,scope.Versions,ct);await CatalogReadVersions.EnsureAsync(db,definitions,ct);return new(1,locale,[],[],total,query.Page,query.PageSize,total==0?0:1+(total-1)/query.PageSize);}
         var winners=await CatalogQuery.Winners(matching.Where(x=>pageIds.Contains(x.Product.Id))).ToArrayAsync(ct);

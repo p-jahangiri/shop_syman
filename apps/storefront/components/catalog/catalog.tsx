@@ -1,5 +1,6 @@
 'use client';
-import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import { recordCatalogInteraction } from '@/lib/catalog/catalog-interaction';
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n, useStorefront, ProductsScope } from '@/components/navigation/locale-provider';
 import Link from '@/components/navigation/localized-link';
@@ -13,6 +14,9 @@ import {
   Check,
   Boxes,
   PackageCheck,
+  Share2,
+  LayoutGrid,
+  Grid2X2,
 } from 'lucide-react';
 import {
   catalogBrowseCondition,
@@ -59,12 +63,19 @@ export function Catalog({
   const { t, digits, toman, locale } = useI18n();
   const text = (fa: string, en: string) => (locale === 'fa' ? fa : en);
   const { categories, isPreview, dataSource, site } = useStorefront();
+  useEffect(() => {
+    if (dataSource === 'api' && serverQuery.query)
+      recordCatalogInteraction('search', serverQuery.query);
+  }, [dataSource, serverQuery.query]);
   const showUsedProducts = site.appearance?.showUsedProducts !== false;
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [query, setQuery] = useState(serverQuery);
   const intended = useRef(serverQuery);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [shareUrl, setShareUrl] = useState('');
+  const [copied, setCopied] = useState(false);
+  const shareTrigger = useRef<HTMLButtonElement>(null);
   const filterTrigger = useRef<HTMLButtonElement>(null);
   const [prices, setPrices] = useState(() => priceInputs(serverQuery));
   const [brandSearch, setBrandSearch] = useState('');
@@ -77,6 +88,22 @@ export function Catalog({
     setQuery((old) => (queryKey(old) === serverKey ? old : serverQuery));
     if (externalNavigation) setPrices(priceInputs(serverQuery));
   }, [serverKey, serverQuery, pending]);
+  function openShare() {
+    const filters = catalogQueryParams({ ...serverQuery, page: 1 });
+    const path = localeHref('/catalog', locale);
+    const url = new URL(path, window.location.origin);
+    url.search = filters.toString();
+    setCopied(false);
+    setShareUrl(url.href);
+  }
+  async function copyShareUrl() {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
   function href(change: Partial<CatalogQuery>, base = intended.current) {
     const qs = queryKey(patchCatalogQuery(base, change));
     return `/catalog${qs ? '?' + qs : ''}`;
@@ -159,12 +186,35 @@ export function Catalog({
     normalizePersian(value)
       .toLocaleLowerCase()
       .includes(normalizePersian(search.trim()).toLocaleLowerCase());
+  const [cardDensity, setCardDensity] = useState<'comfortable' | 'compact'>('comfortable');
   const visibleBrands = facets.brands.filter(
     (brand) => query.brandIds.includes(brand.id) || match(brand.name, brandSearch),
   );
   const visibleCategories = categories.filter(
     (c) => c.key === query.categoryId || match(c.name, categorySearch),
   );
+  const subcategoriesOfActive = useMemo(() => {
+    if (!query.categoryId) return null;
+    return categories.filter((c) => c.parentId === query.categoryId);
+  }, [categories, query.categoryId]);
+
+  const isLeafCategory = Boolean(
+    query.categoryId && (!subcategoriesOfActive || subcategoriesOfActive.length === 0),
+  );
+  const showCategoryFilterSection = !isLeafCategory;
+
+  const orderedCategories = useMemo(() => {
+    if (query.categoryId) {
+      if (subcategoriesOfActive && subcategoriesOfActive.length > 0) {
+        return subcategoriesOfActive
+          .filter((c) => match(c.name, categorySearch))
+          .map((c) => ({ ...c, isChild: true }));
+      }
+      return [];
+    }
+    const roots = visibleCategories.filter((c) => !c.parentId);
+    return roots.map((r) => ({ ...r, isChild: false }));
+  }, [visibleCategories, query.categoryId, subcategoriesOfActive, categorySearch]);
   const staleFacets =
     query.categoryId !== serverQuery.categoryId ||
     condition !== catalogBrowseCondition(serverQuery);
@@ -213,63 +263,90 @@ export function Catalog({
           </Link>
         </nav>
       )}
-      <CatalogFilterSection
-        className="filter-category-section"
-        title={t('دسته‌بندی')}
-        summary={category?.name}
-        icon={<CatalogCategoryIcon categoryKey="all" size={16} />}
-        defaultOpen
-      >
-        {catalogFilterNeedsSearch(categories.length) && (
-          <label className="filter-search">
-            <Search size={15} aria-hidden="true" />
-            <input
-              type="search"
-              aria-label={text('جست‌وجو در دسته‌بندی‌ها', 'Search categories')}
-              placeholder={text('جست‌وجوی دسته‌بندی', 'Search categories')}
-              value={categorySearch}
-              onChange={(e) => setCategorySearch(e.target.value)}
-              maxLength={100}
-            />
-          </label>
-        )}
-        <div className="filter-options">
-          <button
-            type="button"
-            aria-pressed={!category}
-            className={!category ? 'category-filter active' : 'category-filter'}
-            onClick={() => selectCategory()}
-          >
-            <span className="category-option-icon">
-              <CatalogCategoryIcon categoryKey="all" size={16} />
-            </span>
-            <span className="category-option-name">{text('همهٔ دسته‌ها', 'All categories')}</span>
-            <span className="category-selection" aria-hidden="true">
-              {!category && <Check size={12} />}
-            </span>
-          </button>
-          {visibleCategories.map((c) => (
-            <button
-              type="button"
-              key={c.key}
-              aria-pressed={category?.key === c.key}
-              className={category?.key === c.key ? 'category-filter active' : 'category-filter'}
-              onClick={() => selectCategory(c.key)}
-            >
-              <span className="category-option-icon">
-                <CatalogCategoryIcon categoryKey={c.key} size={16} />
-              </span>
-              <span className="category-option-name">{c.name}</span>
-              <span className="category-selection" aria-hidden="true">
-                {category?.key === c.key && <Check size={12} />}
-              </span>
-            </button>
-          ))}
-          {!visibleCategories.length && (
-            <p className="filter-note">{text('دسته‌بندی پیدا نشد', 'No matching categories')}</p>
+      {showCategoryFilterSection && (
+        <CatalogFilterSection
+          className="filter-category-section"
+          title={
+            query.categoryId
+              ? category
+                ? `زیرمجموعه‌های ${category.name}`
+                : t('زیرمجموعه‌ها')
+              : t('دسته‌بندی')
+          }
+          summary={category?.name}
+          icon={<CatalogCategoryIcon categoryKey={query.categoryId || 'all'} size={16} />}
+          defaultOpen={false}
+        >
+          {catalogFilterNeedsSearch(categories.length) && (
+            <label className="filter-search">
+              <Search size={15} aria-hidden="true" />
+              <input
+                type="search"
+                aria-label={text('جست‌وجو در دسته‌بندی‌ها', 'Search categories')}
+                placeholder={text('جست‌وجوی دسته‌بندی', 'Search categories')}
+                value={categorySearch}
+                onChange={(e) => setCategorySearch(e.target.value)}
+                maxLength={100}
+              />
+            </label>
           )}
-        </div>
-      </CatalogFilterSection>
+          <div className="filter-options">
+            {!query.categoryId && (
+              <button
+                type="button"
+                aria-pressed={!category}
+                className={!category ? 'category-filter active' : 'category-filter'}
+                onClick={() => selectCategory()}
+              >
+                <span className="category-option-icon">
+                  <CatalogCategoryIcon categoryKey="all" size={16} />
+                </span>
+                <span className="category-option-name">
+                  {text('همهٔ دسته‌ها', 'All categories')}
+                </span>
+                <span className="category-selection" aria-hidden="true">
+                  {!category && <Check size={12} />}
+                </span>
+              </button>
+            )}
+            {orderedCategories.map((c) => (
+              <button
+                type="button"
+                key={c.key}
+                aria-pressed={category?.key === c.key}
+                className={category?.key === c.key ? 'category-filter active' : 'category-filter'}
+                style={c.isChild ? { paddingRight: '1.75rem', fontSize: '0.9em' } : undefined}
+                onClick={() => selectCategory(c.key)}
+              >
+                <span className="category-option-icon">
+                  {c.isChild ? (
+                    <span
+                      style={{
+                        fontSize: '0.85rem',
+                        color: 'var(--muted, #888)',
+                        display: 'inline-block',
+                        minWidth: '16px',
+                        textAlign: 'center',
+                      }}
+                    >
+                      ↳
+                    </span>
+                  ) : (
+                    <CatalogCategoryIcon categoryKey={c.key} size={16} />
+                  )}
+                </span>
+                <span className="category-option-name">{c.name}</span>
+                <span className="category-selection" aria-hidden="true">
+                  {category?.key === c.key && <Check size={12} />}
+                </span>
+              </button>
+            ))}
+            {!orderedCategories.length && (
+              <p className="filter-note">{text('دسته‌بندی پیدا نشد', 'No matching categories')}</p>
+            )}
+          </div>
+        </CatalogFilterSection>
+      )}
       <CatalogFilterSection
         title={t('برند')}
         defaultOpen={query.brandIds.length > 0}
@@ -320,7 +397,10 @@ export function Catalog({
           )}
         </div>
       </CatalogFilterSection>
-      <CatalogFilterSection title={text('محدوده قیمت', 'Price range')} defaultOpen>
+      <CatalogFilterSection
+        title={text('محدوده قیمت', 'Price range')}
+        defaultOpen={Boolean(query.minPriceRial || query.maxPriceRial)}
+      >
         <CatalogPriceRange
           value={prices}
           maximumRial={facets.maxPriceRial}
@@ -447,14 +527,56 @@ export function Catalog({
                     value={query.sort}
                     onChange={(e) => update({ sort: e.target.value as CatalogQuery['sort'] })}
                   >
-                    <option value="selected">{text('پیش‌فرض', 'Default')}</option>
+                    <option value="selected">{text('منتخب فروشگاه', 'Store selection')}</option>
+                    <option value="most-visited">{text('پربازدیدترین', 'Most viewed')}</option>
+                    <option value="newest">{t('جدیدترین')}</option>
+                    <option value="best-selling">{text('پرفروش‌ترین', 'Best selling')}</option>
                     <option value="price-asc">{t('ارزان‌ترین')}</option>
                     <option value="price-desc">{t('گران‌ترین')}</option>
-                    <option value="newest">{t('جدیدترین')}</option>
+                    <option value="most-discounted">
+                      {text('بیشترین تخفیف', 'Biggest discount')}
+                    </option>
                   </select>
                   <ChevronDown size={15} aria-hidden="true" />
                 </span>
               </label>
+              <div
+                className="catalog-density-toggle"
+                role="group"
+                aria-label={text('اندازه کارت‌ها', 'Card size')}
+              >
+                <button
+                  type="button"
+                  className={`density-btn ${cardDensity === 'comfortable' ? 'active' : ''}`}
+                  onClick={() => setCardDensity('comfortable')}
+                  title={text('نمای استاندارد', 'Standard view')}
+                  aria-label={text('نمای استاندارد', 'Standard view')}
+                  aria-pressed={cardDensity === 'comfortable'}
+                >
+                  <LayoutGrid size={16} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className={`density-btn ${cardDensity === 'compact' ? 'active' : ''}`}
+                  onClick={() => setCardDensity('compact')}
+                  title={text('نمای فشرده و کوچک (اسکرول کمتر)', 'Compact view (less scroll)')}
+                  aria-label={text('نمای فشرده و کوچک (اسکرول کمتر)', 'Compact view (less scroll)')}
+                  aria-pressed={cardDensity === 'compact'}
+                >
+                  <Grid2X2 size={16} aria-hidden="true" />
+                </button>
+              </div>
+              <button
+                type="button"
+                ref={shareTrigger}
+                className="catalog-share-button"
+                aria-label={text('اشتراک نتایج', 'Share results')}
+                disabled={pending || priceWaiting}
+                onClick={openShare}
+              >
+                <Share2 size={16} aria-hidden="true" />
+                <span>{text('اشتراک نتایج', 'Share results')}</span>
+              </button>
               <span className="catalog-total" role="status">
                 {pending || priceWaiting
                   ? t('در حال دریافت محصولات…')
@@ -541,7 +663,12 @@ export function Catalog({
               data-updating={resultsBusy || Boolean(priceError) ? '' : undefined}
             >
               {page.products.length ? (
-                <ProductGrid items={page.products} variantIds={page.matchingVariantIds} />
+                <ProductGrid
+                  items={page.products}
+                  variantIds={page.matchingVariantIds}
+                  density={cardDensity}
+                  categoryKey={query.categoryId}
+                />
               ) : (
                 <div className="empty-state card-panel">
                   <Search size={36} aria-hidden="true" />
@@ -632,6 +759,35 @@ export function Catalog({
             )}
           </section>
         </div>
+        <Modal
+          open={!!shareUrl}
+          onOpenChange={(open) => {
+            if (!open) setShareUrl('');
+          }}
+          title={text('اشتراک نتایج جست‌وجو', 'Share catalog results')}
+          description={text(
+            'لینک با فیلترها و ترتیب فعلی باز می‌شود.',
+            'The link opens with the current filters and sort order.',
+          )}
+          restoreFocusRef={shareTrigger}
+        >
+          <div className="catalog-share-dialog">
+            <input
+              type="url"
+              aria-label={text('نشانی نتایج', 'Results link')}
+              dir="ltr"
+              value={shareUrl}
+              readOnly
+              onFocus={(event) => event.currentTarget.select()}
+            />
+            <Button type="button" onClick={() => void copyShareUrl()}>
+              {copied ? text('لینک کپی شد', 'Link copied') : text('کپی لینک', 'Copy link')}
+            </Button>
+            <span role="status">
+              {copied ? text('نشانی آمادهٔ ارسال است.', 'The link is ready to send.') : ''}
+            </span>
+          </div>
+        </Modal>
         <Modal
           open={filtersOpen}
           onOpenChange={setFiltersOpen}

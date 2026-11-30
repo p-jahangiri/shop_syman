@@ -93,8 +93,19 @@ public sealed partial class AuthService(UserManager<ShopUser> users, RoleManager
         if (input.Identifier.Length is < 1 or > 256 || input.Password.Length is < 1 or > 128 || input.Identifier.Contains('@') && !emailAllowed || !input.Identifier.Contains('@') && !usernameAllowed) throw Invalid();
         var user = input.Identifier.Contains('@') ? await users.FindByEmailAsync(input.Identifier.Trim()) : await users.FindByNameAsync(input.Identifier.Trim());
         if (user is null) { _ = DummyHasher.VerifyHashedPassword(new(), DummyHash, input.Password); throw Invalid(); }
-        if (!user.IsActive || await users.IsLockedOutAsync(user)) throw Invalid();
-        if (!await users.CheckPasswordAsync(user, input.Password)) { await users.AccessFailedAsync(user); throw Invalid(); }
+        if (!user.IsActive) throw Invalid();
+        if (await users.IsLockedOutAsync(user)) {
+            var end = await users.GetLockoutEndDateAsync(user);
+            throw new BusinessException("account_locked", end?.ToString("O") ?? DateTimeOffset.UtcNow.AddMinutes(3).ToString("O"));
+        }
+        if (!await users.CheckPasswordAsync(user, input.Password)) {
+            await users.AccessFailedAsync(user);
+            if (await users.IsLockedOutAsync(user)) {
+                var end = await users.GetLockoutEndDateAsync(user);
+                throw new BusinessException("account_locked", end?.ToString("O") ?? DateTimeOffset.UtcNow.AddMinutes(3).ToString("O"));
+            }
+            throw Invalid();
+        }
         var isAdmin = (await users.GetRolesAsync(user)).Any(ShopPermissions.Roles.ContainsKey);
         if (adminEntry != isAdmin) throw Invalid();
         if (!user.EmailConfirmed && !user.PhoneNumberConfirmed && !(adminEntry && isAdmin && user.ProvisionedByAdministrator)) throw Invalid();

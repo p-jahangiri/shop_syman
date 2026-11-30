@@ -9,6 +9,7 @@ import next from '@next/eslint-plugin-next';
 
 export default defineConfig([
   globalIgnores([
+    '**/._*',
     '**/node_modules/**',
     'tmp/**',
     'artifacts/**',

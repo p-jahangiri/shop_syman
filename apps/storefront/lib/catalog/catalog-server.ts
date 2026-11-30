@@ -160,3 +160,18 @@ export async function getFacetValues(locale: Locale, input: FacetQuery, signal?:
     throw new CatalogServiceError(503);
   return page;
 }
+
+export async function recordInteraction(locale: Locale, input: unknown, origin: string) {
+  const config = configuration();
+  if (config.mode !== 'api') throw new CatalogServiceError(503);
+  const response = await fetch(`${config.base}/api/catalog/${locale}/interaction`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: origin },
+    credentials: 'omit',
+    cache: 'no-store',
+    redirect: 'error',
+    signal: AbortSignal.timeout(5000),
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) throw new CatalogServiceError(response.status);
+}

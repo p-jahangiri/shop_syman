@@ -1,11 +1,21 @@
+import type { SiteDesign } from '../content/site-design.ts';
+import type { CategoryReturnGuidance } from '../content/category-return-guidance.ts';
 import type { UsedCondition } from '../catalog/used-condition-contract';
 import type { StoreIdentity } from '../content/store-identity';
+import type { SitePalette } from '../content/site-palette';
 
 export interface SiteAppearance {
   surface?: 'glass' | 'solid';
   density?: 'comfortable' | 'compact';
   corners?: 'soft' | 'rounded';
-  motion?: 'subtle' | 'none';
+  motion?: 'subtle' | 'full' | 'none';
+  motionPreset?: 'ripple' | 'glow' | 'lift';
+  motionBanners?: boolean;
+  motionCards?: boolean;
+  motionSidebar?: boolean;
+  cards?: 'classic' | 'outline' | 'editorial' | 'compact' | 'minimal';
+  categoryCardStyles?: Record<string, 'classic' | 'outline' | 'editorial' | 'compact' | 'minimal'>;
+  navigation?: 'links' | 'pills';
   heroLayout?: 'split' | 'compact';
   stickyHeader?: boolean;
   showUsedProducts?: boolean;
@@ -23,6 +33,7 @@ export interface Variant {
   compareAtRial?: MoneyRial;
   stock: number;
   warranty: string;
+  insurance?: string;
   attributes?: Record<string, string>;
   purchaseMethodIds?: string[];
 }
@@ -44,18 +55,24 @@ export interface Product {
   variants: Variant[];
   purchaseMethodIds: string[];
   chequePlanIds?: string[];
+  returnPolicy?: string;
+  brandReturnPolicy?: string;
+  insurance?: string;
 }
 export interface Category {
   key: CategoryKey;
   name: string;
   description: string;
   image: string;
+  icon?: string;
+  parentId?: string | null;
   filters: { key: string; label: string }[];
   attributeRules?: {
     key: string;
     comparable: boolean;
     showInSpecs: boolean;
     variantAxis: boolean;
+    groupName?: string;
   }[];
 }
 export interface CartLine {
@@ -161,11 +178,14 @@ export interface SiteContent {
   chequeDisclaimer: string;
   about: string;
   logoUrl?: string;
-  font?: 'vazirmatn' | 'system';
+  font?: 'vazirmatn' | 'noto-arabic' | 'system';
   appearance?: SiteAppearance;
-  palette?: { primaryLight?: string; primaryDark?: string; heroLight?: string; heroDark?: string };
+  design?: SiteDesign;
+  palette?: SitePalette;
   contact?: { phone?: string; email?: string; address?: string; hours?: string };
   storeIdentity?: StoreIdentity;
+  categoryReturnGuidance?: CategoryReturnGuidance;
+  defaultReturnGuidance?: string;
 }
 export interface StorefrontSnapshot {
   version: number;

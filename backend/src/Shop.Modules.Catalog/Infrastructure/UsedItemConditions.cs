@@ -14,6 +14,7 @@ namespace Shop.Modules.Catalog.Infrastructure;
 
 public sealed class UsedItemInspection
 {
+    public string? VideoUrl { get; set; }
     public string Id{get;set;}="";public string VariantId{get;set;}="";
     public string TechnicalState{get;set;}="unknown";public string BatteryState{get;set;}="unknown";public int? BatteryHealthPercent{get;set;}
     public string ScreenState{get;set;}="unknown";public string BodyState{get;set;}="unknown";public string RepairState{get;set;}="unknown";
@@ -50,6 +51,7 @@ public static class UsedItemModel
                 t.HasCheckConstraint("CK_UsedItem_Repair","[RepairState] IN ('unknown','noKnownRepair','repaired')");
                 t.HasCheckConstraint("CK_UsedItem_Time","[InspectedAt]<=[RecordedAt]");
             });
+            e.Property(x => x.VideoUrl).HasMaxLength(1500);
             e.HasKey(x=>x.Id);e.Property(x=>x.Id).HasMaxLength(32);e.Property(x=>x.VariantId).HasMaxLength(64);e.HasAlternateKey(x=>new{x.VariantId,x.Id});
             foreach(var n in new[]{"TechnicalState","BatteryState","ScreenState","BodyState","RepairState"})e.Property<string>(n).HasMaxLength(20).IsUnicode(false);
             e.Property(x=>x.ActorId).HasMaxLength(64);e.Property(x=>x.NotesFa).HasMaxLength(2000);e.Property(x=>x.NotesEn).HasMaxLength(2000);e.HasIndex(x=>new{x.VariantId,x.RecordedAt,x.Id});
@@ -105,8 +107,9 @@ public sealed class UsedItemConditions(CatalogDbContext db,TimeProvider time,IPu
         // paths here; this committed Ready check happens before any stock flag,
         // revision, current pointer, receipt or audit write.
         await images.RequireReadyAsync(suppliedPhotos.Select(p=>p.Url).ToArray(),ct);
+        if (input.Inspection.VideoUrl is { } videoUrl && PublicVideoPaths.TryParse(videoUrl, out var videoId, out var extension) && !await db.Set<PublicVideoAsset>().AnyAsync(a => a.Id == videoId && a.Extension == extension && a.Status == "Ready", ct)) throw new BusinessException("video_not_ready", "Choose a ready processed video.");
         await stock.RequireSingleUnitAsync(v.Id,ct);var now=time.GetUtcNow();var d=input.Inspection;
-        var inspection=new UsedItemInspection{Id=d.InspectionId,VariantId=v.Id,TechnicalState=d.TechnicalState,BatteryState=d.BatteryState,BatteryHealthPercent=d.BatteryHealthPercent,ScreenState=d.ScreenState,BodyState=d.BodyState,RepairState=d.RepairState,NotesFa=d.NotesFa,NotesEn=d.NotesEn,InspectedAt=d.InspectedAt,RecordedAt=now,ActorId=actor};db.Add(inspection);
+        var inspection=new UsedItemInspection{VideoUrl=d.VideoUrl,Id=d.InspectionId,VariantId=v.Id,TechnicalState=d.TechnicalState,BatteryState=d.BatteryState,BatteryHealthPercent=d.BatteryHealthPercent,ScreenState=d.ScreenState,BodyState=d.BodyState,RepairState=d.RepairState,NotesFa=d.NotesFa,NotesEn=d.NotesEn,InspectedAt=d.InspectedAt,RecordedAt=now,ActorId=actor};db.Add(inspection);
         var photos=suppliedPhotos.Select((photo,index)=>new UsedItemInspectionPhoto{InspectionId=inspection.Id,Position=index+1,AssetId=UsedItemConditionRules.PhotoAssetId(photo.Url),AltFa=photo.AltFa,AltEn=photo.AltEn}).ToArray();db.AddRange(photos);
         v.UsedInspectionId=inspection.Id;v.UpdatedAt=now;p.UpdatedAt=now;db.Entry(v).Property(x=>x.UpdatedAt).IsModified=true;db.Entry(p).Property(x=>x.UpdatedAt).IsModified=true;
         await db.SaveChangesAsync(ct);var result=new UsedItemResult(1,false,Detail(v,inspection,photos));db.Add(new UsedItemCommand{ActorId=actor,CommandId=commandId,PayloadHash=hash,ResultJson=JsonSerializer.Serialize(result,Json),At=now});await db.SaveChangesAsync(ct);return result;
@@ -126,7 +129,7 @@ public sealed class UsedItemConditions(CatalogDbContext db,TimeProvider time,IPu
     {
         var sorted=photos?.OrderBy(p=>p.Position).ToArray()??[];
         if(sorted.Length>UsedItemConditionRules.MaximumPhotos||sorted.Where((p,index)=>p.InspectionId!=i.Id||p.Position!=index+1).Any())throw new BusinessException("catalog_unavailable","Stored used-device inspection photos are unavailable.");
-        var d=new UsedItemConditionData(i.Id,i.TechnicalState,i.BatteryState,i.BatteryHealthPercent,i.ScreenState,i.BodyState,i.RepairState,i.NotesFa,i.NotesEn,i.InspectedAt,sorted.Length==0?null:sorted.Select(p=>new UsedItemInspectionPhotoData($"/media/catalog/{p.AssetId}/card.webp",p.AltFa,p.AltEn)).ToArray());
+        var d=new UsedItemConditionData(i.Id,i.TechnicalState,i.BatteryState,i.BatteryHealthPercent,i.ScreenState,i.BodyState,i.RepairState,i.NotesFa,i.NotesEn,i.InspectedAt,sorted.Length==0?null:sorted.Select(p=>new UsedItemInspectionPhotoData($"/media/catalog/{p.AssetId}/card.webp",p.AltFa,p.AltEn)).ToArray(),i.VideoUrl);
         try{UsedItemConditionRules.Validate(d);}catch(BusinessException){throw new BusinessException("catalog_unavailable","Stored used-item inspection facts are unavailable.");}return d;
     }
     private static UsedItemDetail Detail(ProductVariant v,UsedItemInspection? i,IReadOnlyCollection<UsedItemInspectionPhoto>? photos=null)=>new(1,v.Id,v.ProductId,v.Sku,Convert.ToBase64String(v.Version),i is null?null:Data(i,photos));

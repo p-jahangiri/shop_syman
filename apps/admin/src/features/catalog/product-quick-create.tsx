@@ -13,6 +13,7 @@ import Typography from '@mui/material/Typography';
 import { Plus, Trash2 } from 'lucide-react';
 import { api, ApiError } from '../../api/api';
 import { ProductTextField } from './product-editor-fields';
+import { slugifyText } from './product-editor-model';
 import { nameOf, type AttributeDefinition, type Catalog } from '../../types/types';
 
 export function ProductQuickCreate({
@@ -34,6 +35,7 @@ export function ProductQuickCreate({
     [english, setEnglish] = useState(item?.translations.find((t) => t.locale === 'en')?.name ?? ''),
     [slug, setSlug] = useState(item?.key ?? ''),
     [parent, setParent] = useState('');
+  const slugManual = useRef(Boolean(item?.key));
   const [type, setType] = useState<AttributeDefinition['dataType']>(item?.dataType ?? 'Select'),
     [unit, setUnit] = useState(item?.unit ?? '');
   const [options, setOptions] = useState<
@@ -152,18 +154,43 @@ export function ProductQuickCreate({
             required
             value={name}
             error={errors.name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              const nextName = e.target.value;
+              setName(nextName);
+              if (!slugManual.current) {
+                const auto = slugifyText(english.trim() || nextName);
+                if (auto) setSlug(auto);
+              }
+            }}
           />
           <ProductTextField
             disabled={busy}
             path="quick.slug"
-            label={kind === 'attribute' ? 'کلید ویژگی' : 'شناسهٔ نشانی'}
-            help="شناسهٔ ثابت و یکتا؛ مثلاً phone،samsung یا storage. نام نمایشی فارسی می‌ماند."
+            label={kind === 'attribute' ? 'کلید ویژگی (شناسهٔ انگلیسی)' : 'شناسهٔ نشانی (اسلاگ)'}
+            help={
+              kind === 'attribute'
+                ? 'شناسهٔ یکتای انگلیسی در سیستم و فیلترها (مثال: screen-size یا ram). با ورود نام، خودکار پیشنهاد می‌شود.'
+                : 'شناسهٔ ثابت و یکتا؛ مثلاً phone، samsung یا storage.'
+            }
             required
             value={slug}
             error={errors.slug}
-            onChange={(e) => setSlug(e.target.value)}
+            onChange={(e) => {
+              slugManual.current = true;
+              setSlug(
+                e.target.value
+                  .toLowerCase()
+                  .replace(/[\s_]+/g, '-')
+                  .replace(/[^a-z0-9-]/g, ''),
+              );
+            }}
             slotProps={{ htmlInput: { dir: 'ltr', maxLength: 150 } }}
+            helperText={
+              errors.slug ||
+              (kind === 'attribute'
+                ? 'فقط حروف کوچک انگلیسی، عدد و خط تیره (مثال: display-resolution)'
+                : 'مثال: samsung یا laptop')
+            }
           />
           <ProductTextField
             disabled={busy}
@@ -171,7 +198,14 @@ export function ProductQuickCreate({
             label="نام انگلیسی (اختیاری)"
             help="اگر خالی بماند، نام فارسی به عنوان جایگزین استفاده می‌شود؛ بعداً قابل ویرایش است."
             value={english}
-            onChange={(e) => setEnglish(e.target.value)}
+            onChange={(e) => {
+              const nextEn = e.target.value;
+              setEnglish(nextEn);
+              if (!slugManual.current && nextEn.trim()) {
+                const auto = slugifyText(nextEn);
+                if (auto) setSlug(auto);
+              }
+            }}
           />
           {kind === 'category' && (
             <ProductTextField
@@ -206,6 +240,7 @@ export function ProductQuickCreate({
                   Select: 'انتخاب یک گزینه',
                   MultiSelect: 'انتخاب چند گزینه',
                   Number: 'عدد',
+                  Date: 'تاریخ',
                   Bool: 'بله / خیر',
                   Text: 'متن',
                 }).map(([value, label]) => (

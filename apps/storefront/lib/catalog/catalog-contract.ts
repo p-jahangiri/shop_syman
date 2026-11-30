@@ -48,7 +48,17 @@ export const catalogInputSchema = z
     maxPriceRial: money.optional(),
     availableOnly: z.boolean().default(false),
     condition: catalogConditionSchema.optional(),
-    sort: z.enum(['selected', 'price-asc', 'price-desc', 'newest']).default('selected'),
+    sort: z
+      .enum([
+        'selected',
+        'most-visited',
+        'newest',
+        'best-selling',
+        'price-asc',
+        'price-desc',
+        'most-discounted',
+      ])
+      .default('selected'),
     page: z.number().int().min(1).max(10000).default(1),
     pageSize: z.number().int().min(1).max(48).default(12),
     attributes: z

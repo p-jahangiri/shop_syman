@@ -43,7 +43,7 @@ export function StaffCreate({
     formState: { errors },
   } = useForm({
     resolver: zodResolver(createStaffFormSchema),
-    defaultValues: { userName: '', displayName: '', email: '', initialPassword: '' },
+    defaultValues: { userName: '', initialPassword: '', confirmPassword: '' },
   });
   useEffect(() => {
     mounted.current = true;
@@ -103,9 +103,9 @@ export function StaffCreate({
   return (
     <>
       <p className="notice">
-        برای همکار نام کاربری و رمز اولیه تعیین کنید و آن را خصوصی تحویل دهید. همکار در اولین ورود
-        باید رمز را عوض کند و Authenticator را راه‌اندازی کند. ایمیل اختیاری است و با ساخت حساب،
-        تأییدشده محسوب نمی‌شود.
+        برای همکار یک نام کاربری و رمز عبور موقت تعیین کنید. همکار در اولین ورود به پنل، اطلاعات
+        فردی (نام و نام خانوادگی، شماره تماس، ایمیل) را تکمیل کرده و رمز عبور شخصی خود را ثبت
+        می‌کند.
       </p>
       <ErrorBox error={error} />
       {created ? (
@@ -165,6 +165,7 @@ export function StaffCreate({
                 );
               } finally {
                 resetField('initialPassword');
+                resetField('confirmPassword');
                 finish();
               }
             })}
@@ -172,34 +173,26 @@ export function StaffCreate({
             <fieldset disabled={busy || uncertain}>
               <legend>مشخصات همکار جدید</legend>
               <div className="form-grid">
-                <Field label="نام و نام خانوادگی">
-                  <input autoComplete="off" maxLength={200} {...register('displayName')} />
-                </Field>
-                <Field
-                  label="نام کاربری"
-                  hint="۳ تا ۶۴ نویسهٔ انگلیسی، عدد، نقطه، خط تیره یا زیرخط."
-                >
+                <Field label="نام کاربری" hint="۳ تا ۶۴ نویسه انگلیسی یا عدد (مثال: ali.rezaei)">
                   <input dir="ltr" autoComplete="off" maxLength={64} {...register('userName')} />
                 </Field>
-                <Field label="ایمیل (اختیاری)">
-                  <input
-                    dir="ltr"
-                    type="email"
-                    autoComplete="off"
-                    maxLength={256}
-                    {...register('email')}
-                  />
-                </Field>
-                <Field
-                  label="رمز اولیه"
-                  hint="۱۲ تا ۱۲۸ نویسه؛ حرف بزرگ و کوچک انگلیسی، عدد و نماد."
-                >
+                <div />
+                <Field label="رمز عبور موقت" hint="حداقل ۱۲ نویسه شامل حروف بزرگ، کوچک، عدد و نماد">
                   <input
                     dir="ltr"
                     type="password"
                     autoComplete="new-password"
                     maxLength={128}
                     {...register('initialPassword')}
+                  />
+                </Field>
+                <Field label="تأیید رمز عبور موقت">
+                  <input
+                    dir="ltr"
+                    type="password"
+                    autoComplete="new-password"
+                    maxLength={128}
+                    {...register('confirmPassword')}
                   />
                 </Field>
               </div>

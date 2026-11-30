@@ -19,6 +19,8 @@ import { adminStyleNonce } from '../../app/admin-style-nonce';
 import { ProductTextField } from './product-editor-fields';
 import {
   blankProductVariant,
+  calculateDiscountPercent,
+  priceFromDiscountPercent,
   normalizedDigits,
   tomanToRial,
   rialToToman,
@@ -148,7 +150,7 @@ export function ProductVariantsTable({
     const sign = bulk.trim().startsWith('-') ? -1n : 1n;
     const changes: { key: string; before: string; after: string }[] = [];
     for (const row of selected) {
-      const before = tomanToRial(row.price);
+      const before = operation === 'set' ? '0' : tomanToRial(row.price);
       if (before === null) {
         setBulkError('ابتدا قیمت نامعتبر ردیف‌های انتخابی را اصلاح کنید.');
         return;
@@ -290,29 +292,82 @@ export function ProductVariantsTable({
         ...(pricingOnly ? { flex: 1, minWidth: 174 } : { width: 182 }),
         sortComparator: compareAmounts,
         renderHeader: () => heading('discount', 'پیش از تخفیف · تومان'),
-        renderCell: (p) => (
-          <Box
-            data-field-path={'variants.' + p.row.key + '.referencePrice'}
-            className="variant-grid-input variant-grid-money"
-          >
+        renderCell: (p) => {
+          const percent = calculateDiscountPercent(p.row.price, p.row.referencePrice);
+          return (
+            <Box
+              data-field-path={'variants.' + p.row.key + '.referencePrice'}
+              className="variant-grid-input variant-grid-money"
+              sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}
+            >
+              <TextField
+                disabled={disabled}
+                value={p.row.referencePrice}
+                onKeyDown={keepEditingKeysInField}
+                placeholder="بدون تخفیف"
+                error={Boolean(p.row.errors.referencePrice)}
+                helperText={p.row.errors.referencePrice}
+                onChange={(e) => update(p.row.key, { referencePrice: e.target.value })}
+                slotProps={{
+                  htmlInput: {
+                    'aria-label': 'قیمت پیش از تخفیف ' + p.row.sku,
+                    inputMode: 'decimal',
+                    dir: 'ltr',
+                  },
+                }}
+              />
+              {percent !== null && (
+                <Chip
+                  size="small"
+                  color="error"
+                  label={`${percent}٪ تخفیف`}
+                  sx={{ height: 22, fontSize: 11, fontWeight: 700, flexShrink: 0 }}
+                />
+              )}
+            </Box>
+          );
+        },
+      },
+      {
+        field: 'discountPercent',
+        headerName: 'درصد تخفیف',
+        width: 105,
+        renderHeader: () => heading('discount', 'تخفیف ٪'),
+        renderCell: (p) => {
+          const percent = calculateDiscountPercent(p.row.price, p.row.referencePrice);
+          return (
             <TextField
-              disabled={disabled}
-              value={p.row.referencePrice}
+              disabled={disabled || !p.row.referencePrice}
+              value={percent !== null ? String(percent) : ''}
+              placeholder="۰٪"
+              size="small"
               onKeyDown={keepEditingKeysInField}
-              placeholder="بدون تخفیف"
-              error={Boolean(p.row.errors.referencePrice)}
-              helperText={p.row.errors.referencePrice}
-              onChange={(e) => update(p.row.key, { referencePrice: e.target.value })}
+              onChange={(e) => {
+                const val = parseInt(normalizedDigits(e.target.value), 10);
+                if (!isNaN(val) && val > 0 && val < 100 && p.row.referencePrice) {
+                  const calculated = priceFromDiscountPercent(p.row.referencePrice, val);
+                  if (calculated) {
+                    update(p.row.key, { price: calculated });
+                  }
+                } else if (e.target.value === '' && p.row.referencePrice) {
+                  update(p.row.key, { price: p.row.referencePrice });
+                }
+              }}
               slotProps={{
                 htmlInput: {
-                  'aria-label': 'قیمت پیش از تخفیف ' + p.row.sku,
-                  inputMode: 'decimal',
+                  inputMode: 'numeric',
                   dir: 'ltr',
+                  style: {
+                    textAlign: 'center',
+                    fontWeight: 700,
+                    color: percent ? 'var(--danger)' : 'inherit',
+                  },
+                  'aria-label': 'درصد تخفیف ' + p.row.sku,
                 },
               }}
             />
-          </Box>
-        ),
+          );
+        },
       },
       {
         field: 'warrantyFa',
@@ -779,7 +834,9 @@ export function ProductVariantsTable({
                 help={
                   operation === 'percent'
                     ? 'درصد صحیح؛ حاصل تا ریال صحیح رو به پایین گرد می‌شود و پیش از اعمال نمایش داده می‌شود.'
-                    : 'برای کاهش مبلغ علامت منفی وارد کنید.'
+                    : operation === 'add'
+                      ? 'برای کاهش مبلغ علامت منفی وارد کنید.'
+                      : 'مبلغ واردشده برای همهٔ ردیف‌های انتخابی اعمال می‌شود، حتی اگر قیمت فعلی خالی باشد.'
                 }
                 path="variants.bulk.value"
                 value={bulk}

@@ -75,8 +75,10 @@ export function ImageEditor({
       return;
     }
     if (chosen.length + current.current.length > max) {
-      setError(`حداکثر ${max.toLocaleString('fa-IR')} تصویر می‌توانید انتخاب کنید.`);
-      return;
+      if (!(max === 1 && chosen.length === 1)) {
+        setError(`حداکثر ${max.toLocaleString('fa-IR')} تصویر می‌توانید انتخاب کنید.`);
+        return;
+      }
     }
     if (
       chosen.some(
@@ -121,7 +123,8 @@ export function ImageEditor({
           }
         })();
         if (!alive.current || controller.signal.aborted) return;
-        const urls = Array.from(new Set([...current.current, parsed.url]));
+        const urls =
+          max === 1 ? [parsed.url] : Array.from(new Set([...current.current, parsed.url]));
         if (urls.length > max) throw new Error('ظرفیت تصاویر فرم تکمیل شده است.');
         current.current = urls;
         onChange(urls);
@@ -146,16 +149,19 @@ export function ImageEditor({
   }
   function addManual() {
     const url = manual.trim();
-    if (value.length >= max || disabled || busy || request.current) return;
+    if (!url || disabled || busy || request.current) return;
+    if (value.length >= max && max !== 1) return;
     if (!validEditorImageUrl(url, allowExternal)) {
       setError(
         allowExternal
-          ? 'نشانی معتبر HTTPS بدون اطلاعات ورود، یا تصویر ثبت‌شدهٔ فروشگاه وارد کنید.'
+          ? 'نشانی معتبر HTTPS بدون اطلاعات ورود، یا تصویر ثبت‌شدهٔ فروشگاه (/products/...) وارد کنید.'
           : 'تصویر محلی مجاز یا تصویر آپلودشدهٔ فروشگاه را انتخاب کنید.',
       );
       return;
     }
-    onChange(Array.from(new Set([...value, url])));
+    const next = max === 1 ? [url] : Array.from(new Set([...value, url]));
+    current.current = next;
+    onChange(next);
     setManual('');
     setError('');
   }
@@ -322,22 +328,32 @@ export function ImageEditor({
           </li>
         ))}
       </ol>
-      <details>
-        <summary>افزودن تصویر با نشانی عمومی</summary>
+      <details open={!capability.data?.configured || value.length === 0}>
+        <summary>افزودن تصویر با لینک مستقیم یا نشانی اینترنتی (HTTPS یا داخلی)</summary>
         <div className="manual-image">
           <input
             aria-label="نشانی عمومی تصویر"
             dir="ltr"
+            placeholder="مثال: https://... یا /products/phone-titanium.svg"
             value={manual}
             disabled={disabled || busy}
             onChange={(e) => setManual(e.target.value)}
+            onBlur={() => {
+              if (manual.trim()) addManual();
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                addManual();
+              }
+            }}
           />
           <button
             type="button"
-            disabled={disabled || busy || !manual.trim() || value.length >= max}
+            disabled={disabled || busy || !manual.trim() || (value.length >= max && max !== 1)}
             onClick={addManual}
           >
-            افزودن
+            {max === 1 && value.length >= 1 ? 'جایگزینی' : 'افزودن'}
           </button>
         </div>
       </details>

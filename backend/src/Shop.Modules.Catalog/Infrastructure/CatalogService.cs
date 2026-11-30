@@ -14,6 +14,10 @@ namespace Shop.Modules.Catalog.Infrastructure;
 
 public sealed partial class CatalogService(CatalogDbContext db, IInventoryReader inventory, IPurchaseConfiguration purchasing, TimeProvider time,IInventorySerialGuard serialGuard) : ICatalogService
 {
+    private static void ValidatePolicy(params string?[] values) {
+        if (values.Any(text => text is not null && (text.Length > 2000 || text != text.Trim() || text.Any(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t')))))
+            throw new BusinessException("invalid_product_policy", "Use bounded, trimmed return and insurance descriptions.");
+    }
     public Task<bool> VariantExistsAsync(string id, CancellationToken ct) => db.Variants.AnyAsync(x => x.Id == id, ct);
     public async Task<bool> CategoriesExistAsync(string[] ids, CancellationToken ct) => ids.Length == await db.Categories.CountAsync(x => ids.Contains(x.Id), ct);
     public async Task<string> SaveBrandAsync(string? id, BrandInput input, CancellationToken ct)
@@ -24,6 +28,8 @@ public sealed partial class CatalogService(CatalogDbContext db, IInventoryReader
         var entity = id is null ? new Brand() : await db.Brands.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new BusinessException("not_found", "Brand was not found.");
         if (id is not null) CatalogRules.Version(entity.Version, input.Version);
         if(logoUrl.Length>0)await ValidateUploadedImagesAsync([logoUrl],ct);
+        ValidatePolicy(input.ReturnPolicyFa, input.ReturnPolicyEn);
+        entity.ReturnPolicyFa = input.ReturnPolicyFa ?? entity.ReturnPolicyFa; entity.ReturnPolicyEn = input.ReturnPolicyEn ?? entity.ReturnPolicyEn;
         entity.Name = input.Name.Trim(); entity.Slug = input.Slug; entity.LogoUrl = logoUrl; entity.IsActive = input.IsActive; Touch(entity, id is null);
         if (id is null) db.Brands.Add(entity); await db.SaveChangesAsync(ct); return entity.Id;
     }
@@ -69,7 +75,7 @@ public sealed partial class CatalogService(CatalogDbContext db, IInventoryReader
         }
         var categoryDtos = categories.Select(c => {
             var tr = c.Translations.FirstOrDefault(x => x.Locale == locale) ?? c.Translations.First(x => x.Locale == "fa");
-            return new CategoryDto(c.Id, tr.Name, tr.Description, c.ImageUrl, c.Attributes.Where(a => a.IsFilterable).OrderBy(a => a.SortOrder).Select(a => new FilterDto(definitionMap[a.AttributeId].Key, Name(definitionMap[a.AttributeId]))).ToArray(), c.ParentId, c.Attributes.OrderBy(a=>a.SortOrder).Select(a=>new CategoryAttributeRuleDto(definitionMap[a.AttributeId].Key,a.IsComparable,a.ShowInSpecs,a.IsVariantAxis)).ToArray());
+            return new CategoryDto(c.Id, tr.Name, tr.Description, c.ImageUrl, c.Attributes.Where(a => a.IsFilterable).OrderBy(a => a.SortOrder).Select(a => new FilterDto(definitionMap[a.AttributeId].Key, Name(definitionMap[a.AttributeId]))).ToArray(), c.ParentId, c.Attributes.OrderBy(a=>a.SortOrder).Select(a=>new CategoryAttributeRuleDto(definitionMap[a.AttributeId].Key,a.IsComparable,a.ShowInSpecs,a.IsVariantAxis,a.GroupName)).ToArray(), c.Icon);
         }).ToArray();
         var productDtos = products.Select(p => {
             var tr = p.Translations.FirstOrDefault(x => x.Locale == locale) ?? p.Translations.First(x => x.Locale == "fa");
@@ -82,8 +88,8 @@ public sealed partial class CatalogService(CatalogDbContext db, IInventoryReader
                 p.Attributes.ToDictionary(x => definitionMap[x.AttributeId].Key, x => Text(definitionMap[x.AttributeId], x.ValueTextFa, x.ValueTextEn, x.ValueNumber, x.ValueBool, x.ValueOptionId, x.Selections.Select(s => s.OptionId))),
                 variants.Select(v => new VariantDto(v.Id, v.Sku, locale == "en" ? v.LabelEn : v.LabelFa, v.Color, locale == "en" ? v.ColorNameEn : v.ColorNameFa,
                     v.PriceRial.ToString(CultureInfo.InvariantCulture), v.CompareAtPriceRial?.ToString(CultureInfo.InvariantCulture), availability.GetValueOrDefault(v.Id), locale == "en" ? v.WarrantyEn : v.WarrantyFa,
-                    v.Attributes.ToDictionary(x => definitionMap[x.AttributeId].Key, x => Text(definitionMap[x.AttributeId], x.ValueTextFa, x.ValueTextEn, x.ValueNumber, x.ValueBool, x.ValueOptionId)), v.PurchaseMethods.Count == 0 ? null : v.PurchaseMethods.Select(m => m.MethodId).ToArray(),usedConditions.GetValueOrDefault(v.Id))).ToArray(),
-                p.PurchaseMethods.Select(m => m.MethodId).ToArray(), p.CreditPlans.Select(m => m.PlanId).ToArray(),p.Media.Where(m=>m.Type=="image").OrderBy(m=>m.SortOrder).Select(m=>m.Url).Take(24).ToArray(),videos.Length > 0 ? videos : null);
+                    v.Attributes.ToDictionary(x => definitionMap[x.AttributeId].Key, x => Text(definitionMap[x.AttributeId], x.ValueTextFa, x.ValueTextEn, x.ValueNumber, x.ValueBool, x.ValueOptionId)), v.PurchaseMethods.Count == 0 ? null : v.PurchaseMethods.Select(m => m.MethodId).ToArray(),usedConditions.GetValueOrDefault(v.Id), locale == "en" ? v.InsuranceEn : v.InsuranceFa)).ToArray(),
+                p.PurchaseMethods.Select(m => m.MethodId).ToArray(), p.CreditPlans.Select(m => m.PlanId).ToArray(),p.Media.Where(m=>m.Type=="image").OrderBy(m=>m.SortOrder).Select(m=>m.Url).Take(24).ToArray(),videos.Length > 0 ? videos : null, locale == "en" ? p.ReturnPolicyEn : p.ReturnPolicyFa, locale == "en" ? brands[p.BrandId].ReturnPolicyEn : brands[p.BrandId].ReturnPolicyFa, locale == "en" ? p.InsuranceEn : p.InsuranceFa);
         }).Where(p => p.Variants.Length > 0).ToArray();
         return new(categoryDtos, productDtos, definitions.Select(d => new DefinitionDto(d.Key, Name(d), char.ToLowerInvariant(d.DataType.ToString()[0]) + d.DataType.ToString()[1..], d.Unit,
             categories.Any(c => c.Attributes.Any(a => a.AttributeId == d.Id && a.IsComparable)), categories.Any(c => c.Attributes.Any(a => a.AttributeId == d.Id && a.IsFilterable)), categories.Any(c => c.Attributes.Any(a => a.AttributeId == d.Id && a.ShowInSpecs)))).ToArray(), definitions.ToDictionary(d => d.Key, Name));
@@ -115,17 +121,72 @@ public sealed partial class CatalogService(CatalogDbContext db, IInventoryReader
         for (var parent = input.ParentId; parent is not null; parent = parents[parent])
             if (!parents.ContainsKey(parent) || !seen.Add(parent)) throw new BusinessException("invalid_category_tree", "Category parent is missing or creates a cycle.");
         if (input.Attributes.Select(a => a.AttributeId).Distinct().Count() != input.Attributes.Length) throw new BusinessException("duplicate_attribute", "Category attributes must be unique.");
+        if (input.Attributes.Any(a => a.GroupName is null || a.GroupName.Length > 2000 || a.GroupName.Any(char.IsControl))) throw new BusinessException("invalid_category", "Use a valid specification group.");
         var known = await db.AttributeDefinitions.Select(x => x.Id).ToListAsync(ct);
         if (input.Attributes.Any(a => !known.Contains(a.AttributeId))) throw new BusinessException("unknown_attribute", "An attribute is not defined.");
         var axes=input.Attributes.Where(a=>a.IsVariantAxis).Select(a=>a.AttributeId).ToArray();
         if(await db.AttributeDefinitions.AnyAsync(d=>axes.Contains(d.Id)&&d.DataType==AttributeDataType.MultiSelect,ct))throw new BusinessException("invalid_variant_axis","A multi-select specification cannot be a single SKU axis.");
+        var filterableIds = input.Attributes.Where(a => a.IsFilterable).Select(a => a.AttributeId).ToArray();
+        if(await db.AttributeDefinitions.AnyAsync(d=>filterableIds.Contains(d.Id)&&d.DataType==AttributeDataType.Date,ct))throw new BusinessException("invalid_date_filter","Date attributes are not storefront filters. Use them as a form and specification field.");
         await ValidateUploadedImagesAsync([input.ImageUrl],ct);
-        entity.Slug = input.Slug; entity.ParentId = input.ParentId; entity.ImageUrl = SafeImage(input.ImageUrl); entity.SortOrder = input.SortOrder; entity.IsActive = input.IsActive; Touch(entity, id is null);
+        var icon=Iconify(input.Icon);
+        entity.Slug = input.Slug; entity.ParentId = input.ParentId; entity.ImageUrl = SafeImage(input.ImageUrl); entity.Icon = icon; entity.SortOrder = input.SortOrder; entity.IsActive = input.IsActive; Touch(entity, id is null);
         foreach (var tr in input.Translations) { var target = entity.Translations.FirstOrDefault(x => x.Locale == tr.Locale); if (target is null) { target = new() { Locale = tr.Locale }; entity.Translations.Add(target); } target.Name = tr.Name.Trim(); target.Description = tr.Description; }
         foreach (var old in entity.Attributes.Where(a => input.Attributes.All(i => i.AttributeId != a.AttributeId)).ToList()) { db.Remove(old); entity.Attributes.Remove(old); }
         foreach (var a in input.Attributes) { var target = entity.Attributes.FirstOrDefault(x => x.AttributeId == a.AttributeId); if (target is null) { target = new() { AttributeId = a.AttributeId }; entity.Attributes.Add(target); } target.IsRequired = a.IsRequired; target.IsFilterable = a.IsFilterable; target.IsComparable = a.IsComparable; target.ShowInSpecs = a.ShowInSpecs; target.IsVariantAxis = a.IsVariantAxis; target.SortOrder = a.SortOrder; target.GroupName = a.GroupName; }
         if (id is null) db.Categories.Add(entity);
         await db.SaveChangesAsync(ct); if(transaction is not null)await transaction.CommitAsync(ct); return entity.Id;
+    }
+
+    public async Task DeleteCategoryAsync(string id,string version,CancellationToken ct)
+    {
+        if(string.IsNullOrWhiteSpace(id)||id.Length>64)throw new BusinessException("not_found","Category was not found.");
+        await using var transaction=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
+        var category=await db.Categories.SingleOrDefaultAsync(c=>c.Id==id,ct)??throw new BusinessException("not_found","Category was not found.");
+        CatalogRules.Version(category.Version,version);
+        var children=await db.Categories.CountAsync(c=>c.ParentId==id,ct);
+        var products=await db.Products.CountAsync(p=>p.CategoryId==id,ct);
+        if(children>0||products>0)
+        {
+            var childNames = await db.Categories.Where(c => c.ParentId == id)
+                .Join(db.Categories.Include(c => c.Translations), cc => cc.Id, c => c.Id, (cc, c) => c.Translations.FirstOrDefault(t => t.Locale == "fa")!.Name ?? c.Slug)
+                .Distinct().Take(5).ToListAsync(ct);
+            var productNames = await db.Products.Where(p => p.CategoryId == id)
+                .Join(db.Products.Include(p => p.Translations), pp => pp.Id, p => p.Id, (pp, p) => p.Translations.FirstOrDefault(t => t.Locale == "fa")!.Name ?? p.Slug)
+                .Distinct().Take(5).ToListAsync(ct);
+            var details = new List<string>();
+            if (childNames.Count > 0) details.Add($"زیردسته‌ها: {string.Join("، ", childNames)}");
+            if (productNames.Count > 0) details.Add($"کالاها: {string.Join("، ", productNames)}");
+            var detailText = details.Count > 0 ? $" ({string.Join(" | ", details)})" : "";
+            throw new BusinessException("category_in_use",$"این دسته‌بندی دارای {products} کالا و {children} زیردسته وابسته است و پیش از حذف باید منتقل یا بایگانی شوند.{detailText}");
+        }
+        db.Categories.Remove(category);await db.SaveChangesAsync(ct);await transaction.CommitAsync(ct);
+    }
+
+    public async Task DeleteAttributeAsync(string id,string version,CancellationToken ct)
+    {
+        if(string.IsNullOrWhiteSpace(id)||id.Length>64)throw new BusinessException("not_found","Attribute was not found.");
+        await using var transaction=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
+        var attribute=await db.AttributeDefinitions.SingleOrDefaultAsync(a=>a.Id==id,ct)??throw new BusinessException("not_found","Attribute was not found.");
+        CatalogRules.Version(attribute.Version,version);
+        var categories=await db.CategoryAttributes.CountAsync(a=>a.AttributeId==id,ct);
+        var products=await db.Set<ProductAttributeValue>().CountAsync(a=>a.AttributeId==id,ct);
+        var variants=await db.Set<VariantAttributeValue>().CountAsync(a=>a.AttributeId==id,ct);
+        if(categories>0||products>0||variants>0)
+        {
+            var categoryNames = await db.CategoryAttributes.Where(a => a.AttributeId == id)
+                .Join(db.Categories.Include(c => c.Translations), ca => ca.CategoryId, c => c.Id, (ca, c) => c.Translations.FirstOrDefault(t => t.Locale == "fa")!.Name ?? c.Slug)
+                .Distinct().Take(5).ToListAsync(ct);
+            var productNames = await db.Set<ProductAttributeValue>().Where(a => a.AttributeId == id)
+                .Join(db.Products.Include(p => p.Translations), pav => pav.ProductId, p => p.Id, (pav, p) => p.Translations.FirstOrDefault(t => t.Locale == "fa")!.Name ?? p.Slug)
+                .Distinct().Take(5).ToListAsync(ct);
+            var detailsList = new List<string>();
+            if (categoryNames.Count > 0) detailsList.Add($"دسته‌های «{string.Join("، ", categoryNames)}»");
+            if (productNames.Count > 0) detailsList.Add($"کالاهای «{string.Join("، ", productNames)}»");
+            var usageText = detailsList.Count > 0 ? " در " + string.Join(" و ", detailsList) : "";
+            throw new BusinessException("attribute_delete_in_use", $"این ویژگی{usageText} استفاده شده است ({categories} دسته، {products} کالا و {variants} تنوع). ابتدا محل‌های استفاده را حذف یا جابه‌جا کنید.");
+        }
+        db.AttributeDefinitions.Remove(attribute);await db.SaveChangesAsync(ct);await transaction.CommitAsync(ct);
     }
 
     public async Task<string> SaveAttributeAsync(string? id, AttributeInput input, CancellationToken ct)
@@ -177,6 +238,8 @@ public sealed partial class CatalogService(CatalogDbContext db, IInventoryReader
         if (id is not null) CatalogRules.Version(entity.Version, input.Version);
         if(entity.ArchivedAt is not null)throw new BusinessException("product_archived","Restore the product before editing it.");
         if(input.IsDigital&&entity.Variants.Any(v=>v.UsedInspectionId!=null))throw new BusinessException("used_item_digital_conflict","A used physical SKU cannot become a digital product.");
+        ValidatePolicy(input.ReturnPolicyFa, input.ReturnPolicyEn, input.InsuranceFa, input.InsuranceEn);
+        entity.ReturnPolicyFa = input.ReturnPolicyFa ?? entity.ReturnPolicyFa; entity.ReturnPolicyEn = input.ReturnPolicyEn ?? entity.ReturnPolicyEn; entity.InsuranceFa = input.InsuranceFa ?? entity.InsuranceFa; entity.InsuranceEn = input.InsuranceEn ?? entity.InsuranceEn;
         entity.CategoryId = input.CategoryId; entity.BrandId = input.BrandId; entity.Slug = input.Slug; entity.Status = input.Status; entity.IsDigital = input.IsDigital; entity.Featured = input.Featured; Touch(entity, id is null);
         foreach (var tr in input.Translations) { var target = entity.Translations.FirstOrDefault(x => x.Locale == tr.Locale); if (target is null) { target = new() { Locale = tr.Locale }; entity.Translations.Add(target); } target.Name = tr.Name.Trim(); target.Description = tr.Description; target.Badge = tr.Badge; }
         foreach (var old in entity.Attributes.Where(v => input.Attributes.All(i => i.AttributeId != v.AttributeId)).ToList()) { db.Remove(old); entity.Attributes.Remove(old); }
@@ -194,6 +257,7 @@ public sealed partial class CatalogService(CatalogDbContext db, IInventoryReader
             var price = CatalogRules.Money(v.PriceRial); var compare = v.CompareAtRial is null ? (long?)null : CatalogRules.Money(v.CompareAtRial);
             if (compare < price) throw new BusinessException("invalid_compare_price", "Reference price must be at least the current price.");
             if (!isNew && price != target.PriceRial) { var history = new PriceHistory { VariantId = target.Id, OldPrice = target.PriceRial, NewPrice = price, ChangedBy = actorId }; Touch(history, true); db.PriceHistory.Add(history); }
+            ValidatePolicy(v.InsuranceFa, v.InsuranceEn); target.InsuranceFa = v.InsuranceFa ?? target.InsuranceFa; target.InsuranceEn = v.InsuranceEn ?? target.InsuranceEn;
             target.Sku = v.Sku.Trim().ToUpperInvariant(); target.PriceRial = price; target.CompareAtPriceRial = compare; target.Color = v.Color; target.ColorNameFa = v.ColorNameFa; target.ColorNameEn = v.ColorNameEn; target.LabelFa = v.LabelFa; target.LabelEn = v.LabelEn; target.WarrantyFa = v.WarrantyFa; target.WarrantyEn = v.WarrantyEn; target.IsActive = v.IsActive; Touch(target, isNew);
             foreach (var old in target.Attributes.Where(a => v.Attributes.All(i => i.AttributeId != a.AttributeId)).ToList()) { db.Remove(old); target.Attributes.Remove(old); }
             foreach (var a in v.Attributes) { var item = target.Attributes.FirstOrDefault(x => x.AttributeId == a.AttributeId); if (item is null) { item = new() { AttributeId = a.AttributeId }; target.Attributes.Add(item); } item.ValueTextFa = a.TextFa; item.ValueTextEn = a.TextEn; item.ValueNumber = a.Number; item.ValueBool = a.Bool; item.ValueOptionId = a.OptionId; }
@@ -239,6 +303,13 @@ public sealed partial class CatalogService(CatalogDbContext db, IInventoryReader
     {
         if (!PublicImageUrlRules.IsValid(url)) throw new BusinessException("invalid_image_url", "Use an issued public image path, a bundled product image or an HTTPS image URL without credentials or a fragment.");
         return url;
+    }
+    private static string? Iconify(string? value)
+    {
+        if(string.IsNullOrWhiteSpace(value))return null;
+        value=value.Trim();
+        if(value.Length>120||!System.Text.RegularExpressions.Regex.IsMatch(value,"^[a-z0-9-]+:[a-z0-9-]+$",System.Text.RegularExpressions.RegexOptions.CultureInvariant))throw new BusinessException("invalid_category_icon","Choose a valid Iconify icon.");
+        return value;
     }
 
     public async Task SeedAsync(string seedPath, CancellationToken ct)

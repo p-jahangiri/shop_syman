@@ -1,6 +1,9 @@
 import type { NextConfig } from 'next';
 import path from 'node:path';
 const config: NextConfig = {
+  experimental: {
+    agentUpgrade: false,
+  },
   output: 'standalone',
   transpilePackages: ['@sayman/web-shared'],
   // A separate artifact lets QA run without replacing the current local server.

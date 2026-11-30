@@ -1,5 +1,6 @@
 using System.Globalization;
 using Shop.Modules.Catalog.Application;
+using Shop.Modules.Catalog.Infrastructure;
 using Shop.Modules.Cms;
 using Shop.SharedKernel;
 
@@ -13,6 +14,10 @@ internal static class PublicStorefrontEndpoints
             var site = await cms.ReadAsync("site", locale, ct);
             var data = metadata ?? await catalog.ReadAsync(locale, ct, !SiteAppearanceRules.ShowUsedProducts(site));
             if (site.Count == 0) throw new BusinessException("content_unpublished", "Storefront content has not been published.");
+            var returns = await cms.ReadAsync(CategoryReturnGuidance.DocumentKey, locale, ct);
+            site.Remove("categoryReturnGuidance");
+            if (returns["items"] is System.Text.Json.Nodes.JsonArray { Count: > 0 } items)
+                site["categoryReturnGuidance"] = items.DeepClone();
             var auth = await cms.ReadAsync("auth", "fa", ct);
             CustomerAuthSettingsRules.ApplyEffective(auth, await sms.CustomerLoginAvailableAsync(ct));
             var methods = await purchasing.MethodsAsync(locale, ct);
@@ -25,6 +30,11 @@ internal static class PublicStorefrontEndpoints
         publicCatalog.AddEndpointFilter(async (context, next) => { context.HttpContext.Response.Headers.CacheControl = "no-store"; return await InputValidation.Filter(context, next); });
         publicCatalog.MapOfflineCatalog();
         publicCatalog.MapCatalogSitemap();
+        publicCatalog.MapPost("/interaction", async (string locale, CatalogInteractionInput input, HttpContext http, CatalogAnalytics analytics, IConfiguration config, CancellationToken ct) => {
+            CheckLocale(locale);
+            if (!(config.GetSection("Cors:Origins").Get<string[]>() ?? []).Contains(http.Request.Headers.Origin.ToString(), StringComparer.Ordinal)) return Results.StatusCode(403);
+            await analytics.RecordAsync(input, ct); return Results.NoContent();
+        }).RequireRateLimiting("support").WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(4096));
         publicCatalog.MapPost("/search", async (string locale, CatalogSearchInput input, ICatalogService catalog, ContentService cms, CancellationToken ct) => {
             CatalogSearchQuery.Create(input);
             var (condition, hideUsed) = await PublicCatalogCondition(locale, input.Condition, cms, ct);

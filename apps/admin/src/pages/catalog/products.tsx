@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { WarrantyLibraryEditor } from '../../features/catalog/warranty-library-editor';
 import { useQuery } from '@tanstack/react-query';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -14,9 +15,9 @@ import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
 import {
-  Archive,
   ArchiveRestore,
   Banknote,
+  Copy,
   Download,
   History,
   Pencil,
@@ -25,6 +26,7 @@ import {
   Rows3,
   Settings2,
   Warehouse,
+  Trash2,
 } from 'lucide-react';
 import { api } from '../../api/api';
 import { PriceHistory } from './price-history';
@@ -75,6 +77,7 @@ const ProductFormSettings = lazy(() =>
 );
 
 type CatalogColumn = ProductColumn | 'actions';
+type EditorRequest = { kind: 'new' } | { kind: 'edit' | 'copy'; id: string };
 const tabs = ['Published', 'Draft', 'Hidden', 'archived'] as const;
 const lastChange = new Intl.DateTimeFormat('fa-IR', {
   calendar: 'persian',
@@ -336,6 +339,7 @@ export function ProductsPage({
   plans,
   writable,
   viewerId,
+  contentWritable = false,
   onInventory,
 }: {
   data: Catalog;
@@ -343,15 +347,18 @@ export function ProductsPage({
   plans: ChequePlan[];
   writable: boolean;
   viewerId: string;
+  contentWritable?: boolean;
   onInventory?: () => void;
 }) {
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState(initialWorkspaceFilters);
   const [searchError, setSearchError] = useState('');
-  const [editing, setEditing] = useState<string | null | undefined>();
+  const [editing, setEditing] = useState<EditorRequest | null>(null);
+  const [copiedProductId, setCopiedProductId] = useState<string | null>(null);
   const [history, setHistory] = useState<{ id: string; name: string } | null>(null);
   const [archive, setArchive] = useState<WorkspaceProductRow | null>(null);
   const [settings, setSettings] = useState(false);
+  const [warranties, setWarranties] = useState(false);
   const [pricing, setPricing] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [view, setView] = useState(() => readCatalogView(viewerId));
@@ -476,7 +483,7 @@ export function ProductsPage({
               startIcon={<Plus size={18} />}
               variant="contained"
               disabled={command.blocked}
-              onClick={() => setEditing(null)}
+              onClick={() => setEditing({ kind: 'new' })}
             >
               افزودن کالا
             </Button>
@@ -492,6 +499,15 @@ export function ProductsPage({
               مدیریت فیلدها
             </Button>
           )}
+          {writable && (
+            <Button
+              variant="outlined"
+              disabled={command.blocked}
+              onClick={() => setWarranties(true)}
+            >
+              الگوهای گارانتی
+            </Button>
+          )}
           {onInventory && (
             <Button
               startIcon={<Warehouse size={17} />}
@@ -505,6 +521,27 @@ export function ProductsPage({
         </Stack>
       </Stack>
       {command.error instanceof Error && <Alert severity="error">{command.error.message}</Alert>}
+      {copiedProductId && (
+        <Alert
+          severity="success"
+          action={
+            <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap' }}>
+              <Button
+                disabled={!writable || command.blocked}
+                onClick={() => {
+                  setEditing({ kind: 'edit', id: copiedProductId });
+                  setCopiedProductId(null);
+                }}
+              >
+                بازکردن پیش‌نویس
+              </Button>
+              <Button onClick={() => setCopiedProductId(null)}>بستن پیام</Button>
+            </Stack>
+          }
+        >
+          کالای مشابه به‌صورت پیش‌نویس ثبت شد.
+        </Alert>
+      )}
       {command.attempt?.phase === 'unknown' && (
         <Alert
           severity="warning"
@@ -657,7 +694,7 @@ export function ProductsPage({
               startIcon={<Pencil size={15} />}
               disabled={command.blocked}
               aria-label={'ویرایش ' + nameOfRow(row)}
-              onClick={() => setEditing(row.id)}
+              onClick={() => setEditing({ kind: 'edit', id: row.id })}
             >
               ویرایش
             </Button>
@@ -684,9 +721,16 @@ export function ProductsPage({
           ...(writable
             ? [
                 {
+                  key: 'copy',
+                  label: 'ساخت کالای مشابه',
+                  icon: <Copy size={17} />,
+                  disabled: command.blocked,
+                  onClick: () => setEditing({ kind: 'copy', id: row.id }),
+                },
+                {
                   key: 'archive',
-                  label: row.archived ? 'بازگردانی به پیش‌نویس' : 'بایگانی کالا',
-                  icon: row.archived ? <ArchiveRestore size={17} /> : <Archive size={17} />,
+                  label: row.archived ? 'بازگردانی به پیش‌نویس' : 'حذف کالا',
+                  icon: row.archived ? <ArchiveRestore size={17} /> : <Trash2 size={17} />,
                   danger: !row.archived,
                   disabled: command.blocked,
                   onClick: () => setArchive(row),
@@ -707,17 +751,19 @@ export function ProductsPage({
           </Dialog>
         }
       >
-        {editing !== undefined && writable && (
+        {editing && writable && (
           <WorkspaceEditor
-            key={editing ?? 'new'}
-            id={editing}
+            key={editing.kind === 'new' ? 'new' : editing.kind + '-' + editing.id}
+            request={editing}
             data={data}
             methods={methods}
             plans={plans}
             viewerId={viewerId}
-            onClose={() => setEditing(undefined)}
-            onSaved={() => {
-              setEditing(undefined);
+            contentWritable={contentWritable}
+            onClose={() => setEditing(null)}
+            onSaved={(id) => {
+              if (editing.kind === 'copy') setCopiedProductId(id);
+              setEditing(null);
               void query.refetch();
             }}
           />
@@ -729,6 +775,9 @@ export function ProductsPage({
           <ProductFormSettings data={data} viewerId={viewerId} onClose={() => setSettings(false)} />
         )}
       </Suspense>
+      {warranties && writable && (
+        <WarrantyLibraryEditor categories={data.categories} onClose={() => setWarranties(false)} />
+      )}
       {history && (
         <Dialog open fullWidth maxWidth="lg" onClose={() => setHistory(null)}>
           <DialogTitle>تاریخچهٔ قیمت کالا</DialogTitle>
@@ -783,17 +832,19 @@ export function ProductsPage({
   );
 }
 function WorkspaceEditor({
-  id,
+  request,
   ...props
 }: {
-  id: string | null;
+  request: EditorRequest;
   data: Catalog;
   methods: PurchaseMethod[];
   plans: ChequePlan[];
   viewerId: string;
+  contentWritable?: boolean;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (productId: string) => void;
 }) {
+  const id = request.kind === 'new' ? null : request.id;
   const detail = useQuery({
     queryKey: ['admin', 'product-workspace-detail', id],
     queryFn: async ({ signal }) =>
@@ -806,7 +857,10 @@ function WorkspaceEditor({
     refetchOnWindowFocus: false,
     retry: false,
   });
-  if (id !== null && (detail.isPending || detail.error || detail.data?.archived))
+  if (
+    id !== null &&
+    (detail.isPending || detail.error || (request.kind === 'edit' && detail.data?.archived))
+  )
     return (
       <Dialog open maxWidth="sm" onClose={props.onClose}>
         <DialogTitle>دریافت جزئیات کالا</DialogTitle>
@@ -825,5 +879,9 @@ function WorkspaceEditor({
         </DialogActions>
       </Dialog>
     );
-  return <ProductEditor {...props} item={detail.data?.product} videos={detail.data?.videos} />;
+  return request.kind === 'copy' ? (
+    <ProductEditor {...props} copyFrom={detail.data?.product} />
+  ) : (
+    <ProductEditor {...props} item={detail.data?.product} videos={detail.data?.videos} />
+  );
 }

@@ -65,6 +65,25 @@ export function UsedConditionReport({
           {fa ? condition.notesFa : condition.notesEn}
         </p>
       )}
+      {condition.videoUrl && (
+        <div className="used-condition-video">
+          <p>{fa ? 'ویدیوی بررسی همین دستگاه' : 'Inspection video for this unit'}</p>
+          <video
+            controls
+            playsInline
+            preload="none"
+            src={
+              condition.videoUrl.startsWith('/')
+                ? mediaPrefix + condition.videoUrl
+                : condition.videoUrl
+            }
+            aria-label={fa ? 'ویدیوی بررسی دستگاه' : 'Unit inspection video'}
+            style={{ width: '100%', maxHeight: 400 }}
+          >
+            <track kind="captions" />
+          </video>
+        </div>
+      )}
       {!!condition.photos?.length && (
         <UsedConditionGallery
           key={condition.inspectionId}

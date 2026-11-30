@@ -22,6 +22,11 @@ import {
 } from '@sayman/web-shared/lib/catalog/used-condition-contract.ts';
 import { UsedConditionReport } from '@sayman/web-shared/components/catalog/used-condition';
 import { adminViewRevision } from '../../auth/admin-view-authority';
+import Dialog from '@mui/material/Dialog';
+import DialogContent from '@mui/material/DialogContent';
+import DialogTitle from '@mui/material/DialogTitle';
+import IconButton from '@mui/material/IconButton';
+import { X } from 'lucide-react';
 type Command = { id: string; input: ReturnType<typeof usedInput.parse> };
 const names = {
   unknown: 'نامشخص',
@@ -52,8 +57,10 @@ export function UsedItemsPage({
   viewerId,
   onProducts,
   onInventory,
+  appearanceWritable = false,
 }: {
   writable: boolean;
+  appearanceWritable?: boolean;
   viewerId: string;
   onProducts: () => void;
   onInventory?: () => void;
@@ -65,6 +72,31 @@ export function UsedItemsPage({
     [revision, setRevision] = useState(0),
     [saved, setSaved] = useState(false);
   const client = useQueryClient();
+  const siteQuery = useQuery({
+    queryKey: ['admin', 'used-visibility'],
+    enabled: appearanceWritable,
+    queryFn: ({ signal }) =>
+      api<{ version: string; enabled: boolean }>('/admin/content/used-visibility', { signal }),
+  });
+  const showUsedInStore = siteQuery.data?.enabled;
+  const [togglePending, setTogglePending] = useState(false);
+  const [visibilityError, setVisibilityError] = useState<unknown>();
+  async function toggleStoreVisibility() {
+    if (!siteQuery.data || togglePending || !appearanceWritable) return;
+    setTogglePending(true);
+    setVisibilityError(undefined);
+    try {
+      await api('/admin/content/used-visibility', {
+        method: 'PUT',
+        body: JSON.stringify({ enabled: !siteQuery.data.enabled, version: siteQuery.data.version }),
+      });
+      await client.invalidateQueries({ queryKey: ['admin'] });
+    } catch (error) {
+      setVisibilityError(error);
+    } finally {
+      setTogglePending(false);
+    }
+  }
   const list = useQuery({
     queryKey: ['admin', 'used-choices', viewerId, query, reported],
     queryFn: async ({ signal }) => {
@@ -107,6 +139,48 @@ export function UsedItemsPage({
           )}
         </div>
       </div>
+      {appearanceWritable && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '12px 16px',
+            background: 'var(--surface-soft)',
+            border: '1px solid var(--border)',
+            borderRadius: '8px',
+            margin: '12px 0',
+            flexWrap: 'wrap',
+            gap: '10px',
+          }}
+        >
+          <div>
+            <strong>نمایش کالاهای کارکرده در فروشگاه: </strong>
+            <span>
+              {showUsedInStore === undefined
+                ? 'در حال دریافت وضعیت منتشرشده…'
+                : showUsedInStore
+                  ? 'فعال (کالاهای کارکرده در فروشگاه و فیلترهای سایت نمایش داده می‌شوند)'
+                  : 'مخفی (کالاهای کارکرده از فروشگاه برداشته شده و در دسترس مشتریان نیست)'}
+            </span>
+          </div>
+          <button
+            type="button"
+            className={showUsedInStore ? undefined : 'primary'}
+            disabled={
+              togglePending || !appearanceWritable || !siteQuery.data || siteQuery.isFetching
+            }
+            onClick={toggleStoreVisibility}
+          >
+            {togglePending
+              ? 'در حال تغییر…'
+              : showUsedInStore
+                ? 'مخفی کردن از فروشگاه'
+                : 'فعال‌سازی نمایش در فروشگاه'}
+          </button>
+        </div>
+      )}
+      <ErrorBox error={visibilityError || siteQuery.error} />
       <details className="notice">
         <summary>راهنمای ثبت تا فروش</summary>
         <ol>
@@ -233,16 +307,37 @@ export function UsedItemsPage({
       )}
       {selected && detail.isPending && <Busy />}
       {selected && detail.data && (
-        <InspectionEditor
-          key={`${viewerId}:${detail.data.variantId}:${detail.data.variantVersion}:${revision}`}
-          detail={detail.data}
-          writable={writable}
-          onReload={(wasSaved) => {
-            setSaved(wasSaved);
-            void detail.refetch().then(() => setRevision((v) => v + 1));
-            void client.invalidateQueries({ queryKey: ['admin', 'used-choices'] });
-          }}
-        />
+        <Dialog
+          open
+          fullWidth
+          maxWidth="lg"
+          className="used-inspection-dialog"
+          aria-labelledby="used-inspection-title"
+          onClose={() => setSelected('')}
+        >
+          <DialogTitle
+            id="used-inspection-title"
+            sx={{ display: 'flex', alignItems: 'center', gap: 1 }}
+          >
+            گزارش سلامت دستگاه
+            <span style={{ flex: 1 }} />
+            <IconButton aria-label="بستن گزارش" onClick={() => setSelected('')}>
+              <X aria-hidden="true" />
+            </IconButton>
+          </DialogTitle>
+          <DialogContent dividers>
+            <InspectionEditor
+              key={`${viewerId}:${detail.data.variantId}:${detail.data.variantVersion}:${revision}`}
+              detail={detail.data}
+              writable={writable}
+              onReload={(wasSaved) => {
+                setSaved(wasSaved);
+                void detail.refetch().then(() => setRevision((v) => v + 1));
+                void client.invalidateQueries({ queryKey: ['admin', 'used-choices'] });
+              }}
+            />
+          </DialogContent>
+        </Dialog>
       )}
     </section>
   );
@@ -276,6 +371,31 @@ function InspectionEditor({
   const [inspected, setInspected] = useState(facts.inspectedAt.slice(0, 16));
   const [kind, setKind] = useState<keyof typeof checks>('phone');
   const [submitted, setSubmitted] = useState(false);
+  const [customKey, setCustomKey] = useState('');
+  const [customVal, setCustomVal] = useState('');
+  const [videoUrl, setVideoUrl] = useState(facts.videoUrl ?? '');
+
+  const updatePercent = (val: string) => {
+    setPercent(val);
+    const num = Number(val);
+    if (val !== '' && Number.isInteger(num) && num >= 0 && num <= 100) {
+      editFacts((v) => ({ ...v, batteryState: 'measured' }));
+    }
+  };
+
+  const addFactToNotes = (title: string, val: string) => {
+    if (!title.trim() || !val.trim()) return;
+    const entry = `• ${title.trim()}: ${val.trim()}`;
+    if ((facts.notesFa + '\n' + entry).length > 2000) {
+      setError(new Error('یادداشت گزارش حداکثر ۲۰۰۰ نویسه است.'));
+      return;
+    }
+    editFacts((old) => ({
+      ...old,
+      notesFa: old.notesFa ? `${old.notesFa}\n${entry}` : entry,
+    }));
+  };
+
   const batteryInvalid =
     submitted &&
     facts.batteryState === 'measured' &&
@@ -356,6 +476,7 @@ function InspectionEditor({
         variantVersion: detail.variantVersion,
         inspection: {
           ...facts,
+          ...(videoUrl.trim() ? { videoUrl: videoUrl.trim() } : { videoUrl: undefined }),
           ...(photos ? { photos } : {}),
           inspectionId: crypto.randomUUID().replaceAll('-', ''),
           inspectedAt: inspectedTime.toISOString(),
@@ -392,10 +513,15 @@ function InspectionEditor({
     );
   }
   return (
-    <div>
+    <div className="used-inspection-editor">
       <h3>
         <bdi>{detail.sku}</bdi>
       </h3>
+      <p className="notice">
+        هر ثبت، یک نسخهٔ مستقل و غیرقابل‌ویرایش از گزارش همین SKU می‌سازد. برای افزودن مشخصات سلامت
+        اختصاصی (برای نمونه سلامت گرافیک، وضعیت Face ID یا شمار چرخهٔ باتری)، ویژگیِ نوع‌دار را برای
+        دستهٔ کالا تعریف کنید؛ مقدار آن روی همان SKU ثبت و کنار مشخصات کالا نمایش داده می‌شود.
+      </p>
       <UsedConditionReport condition={detail.inspection ?? undefined} mediaPrefix="/api" />
       <ErrorBox error={error} />
       {uncertain && (
@@ -447,29 +573,146 @@ function InspectionEditor({
         <div className="form-grid">
           {select('technicalState', 'وضعیت فنی', ['unknown', 'passed', 'needsRepair'])}
           {select('batteryState', 'وضعیت باتری', ['unknown', 'notApplicable', 'measured'])}
-          {facts.batteryState === 'measured' && (
-            <Field
-              label="سلامت باتری"
-              hint="درصد اندازه‌گیری‌شدهٔ همین دستگاه"
-              error={batteryInvalid ? 'یک عدد صحیح از ۰ تا ۱۰۰ وارد کنید.' : undefined}
-            >
-              <input
-                id="used-battery-percent"
-                type="number"
-                min={0}
-                max={100}
-                step={1}
-                value={percent}
-                onChange={(e) => {
-                  if (!disabled && !uploads.isBusy()) setPercent(e.target.value);
+          <Field
+            label="درصد سلامت باتری (آیفون / لپ‌تاپ)"
+            hint="با وارد کردن عدد، وضعیت باتری خودکار فعال می‌شود"
+            error={batteryInvalid ? 'یک عدد صحیح از ۰ تا ۱۰۰ وارد کنید.' : undefined}
+          >
+            <input
+              id="used-battery-percent"
+              type="number"
+              min={0}
+              max={100}
+              step={1}
+              placeholder="مثال: ۸۸"
+              value={percent}
+              onChange={(e) => {
+                if (!disabled && !uploads.isBusy()) updatePercent(e.target.value);
+              }}
+            />
+            <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', marginTop: '6px' }}>
+              {[100, 95, 90, 85, 80].map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  className={percent === String(p) ? 'primary' : undefined}
+                  style={{ padding: '2px 8px', fontSize: '0.78rem' }}
+                  onClick={() => updatePercent(String(p))}
+                >
+                  {p}٪
+                </button>
+              ))}
+              <button
+                type="button"
+                style={{ padding: '2px 8px', fontSize: '0.78rem' }}
+                onClick={() => {
+                  setPercent('');
+                  editFacts((v) => ({ ...v, batteryState: 'unknown', batteryHealthPercent: null }));
                 }}
-              />
-            </Field>
-          )}
+              >
+                پاک کردن
+              </button>
+            </div>
+          </Field>
           {select('screenState', 'وضعیت صفحه', ['unknown', 'intact', 'worn', 'damaged'])}
           {select('bodyState', 'وضعیت بدنه', ['unknown', 'intact', 'worn', 'damaged'])}
           {select('repairState', 'سابقهٔ تعمیر', ['unknown', 'noKnownRepair', 'repaired'])}
         </div>
+
+        <div
+          style={{
+            margin: '16px 0',
+            padding: '14px',
+            background: 'var(--surface-soft)',
+            borderRadius: '8px',
+            border: '1px solid var(--border)',
+            color: 'var(--foreground)',
+          }}
+        >
+          <h4 style={{ margin: '0 0 8px 0', fontSize: '0.95rem' }}>
+            بررسی‌های تکمیلی و فیلدهای سفارشی دستگاه
+          </h4>
+          <p style={{ margin: '0 0 10px 0', fontSize: '0.85rem', color: 'var(--muted)' }}>
+            روی هر مورد کلیک کنید یا فیلد دلخواه خود (سلامت گرافیک، Face ID و...) را با مقدار ثبت
+            نمایید:
+          </p>
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px' }}>
+            {[
+              ['Face ID / اثر انگشت', 'سالم و فعال'],
+              ['سلامت گرافیک و پردازنده', 'تست استرس موفق بدون افت توان'],
+              ['وضعیت رجیستری', 'سامانه همتا و انتقال مالکیت فوری'],
+              ['لوازم و کارتن', 'دارای جعبه، شارژر و کابل فابریک'],
+              ['صفحه‌نمایش', 'فابریک و بدون خط، لکه یا تعویض'],
+              ['دوربین', 'لنزها و سنسور کاملاً سالم'],
+            ].map(([fTitle, fVal]) => (
+              <button
+                key={fTitle}
+                type="button"
+                style={{ fontSize: '0.8rem', padding: '4px 8px' }}
+                onClick={() => addFactToNotes(fTitle, fVal)}
+              >
+                + {fTitle}: {fVal}
+              </button>
+            ))}
+          </div>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <input
+              style={{ flex: 1, minWidth: '150px' }}
+              placeholder="عنوان فیلد (مثلاً سلامت نمایشگر یا پارت‌نامبر)"
+              value={customKey}
+              onChange={(e) => setCustomKey(e.target.value)}
+            />
+            <input
+              style={{ flex: 1, minWidth: '150px' }}
+              placeholder="مقدار بررسی (مثلاً بدون هاله و خط و خش)"
+              value={customVal}
+              onChange={(e) => setCustomVal(e.target.value)}
+            />
+            <button
+              type="button"
+              disabled={!customKey.trim() || !customVal.trim()}
+              onClick={() => {
+                addFactToNotes(customKey, customVal);
+                setCustomKey('');
+                setCustomVal('');
+              }}
+            >
+              افزودن به گزارش
+            </button>
+          </div>
+        </div>
+
+        <div
+          style={{
+            margin: '16px 0',
+            padding: '14px',
+            background: 'var(--surface-soft)',
+            borderRadius: '8px',
+            border: '1px solid var(--border)',
+            color: 'var(--foreground)',
+          }}
+        >
+          <h4 style={{ margin: '0 0 8px 0', fontSize: '0.95rem' }}>
+            ویدیوی بررسی و سلامت دستگاه (MP4 یا WebM)
+          </h4>
+          <p style={{ margin: '0 0 10px 0', fontSize: '0.85rem', color: 'var(--muted)' }}>
+            نشانی مستقیم فایل ویدیوی تست این دستگاه (یا ویدیو از بخش رسانه‌ها):
+          </p>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <input
+              style={{ flex: 2, minWidth: '220px' }}
+              dir="ltr"
+              placeholder="مثال: https://.../video.mp4 یا /media/videos/..."
+              aria-label="نشانی ویدیوی بررسی دستگاه"
+              value={videoUrl}
+              onChange={(e) => setVideoUrl(e.target.value)}
+            />
+            <button type="button" disabled={!videoUrl.trim()} onClick={() => setVideoUrl('')}>
+              پاک کردن ویدیو
+            </button>
+          </div>
+        </div>
+
         <div className="field">
           <PersianDateField
             label="زمان بررسی به UTC"
@@ -484,6 +727,7 @@ function InspectionEditor({
         <Field label="یادداشت عمومی فارسی">
           <textarea
             maxLength={2000}
+            rows={5}
             value={facts.notesFa}
             onChange={(e) => editFacts((v) => ({ ...v, notesFa: e.target.value }))}
           />
@@ -492,6 +736,7 @@ function InspectionEditor({
           <textarea
             dir="ltr"
             maxLength={2000}
+            rows={3}
             value={facts.notesEn}
             onChange={(e) => editFacts((v) => ({ ...v, notesEn: e.target.value }))}
           />
@@ -500,6 +745,10 @@ function InspectionEditor({
           این عکس‌ها عمومی و مخصوص همین دستگاه و همین نسخهٔ گزارش‌اند. IMEI، سریال، برچسب مشتری،
           اطلاعات حساب، چهره، آدرس و مدارک شخصی را قبل از بارگذاری از تصویر حذف کنید. حذف عکس از
           نسخهٔ تازه، عکس‌های ثبت‌شده در سفارش یا گزارش قبلی را تغییر نمی‌دهد.
+        </p>
+        <p className="notice">
+          برای ویدیوی همین دستگاه، از ویرایش کالا و بخش «ویدیوهای محصول» استفاده کنید و ویدیو را به
+          همین SKU وصل کنید. فقط MP4 یا WebM آماده و بررسی‌شده نمایش عمومی می‌گیرد.
         </p>
         <ImageEditor
           label="عکس‌های عمومی همین دستگاه"

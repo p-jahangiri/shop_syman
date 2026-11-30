@@ -42,6 +42,12 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.HasDefaultSchema("catalog");
+        foreach (var property in new[] { "ReturnPolicyFa", "ReturnPolicyEn", "InsuranceFa", "InsuranceEn" }) b.Entity<Product>().Property<string>(property).HasMaxLength(2000);
+        foreach (var property in new[] { "InsuranceFa", "InsuranceEn" }) b.Entity<ProductVariant>().Property<string>(property).HasMaxLength(2000);
+        foreach (var property in new[] { "ReturnPolicyFa", "ReturnPolicyEn" }) b.Entity<Brand>().Property<string>(property).HasMaxLength(2000);
+        b.Entity<CatalogInteraction>(e => { e.ToTable("Interactions"); e.HasKey(x => x.Id); e.Property(x => x.Id).HasMaxLength(32); e.Property(x => x.Kind).HasMaxLength(8); e.Property(x => x.ProductId).HasMaxLength(64); e.Property(x => x.Query).HasMaxLength(200); e.HasIndex(x => new { x.Kind, x.At, x.ProductId }); });
+        b.Entity<VariantDiscountV1>(e => { e.HasNoKey(); e.ToView("VariantDiscountsV1", "catalog"); e.Property(x => x.VariantId).HasMaxLength(64); e.Property(x => x.Ratio).HasColumnType("decimal(38,18)"); });
+        b.Entity<ProductSalesV1>(e => { e.HasNoKey(); e.ToView("ProductSalesV1", "sales"); e.Property(x => x.Name).HasMaxLength(250); e.Property(x => x.ProductId).HasMaxLength(64); e.Property(x => x.RevenueRial).HasColumnType("decimal(38,0)"); });
         UsedItemModel.Configure(b);
         ProductWorkspaceModel.Configure(b);
         PublicVideoModel.Configure(b);
@@ -53,6 +59,7 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
         b.Entity<CatalogMarketModelV1>(e=>{e.HasNoKey();e.ToView("MarketModelsV1","catalog");foreach(var name in new[]{"ModelId","CategoryId","BrandId"})e.Property(name).HasMaxLength(64);e.Property(x=>x.Slug).HasMaxLength(150);e.Property(x=>x.Brand).HasMaxLength(120);e.Property(x=>x.NameFa).HasMaxLength(250);e.Property(x=>x.NameEn).HasMaxLength(250);e.Property(x=>x.SearchFa).HasMaxLength(500);e.Property(x=>x.SearchEn).HasMaxLength(500);e.Property(x=>x.Version).HasColumnType("varbinary(8)");});
         b.Entity<Category>(e => {
             e.Property(x => x.Slug).HasMaxLength(150);
+            e.Property(x => x.Icon).HasMaxLength(120);
             e.HasIndex(x => x.Slug).IsUnique();
             e.HasOne<Category>().WithMany().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(x => x.Translations).WithOne().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Cascade);
