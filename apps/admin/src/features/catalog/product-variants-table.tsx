@@ -12,8 +12,10 @@ import Alert from '@mui/material/Alert';
 import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import MenuItem from '@mui/material/MenuItem';
-import { Plus, Copy, SlidersHorizontal, Trash2, WandSparkles } from 'lucide-react';
+import { Plus, Copy, Layers, SlidersHorizontal, Trash2, WandSparkles } from 'lucide-react';
+import { DynamicFieldCell } from '../../components/forms/dynamic-fields-form';
 import { FieldHelp } from '../../components/forms/field-help';
+import { useDynamicEntityWorkspace } from '../../hooks/use-dynamic-entity-workspace';
 import { normalizePersian } from '@sayman/web-shared/lib/shared/commerce.ts';
 import { adminStyleNonce } from '../../app/admin-style-nonce';
 import { ProductTextField } from './product-editor-fields';
@@ -102,6 +104,19 @@ export function ProductVariantsTable({
     null,
   );
   const [search, setSearch] = useState('');
+  const persistedVariants = useMemo(
+    () => rows.filter((row): row is ProductVariantDraft & { id: string } => Boolean(row.id)),
+    [rows],
+  );
+  const {
+    fields: dynamicFields,
+    hasDynamicFields,
+    valuesByRecord: dynamicValuesByRecord,
+    openDynamicDrawer,
+    drawerElement: dynamicDrawerElement,
+  } = useDynamicEntityWorkspace('product_variant', persistedVariants, (row) => row.id, {
+    writable: !disabled,
+  });
   const hasFieldErrors = Object.keys(errors).some((path) => path.startsWith('variants.'));
   const term = pricingOnly || hasFieldErrors ? '' : normalizePersian(search);
   const visibleRows = useMemo(
@@ -357,7 +372,11 @@ export function ProductVariantsTable({
                 htmlInput: {
                   inputMode: 'numeric',
                   dir: 'ltr',
-                  style: { textAlign: 'center', fontWeight: 700, color: percent ? '#d32f2f' : 'inherit' },
+                  style: {
+                    textAlign: 'center',
+                    fontWeight: 700,
+                    color: percent ? 'var(--danger)' : 'inherit',
+                  },
                   'aria-label': 'درصد تخفیف ' + p.row.sku,
                 },
               }}
@@ -418,6 +437,21 @@ export function ProductVariantsTable({
                 <SlidersHorizontal size={18} />
               </IconButton>
             </Tooltip>
+            {p.row.id && hasDynamicFields && (
+              <Tooltip title="فیلدهای پویا تنوع">
+                <IconButton
+                  aria-label={'فیلدهای پویا تنوع ' + (p.row.sku || p.row.labelFa)}
+                  onClick={() =>
+                    openDynamicDrawer(
+                      { ...p.row, id: p.row.id! },
+                      p.row.sku || p.row.labelFa || 'تنوع کالا',
+                    )
+                  }
+                >
+                  <Layers size={17} />
+                </IconButton>
+              </Tooltip>
+            )}
             <Tooltip title="کپی به تنوع جدید">
               <IconButton
                 disabled={disabled || full}
@@ -468,12 +502,42 @@ export function ProductVariantsTable({
             }
           : column;
       });
-    return configured.sort(
+    const dynamicCols: GridColDef<Row>[] = pricingOnly
+      ? []
+      : dynamicFields
+          .filter((df) => df.isActive && df.showInTable)
+          .sort((a, b) => a.sortOrder - b.sortOrder)
+          .map((df) => ({
+            field: `dyn_${df.fieldKey}`,
+            headerName: df.labelFa,
+            minWidth: 140,
+            sortable: false,
+            renderCell: (p) => (
+              <DynamicFieldCell
+                field={df}
+                value={p.row.id ? dynamicValuesByRecord[p.row.id]?.[df.fieldKey] : null}
+              />
+            ),
+          }));
+    const sorted = configured.sort(
       (a, b) =>
         (fields.find((f) => f.key === keys[a.field])?.sortOrder ?? 1001) -
         (fields.find((f) => f.key === keys[b.field])?.sortOrder ?? 1001),
     );
-  }, [fields, disabled, onChange, onEdit, pricingOnly, full, hasReference]);
+    return [...sorted, ...dynamicCols];
+  }, [
+    fields,
+    disabled,
+    onChange,
+    onEdit,
+    pricingOnly,
+    full,
+    hasReference,
+    dynamicFields,
+    hasDynamicFields,
+    dynamicValuesByRecord,
+    openDynamicDrawer,
+  ]);
   const pageSize = 8;
   const lastCardPage = Math.max(0, Math.ceil(visibleRows.length / pageSize) - 1);
   const page = Math.min(cardPage, lastCardPage);
@@ -894,6 +958,7 @@ export function ProductVariantsTable({
           </Stack>
         </Box>
       )}
+      {dynamicDrawerElement}
     </Stack>
   );
 }

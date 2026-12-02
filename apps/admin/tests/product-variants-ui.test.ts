@@ -42,6 +42,19 @@ function setup(compact = false, firstPrice = '900719925474099.1') {
       '@mui/x-data-grid': { DataGrid: 'DataGrid' },
       '../../app/admin-style-nonce': { adminStyleNonce: () => 'document-bound-nonce' },
       '../../components/forms/field-help': { FieldHelp: 'FieldHelp' },
+      '../../components/forms/dynamic-fields-form': { DynamicFieldCell: 'DynamicFieldCell' },
+      '../../hooks/use-dynamic-entity-workspace': (() => {
+        const stableWorkspace = {
+          fields: [],
+          hasDynamicFields: false,
+          valuesByRecord: {},
+          dynamicColumns: [],
+          openDynamicDrawer() {},
+          drawerElement: null,
+          reloadFields: async () => {},
+        };
+        return { useDynamicEntityWorkspace: () => stableWorkspace };
+      })(),
       './product-editor-fields': { ProductTextField: 'ProductTextField' },
       './product-editor-model': model,
       '@sayman/web-shared/lib/shared/commerce.ts': commerce,
