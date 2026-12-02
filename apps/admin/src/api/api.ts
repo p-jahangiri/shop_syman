@@ -52,10 +52,8 @@ const messages: Record<string, string> = {
   invalid_variant_axis: 'ویژگی چندگزینه‌ای نمی‌تواند محور یک تنوع مستقل باشد.',
   invalid_video: 'فایل MP4/WebM معتبر با کدک پشتیبانی‌شده، حداکثر۳۲مگابایت و۱۰دقیقه انتخاب کنید.',
   video_too_large: 'حجم ویدیو باید حداکثر۳۲مگابایت باشد.',
-  invalid_insurance_templates:
-    'متن، دسته‌های مرتبط و یکتایی پیش‌فرض بسته‌های بیمه را بررسی کنید.',
-  invalid_warranty_templates:
-    'متن، دسته‌های مرتبط و یکتایی پیش‌فرض الگوهای گارانتی را بررسی کنید.',
+  invalid_insurance_templates: 'متن، دسته‌های مرتبط و یکتایی پیش‌فرض بسته‌های بیمه را بررسی کنید.',
+  invalid_warranty_templates: 'متن، دسته‌های مرتبط و یکتایی پیش‌فرض الگوهای گارانتی را بررسی کنید.',
   invalid_product_videos: 'لینک مستقیم ویدیو و ارتباط آن با تنوع همین کالا را بررسی کنید.',
   video_not_ready: 'پردازش ویدیو کامل نشده است؛ فایل آماده را انتخاب کنید.',
   invalid_product_fields: 'فیلدهای مشخص‌شده را اصلاح کنید.',
@@ -85,6 +83,10 @@ const messages: Record<string, string> = {
   customer_login_continuity_conflict: customerLoginContinuityMessage,
   no_supported_login_method:
     'حداقل یک روش ورود را انتخاب کنید: ایمیل و رمز، نام کاربری و رمز یا کد پیامکی.',
+  invalid_staff_profile: 'نام کامل، شماره همراه و ایمیل معتبر را وارد کنید.',
+  staff_contact_conflict: 'این شماره همراه یا ایمیل به حساب دیگری متصل است.',
+  invalid_product_policy:
+    'متن مرجوعی و بیمه حداکثر ۲۰۰۰ نویسه است؛ فاصلهٔ ابتدا و انتهای متن را حذف کنید.',
   invalid_staff_account: 'نام کاربری، نام، رمز، ایمیل و نقش‌های انتخابی را بررسی کنید.',
   staff_username_conflict: 'این نام کاربری قبلاً ثبت شده است.',
   staff_creation_idempotency_conflict:
@@ -410,6 +412,14 @@ const messages: Record<string, string> = {
   media_busy: 'پردازش تصویر مشغول است؛ کمی بعد دوباره تلاش کنید.',
   image_not_ready: 'بررسی تصویر هنوز کامل نشده است.',
   incomplete_product: 'انتشار به تصویر، تنوع فعال و روش خرید نیاز دارد.',
+  invalid_dynamic_entity: 'بخش انتخاب‌شده برای فیلدهای پویا معتبر نیست.',
+  invalid_dynamic_field:
+    'کلید انگلیسی، عنوان، نوع، گزینه‌ها یا قوانین اعتبارسنجی فیلد را بررسی کنید.',
+  duplicate_dynamic_field: 'فیلدی با این کلید انگلیسی قبلاً برای این بخش ثبت شده است.',
+  invalid_dynamic_values: 'مقدار واردشده برای یکی از فیلدهای پویا با نوع یا قوانین آن سازگار نیست.',
+  corrupt_dynamic_json: 'ساختار JSON ذخیره‌شدهٔ این رکورد نامعتبر است.',
+  invalid_grid_key: 'شناسهٔ جدول برای ذخیرهٔ نما معتبر نیست.',
+  invalid_grid_layout: 'نام نمای جدول الزامی است (حداکثر ۱۰۰ نویسه).',
 };
 export async function api<T>(
   path: string,

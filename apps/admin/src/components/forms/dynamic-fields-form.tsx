@@ -40,6 +40,78 @@ function formatRialToTomanHint(value: unknown): string {
   }
 }
 
+export function validateDynamicValues(
+  fields: readonly DynamicFieldDefinition[],
+  values: Record<string, unknown>,
+): Record<string, string> {
+  const errors: Record<string, string> = {};
+  for (const field of fields) {
+    if (!field.isActive || !field.showInForm || field.readOnly) continue;
+    const v = parseFieldValidation(field.validationJson);
+    const raw = values[field.fieldKey];
+    const empty =
+      raw === null ||
+      raw === undefined ||
+      (typeof raw === 'string' && raw.trim() === '') ||
+      (Array.isArray(raw) && raw.length === 0);
+
+    if (v.required && empty) {
+      errors[field.fieldKey] = `تکمیل «${field.labelFa}» الزامی است.`;
+      continue;
+    }
+    if (empty) continue;
+
+    if (field.fieldType === 'text' || field.fieldType === 'textarea') {
+      const str = String(raw).trim();
+      if (v.minLength != null && str.length < v.minLength) {
+        errors[field.fieldKey] = `حداقل ${v.minLength} نویسه وارد کنید.`;
+      } else if (v.maxLength != null && str.length > v.maxLength) {
+        errors[field.fieldKey] = `حداکثر ${v.maxLength} نویسه مجاز است.`;
+      } else if (v.pattern) {
+        try {
+          if (!new RegExp(v.pattern).test(str)) {
+            errors[field.fieldKey] = 'قالب مقدار واردشده با الگوی تعریف‌شده مطابقت ندارد.';
+          }
+        } catch {
+          // Ignore invalid regex on client; server validates authoritatively.
+        }
+      }
+    } else if (field.fieldType === 'number') {
+      const num = Number(raw);
+      if (Number.isNaN(num)) {
+        errors[field.fieldKey] = 'عدد معتبر وارد کنید.';
+      } else {
+        if (v.min != null && num < v.min) errors[field.fieldKey] = `حداقل مقدار مجاز ${v.min} است.`;
+        if (v.max != null && num > v.max)
+          errors[field.fieldKey] = `حداکثر مقدار مجاز ${v.max} است.`;
+      }
+    } else if (field.fieldType === 'money_rial') {
+      const str = String(raw).trim();
+      if (!/^-?\d+$/.test(str)) {
+        errors[field.fieldKey] = 'مبلغ باید عدد صحیح به ریال باشد.';
+      } else {
+        const num = Number(str);
+        if (v.min != null && num < v.min) errors[field.fieldKey] = `مبلغ کمتر از حداقل مجاز است.`;
+        if (v.max != null && num > v.max) errors[field.fieldKey] = `مبلغ بیشتر از حداکثر مجاز است.`;
+      }
+    } else if (field.fieldType === 'url') {
+      try {
+        const parsed = new URL(String(raw).trim());
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          errors[field.fieldKey] = 'لینک باید با http:// یا https:// شروع شود.';
+        }
+      } catch {
+        errors[field.fieldKey] = 'نشانی لینک معتبر نیست.';
+      }
+    } else if (field.fieldType === 'color') {
+      if (!/^#[0-9a-f]{6}$/i.test(String(raw).trim())) {
+        errors[field.fieldKey] = 'کد رنگ باید ۶ رقمی باشد (مثال: #2563eb).';
+      }
+    }
+  }
+  return errors;
+}
+
 export function formatDynamicFieldDisplay(field: DynamicFieldDefinition, value: unknown): string {
   if (value === null || value === undefined || value === '') return '—';
   switch (field.fieldType) {
@@ -92,7 +164,7 @@ export function DynamicFieldCell({
             flexShrink: 0,
           }}
         />
-        <span dir="ltr" style={{ fontSize: '0.82rem' }}>
+        <span dir="ltr" style={{ fontSize: '0.82rem', fontFamily: 'monospace' }}>
           {value}
         </span>
       </Stack>
@@ -162,10 +234,21 @@ export function DynamicFieldsForm({
 
   if (!formFields.length) {
     return (
-      <Typography variant="body2" color="text.secondary">
-        هنوز فیلد پویایی برای این بخش تعریف نشده است. از بخش «ساختار و فیلدهای پویا» می‌توانید فیلد
-        جدید اضافه کنید.
-      </Typography>
+      <Box
+        sx={{
+          p: 2.5,
+          borderRadius: 2,
+          border: '1px dashed',
+          borderColor: 'divider',
+          textAlign: 'center',
+          color: 'text.secondary',
+        }}
+      >
+        <Typography variant="body2">
+          هنوز فیلد پویایی برای این بخش تعریف نشده است. از بخش «ساختار و فیلدهای پویا» می‌توانید
+          فیلد جدید اضافه کنید.
+        </Typography>
+      </Box>
     );
   }
 
@@ -174,17 +257,25 @@ export function DynamicFieldsForm({
   };
 
   return (
-    <Stack spacing={2.5}>
+    <Stack spacing={2}>
       {sections.map(([sectionKey, items]) => (
-        <Box key={sectionKey}>
-          {sections.length > 1 ? (
-            <Typography
-              variant="subtitle2"
-              sx={{ mb: 1.25, fontWeight: 700, color: 'text.secondary' }}
-            >
-              {SECTION_LABELS[sectionKey] ?? sectionKey}
-            </Typography>
-          ) : null}
+        <Box
+          key={sectionKey}
+          sx={{
+            p: 2,
+            borderRadius: 2,
+            border: '1px solid',
+            borderColor: 'divider',
+            bgcolor: 'background.paper',
+          }}
+        >
+          <Typography
+            variant="subtitle2"
+            sx={{ mb: 1.75, fontWeight: 700, color: 'text.secondary', display: 'flex', gap: 1 }}
+          >
+            <span>{SECTION_LABELS[sectionKey] ?? sectionKey}</span>
+            <Chip size="small" label={items.length.toLocaleString('fa-IR')} variant="outlined" />
+          </Typography>
           <Box
             sx={{
               display: 'grid',
@@ -204,7 +295,15 @@ export function DynamicFieldsForm({
                 return (
                   <Box
                     key={field.fieldKey}
-                    sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'center' }}
+                    sx={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'center',
+                      px: 1.25,
+                      py: 0.75,
+                      borderRadius: 1.5,
+                      bgcolor: 'action.hover',
+                    }}
                   >
                     <FormControlLabel
                       control={
@@ -307,6 +406,7 @@ export function DynamicFieldsForm({
                   >
                     <input
                       type="color"
+                      aria-label={`انتخاب رنگ ${field.labelFa}`}
                       value={colorVal}
                       disabled={isDisabled}
                       onChange={(e) => updateField(field.fieldKey, e.target.value)}

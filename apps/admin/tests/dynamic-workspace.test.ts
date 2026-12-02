@@ -4,6 +4,7 @@ import {
   parseFieldOptions,
   parseFieldValidation,
 } from '../src/api/contracts/dynamic-workspace-model.ts';
+import { suggestFieldKey } from '../src/features/dynamic-studio/dynamic-field-templates.ts';
 import { filteredNavigationGroups } from '../src/layout/admin-navigation.ts';
 
 test('parseFieldOptions and parseFieldValidation fail safe on invalid JSON', () => {
@@ -56,4 +57,11 @@ test('filteredNavigationGroups applies dynamic menu overrides while preserving p
   );
   // dynamic-studio can never be hidden so admin never locks themselves out
   assert.equal(top.items.find((i) => i.id === 'dynamic-studio')?.label, 'طراح پویا');
+});
+
+test('suggestFieldKey produces valid lowercase snake_case keys from Persian and Latin text', () => {
+  assert.equal(suggestFieldKey('کد قفسه'), 'kd_qfsh');
+  assert.equal(suggestFieldKey('Shelf Code 2'), 'shelf_code_2');
+  assert.equal(suggestFieldKey('123'), 'f_123');
+  assert.equal(suggestFieldKey('   '), 'custom_field');
 });

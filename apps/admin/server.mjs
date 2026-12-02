@@ -2023,8 +2023,15 @@ export function createAdminServer({
               activeDownloads--;
             });
           }
+          const dynamicDelete =
+            request.method === 'DELETE' &&
+            (/^\/api\/admin\/dynamic\/fields\/[a-f0-9]{32}$/i.test(incoming.pathname) ||
+              /^\/api\/admin\/dynamic\/grid-layouts\/[A-Za-z0-9_-]{2,80}\/[a-f0-9]{32}$/i.test(
+                incoming.pathname,
+              ));
           if (
             !['GET', 'POST', 'PUT'].includes(request.method ?? '') &&
+            !dynamicDelete &&
             !(
               realtime &&
               incoming.pathname === '/api/admin/realtime' &&
