@@ -41,12 +41,20 @@ public static partial class DynamicFieldMergeService
         "textarea",
         "number",
         "money_rial",
+        "percent",
         "boolean",
         "date",
+        "datetime",
         "select",
         "multiselect",
+        "tags",
+        "phone",
+        "email",
+        "national_code",
+        "rating",
         "color",
         "url",
+        "json",
     };
 
     private static readonly IReadOnlySet<string> ReservedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -70,6 +78,39 @@ public static partial class DynamicFieldMergeService
 
     [GeneratedRegex("^\\d{4}-\\d{2}-\\d{2}$", RegexOptions.CultureInvariant)]
     private static partial Regex IsoDateRegex();
+
+    [GeneratedRegex("^\\+?[0-9]{7,15}$", RegexOptions.CultureInvariant)]
+    private static partial Regex PhoneRegex();
+
+    [GeneratedRegex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$", RegexOptions.CultureInvariant)]
+    private static partial Regex EmailRegex();
+
+    private static string NormalizeDigits(string input)
+    {
+        Span<char> buffer = stackalloc char[input.Length];
+        for (var i = 0; i < input.Length; i++)
+        {
+            var c = input[i];
+            buffer[i] = c switch
+            {
+                >= '۰' and <= '۹' => (char)('0' + (c - '۰')),
+                >= '٠' and <= '٩' => (char)('0' + (c - '٠')),
+                _ => c,
+            };
+        }
+        return new string(buffer);
+    }
+
+    private static bool IsValidIranianNationalCode(string code)
+    {
+        if (code.Length != 10 || code.Any(c => c is < '0' or > '9')) return false;
+        if (code.Distinct().Count() == 1) return false;
+        var sum = 0;
+        for (var i = 0; i < 9; i++) sum += (code[i] - '0') * (10 - i);
+        var rem = sum % 11;
+        var check = code[9] - '0';
+        return rem < 2 ? check == rem : check == 11 - rem;
+    }
 
     public static void ValidateEntityKey(string entityKey)
     {
@@ -377,6 +418,125 @@ public static partial class DynamicFieldMergeService
                 if (validation.Required && array.Count == 0)
                     throw new BusinessException("invalid_dynamic_values", $"Field '{def.LabelFa}' requires at least one selection.");
                 return array;
+
+            case "percent":
+                decimal pct;
+                if (element.ValueKind == JsonValueKind.Number && element.TryGetDecimal(out var parsedPct))
+                    pct = parsedPct;
+                else if (element.ValueKind == JsonValueKind.String && decimal.TryParse(element.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var parsedPctStr))
+                    pct = parsedPctStr;
+                else
+                    throw new BusinessException("invalid_dynamic_values", $"Field '{def.LabelFa}' must be a valid percentage (0-100).");
+                var minPct = validation.Min ?? 0m;
+                var maxPct = validation.Max ?? 100m;
+                if (pct < minPct || pct > maxPct)
+                    throw new BusinessException("invalid_dynamic_values", $"Field '{def.LabelFa}' must be between {minPct} and {maxPct}.");
+                return JsonValue.Create(pct);
+
+            case "rating":
+                int stars;
+                if (element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out var parsedStars))
+                    stars = parsedStars;
+                else if (element.ValueKind == JsonValueKind.String && int.TryParse(element.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedStarsStr))
+                    stars = parsedStarsStr;
+                else
+                    throw new BusinessException("invalid_dynamic_values", $"Field '{def.LabelFa}' must be an integer rating from 1 to 5.");
+                if (stars is < 1 or > 5)
+                    throw new BusinessException("invalid_dynamic_values", $"Field '{def.LabelFa}' must be between 1 and 5.");
+                return JsonValue.Create(stars);
+
+            case "datetime":
+                if (element.ValueKind != JsonValueKind.String)
+                    throw new BusinessException("invalid_dynamic_values", $"Field '{def.LabelFa}' must be an ISO date-time string.");
+                var dtText = element.GetString()!.Trim();
+                if (dtText.Length == 0)
+                {
+                    if (validation.Required) throw new BusinessException("invalid_dynamic_values", $"Field '{def.LabelFa}' is required.");
+                    return null;
+                }
+                if (!DateTimeOffset.TryParse(dtText, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out _))
+                    throw new BusinessException("invalid_dynamic_values", $"Field '{def.LabelFa}' must be a valid date-time.");
+                return JsonValue.Create(dtText);
+
+            case "phone":
+                if (element.ValueKind != JsonValueKind.String)
+                    throw new BusinessException("invalid_dynamic_values", $"Field '{def.LabelFa}' must be a phone number.");
+                var phone = NormalizeDigits(element.GetString()!).Replace(" ", "").Replace("-", "").Trim();
+                if (phone.Length == 0)
+                {
+                    if (validation.Required) throw new BusinessException("invalid_dynamic_values", $"Field '{def.LabelFa}' is required.");
+                    return null;
+                }
+                if (!PhoneRegex().IsMatch(phone))
+                    throw new BusinessException("invalid_dynamic_values", $"Field '{def.LabelFa}' must be a valid phone number.");
+                return JsonValue.Create(phone);
+
+            case "email":
+                if (element.ValueKind != JsonValueKind.String)
+                    throw new BusinessException("invalid_dynamic_values", $"Field '{def.LabelFa}' must be an email address.");
+                var email = element.GetString()!.Trim().ToLowerInvariant();
+                if (email.Length == 0)
+                {
+                    if (validation.Required) throw new BusinessException("invalid_dynamic_values", $"Field '{def.LabelFa}' is required.");
+                    return null;
+                }
+                if (email.Length > 254 || !EmailRegex().IsMatch(email))
+                    throw new BusinessException("invalid_dynamic_values", $"Field '{def.LabelFa}' must be a valid email address.");
+                return JsonValue.Create(email);
+
+            case "national_code":
+                if (element.ValueKind != JsonValueKind.String)
+                    throw new BusinessException("invalid_dynamic_values", $"Field '{def.LabelFa}' must be a 10-digit national code.");
+                var code = NormalizeDigits(element.GetString()!).Replace("-", "").Trim();
+                if (code.Length == 0)
+                {
+                    if (validation.Required) throw new BusinessException("invalid_dynamic_values", $"Field '{def.LabelFa}' is required.");
+                    return null;
+                }
+                if (!IsValidIranianNationalCode(code))
+                    throw new BusinessException("invalid_dynamic_values", $"Field '{def.LabelFa}' is not a valid Iranian national code.");
+                return JsonValue.Create(code);
+
+            case "tags":
+                if (element.ValueKind != JsonValueKind.Array)
+                    throw new BusinessException("invalid_dynamic_values", $"Field '{def.LabelFa}' must be an array of tags.");
+                var tagsArray = new JsonArray();
+                var seenTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var item in element.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.String)
+                        throw new BusinessException("invalid_dynamic_values", $"All tags in '{def.LabelFa}' must be strings.");
+                    var tag = item.GetString()!.Trim();
+                    if (tag.Length is < 1 or > 60) continue;
+                    if (seenTags.Add(tag)) tagsArray.Add(tag);
+                    if (tagsArray.Count >= 30) break;
+                }
+                if (validation.Required && tagsArray.Count == 0)
+                    throw new BusinessException("invalid_dynamic_values", $"Field '{def.LabelFa}' requires at least one tag.");
+                return tagsArray;
+
+            case "json":
+                if (element.ValueKind == JsonValueKind.String)
+                {
+                    var rawJson = element.GetString()!.Trim();
+                    if (rawJson.Length == 0)
+                    {
+                        if (validation.Required) throw new BusinessException("invalid_dynamic_values", $"Field '{def.LabelFa}' is required.");
+                        return null;
+                    }
+                    if (rawJson.Length > 16000)
+                        throw new BusinessException("invalid_dynamic_values", $"Field '{def.LabelFa}' exceeds maximum JSON size.");
+                    try { return JsonNode.Parse(rawJson); }
+                    catch (JsonException) { throw new BusinessException("invalid_dynamic_values", $"Field '{def.LabelFa}' must contain valid JSON."); }
+                }
+                if (element.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
+                {
+                    var rawText = element.GetRawText();
+                    if (rawText.Length > 16000)
+                        throw new BusinessException("invalid_dynamic_values", $"Field '{def.LabelFa}' exceeds maximum JSON size.");
+                    return JsonNode.Parse(rawText);
+                }
+                throw new BusinessException("invalid_dynamic_values", $"Field '{def.LabelFa}' must be valid JSON.");
 
             default:
                 throw new BusinessException("invalid_dynamic_field", $"Unsupported field type '{def.FieldType}'.");

@@ -14,12 +14,20 @@ export type DynamicFieldType =
   | 'textarea'
   | 'number'
   | 'money_rial'
+  | 'percent'
   | 'boolean'
   | 'date'
+  | 'datetime'
   | 'select'
   | 'multiselect'
+  | 'tags'
+  | 'phone'
+  | 'email'
+  | 'national_code'
+  | 'rating'
   | 'color'
-  | 'url';
+  | 'url'
+  | 'json';
 
 export type DynamicFieldOption = {
   value: string;
@@ -135,12 +143,20 @@ export const DYNAMIC_FIELD_TYPE_LABELS: Record<DynamicFieldType, string> = {
   textarea: 'متن چندخطی',
   number: 'عدد',
   money_rial: 'مبلغ (ریال / تومان)',
+  percent: 'درصد (۰ تا ۱۰۰)',
   boolean: 'بله / خیر (سوئیچ)',
   date: 'تاریخ',
+  datetime: 'تاریخ و ساعت',
   select: 'انتخاب تکی (لیست)',
   multiselect: 'انتخاب چندتایی',
+  tags: 'برچسب‌های آزاد (تگ)',
+  phone: 'شماره تماس / موبایل',
+  email: 'ایمیل',
+  national_code: 'کد ملی ایران',
+  rating: 'امتیاز (۱ تا ۵ ستاره)',
   color: 'رنگ (Hex)',
   url: 'لینک (URL)',
+  json: 'داده ساختاریافته (JSON)',
 };
 
 export function parseFieldOptions(json: string | null | undefined): DynamicFieldOption[] {

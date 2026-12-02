@@ -1,10 +1,11 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import Box from '@mui/material/Box';
 import Checkbox from '@mui/material/Checkbox';
 import Chip from '@mui/material/Chip';
 import FormControl from '@mui/material/FormControl';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import FormHelperText from '@mui/material/FormHelperText';
+import IconButton from '@mui/material/IconButton';
 import InputLabel from '@mui/material/InputLabel';
 import ListItemText from '@mui/material/ListItemText';
 import MenuItem from '@mui/material/MenuItem';
@@ -13,6 +14,7 @@ import Stack from '@mui/material/Stack';
 import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import { Star } from 'lucide-react';
 import {
   parseFieldOptions,
   parseFieldValidation,
@@ -107,6 +109,52 @@ export function validateDynamicValues(
       if (!/^#[0-9a-f]{6}$/i.test(String(raw).trim())) {
         errors[field.fieldKey] = 'کد رنگ باید ۶ رقمی باشد (مثال: #2563eb).';
       }
+    } else if (field.fieldType === 'percent') {
+      const num = Number(raw);
+      const min = v.min ?? 0;
+      const max = v.max ?? 100;
+      if (Number.isNaN(num) || num < min || num > max) {
+        errors[field.fieldKey] = `درصد باید بین ${min} تا ${max} باشد.`;
+      }
+    } else if (field.fieldType === 'rating') {
+      const num = Number(raw);
+      if (!Number.isInteger(num) || num < 1 || num > 5) {
+        errors[field.fieldKey] = 'امتیاز باید عددی بین ۱ تا ۵ باشد.';
+      }
+    } else if (field.fieldType === 'phone') {
+      const clean = String(raw).replace(/[\s-]/g, '').trim();
+      if (!/^\+?[0-9۰-۹٠-٩]{7,15}$/.test(clean)) {
+        errors[field.fieldKey] = 'شماره تماس معتبر وارد کنید.';
+      }
+    } else if (field.fieldType === 'email') {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(raw).trim())) {
+        errors[field.fieldKey] = 'نشانی ایمیل معتبر نیست.';
+      }
+    } else if (field.fieldType === 'national_code') {
+      const normalized = String(raw)
+        .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+        .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+        .replace(/-/g, '')
+        .trim();
+      let valid = /^\d{10}$/.test(normalized) && new Set(normalized).size > 1;
+      if (valid) {
+        let sum = 0;
+        for (let i = 0; i < 9; i++) sum += Number(normalized[i]) * (10 - i);
+        const rem = sum % 11;
+        const check = Number(normalized[9]);
+        valid = rem < 2 ? check === rem : check === 11 - rem;
+      }
+      if (!valid) {
+        errors[field.fieldKey] = 'کد ملی ۱۰ رقمی معتبر نیست.';
+      }
+    } else if (field.fieldType === 'json') {
+      if (typeof raw === 'string') {
+        try {
+          JSON.parse(raw);
+        } catch {
+          errors[field.fieldKey] = 'ساختار JSON معتبر نیست.';
+        }
+      }
     }
   }
   return errors;
@@ -136,6 +184,14 @@ export function formatDynamicFieldDisplay(field: DynamicFieldDefinition, value: 
       const map = new Map(options.map((o) => [o.value, o.labelFa]));
       return value.map((item) => map.get(String(item)) ?? String(item)).join('، ');
     }
+    case 'percent':
+      return `${Number(value).toLocaleString('fa-IR')}٪`;
+    case 'rating':
+      return `${Number(value).toLocaleString('fa-IR')} از ۵`;
+    case 'tags':
+      return Array.isArray(value) && value.length ? value.map(String).join('، ') : '—';
+    case 'json':
+      return typeof value === 'string' ? value : JSON.stringify(value);
     default:
       return String(value);
   }
@@ -187,6 +243,59 @@ export function DynamicFieldCell({
       </a>
     );
   }
+  if (field.fieldType === 'phone' && typeof value === 'string') {
+    return (
+      <a href={`tel:${value}`} dir="ltr" style={{ fontSize: '0.84rem' }}>
+        {value}
+      </a>
+    );
+  }
+  if (field.fieldType === 'email' && typeof value === 'string') {
+    return (
+      <a href={`mailto:${value}`} dir="ltr" style={{ fontSize: '0.82rem' }}>
+        {value}
+      </a>
+    );
+  }
+  if (field.fieldType === 'percent') {
+    return (
+      <Chip size="small" label={`${Number(value).toLocaleString('fa-IR')}٪`} variant="outlined" />
+    );
+  }
+  if (field.fieldType === 'rating') {
+    const score = Math.max(0, Math.min(5, Math.round(Number(value))));
+    return (
+      <Stack direction="row" spacing={0.25} sx={{ alignItems: 'center', color: 'warning.main' }}>
+        {[1, 2, 3, 4, 5].map((star) => (
+          <Star
+            key={star}
+            size={14}
+            fill={star <= score ? 'currentColor' : 'none'}
+            strokeWidth={1.75}
+          />
+        ))}
+      </Stack>
+    );
+  }
+  if (field.fieldType === 'tags' && Array.isArray(value)) {
+    return (
+      <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+        {value.slice(0, 3).map((tag) => (
+          <Chip key={String(tag)} size="small" label={String(tag)} variant="outlined" />
+        ))}
+        {value.length > 3 ? <Chip size="small" label={`+${value.length - 3}`} /> : null}
+      </Stack>
+    );
+  }
+  if (field.fieldType === 'json') {
+    const text = typeof value === 'string' ? value : JSON.stringify(value);
+    return (
+      <code dir="ltr" style={{ fontSize: '0.78rem' }}>
+        {text.slice(0, 36)}
+        {text.length > 36 ? '…' : ''}
+      </code>
+    );
+  }
   if (field.fieldType === 'multiselect' && Array.isArray(value)) {
     const options = parseFieldOptions(field.optionsJson);
     const map = new Map(options.map((o) => [o.value, o.labelFa]));
@@ -231,6 +340,8 @@ export function DynamicFieldsForm({
     }
     return [...grouped.entries()];
   }, [formFields]);
+
+  const [tagDrafts, setTagDrafts] = useState<Record<string, string>>({});
 
   if (!formFields.length) {
     return (
@@ -504,6 +615,234 @@ export function DynamicFieldsForm({
                     error={Boolean(errorText)}
                     helperText={helper}
                     slotProps={{ inputLabel: { shrink: true } }}
+                    onChange={(e) => updateField(field.fieldKey, e.target.value || null)}
+                  />
+                );
+              }
+
+              if (field.fieldType === 'datetime') {
+                const dtVal = typeof rawVal === 'string' ? rawVal.slice(0, 16) : '';
+                return (
+                  <TextField
+                    key={field.fieldKey}
+                    fullWidth
+                    size="small"
+                    type="datetime-local"
+                    label={field.labelFa}
+                    value={dtVal}
+                    disabled={isDisabled}
+                    required={validation.required}
+                    error={Boolean(errorText)}
+                    helperText={helper}
+                    slotProps={{ inputLabel: { shrink: true } }}
+                    onChange={(e) => updateField(field.fieldKey, e.target.value || null)}
+                  />
+                );
+              }
+
+              if (field.fieldType === 'percent') {
+                return (
+                  <TextField
+                    key={field.fieldKey}
+                    fullWidth
+                    size="small"
+                    type="number"
+                    label={`${field.labelFa} (٪)`}
+                    value={rawVal === null || rawVal === undefined ? '' : String(rawVal)}
+                    disabled={isDisabled}
+                    required={validation.required}
+                    error={Boolean(errorText)}
+                    helperText={helper}
+                    slotProps={{
+                      htmlInput: {
+                        dir: 'ltr',
+                        min: validation.min ?? 0,
+                        max: validation.max ?? 100,
+                        step: '0.1',
+                      },
+                    }}
+                    onChange={(e) =>
+                      updateField(
+                        field.fieldKey,
+                        e.target.value === '' ? null : Number(e.target.value),
+                      )
+                    }
+                  />
+                );
+              }
+
+              if (field.fieldType === 'rating') {
+                const current = typeof rawVal === 'number' ? rawVal : Number(rawVal) || 0;
+                return (
+                  <Box
+                    key={field.fieldKey}
+                    sx={{
+                      px: 1.25,
+                      py: 0.75,
+                      borderRadius: 1.5,
+                      border: '1px solid',
+                      borderColor: errorText ? 'error.main' : 'divider',
+                    }}
+                  >
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                      {field.labelFa} {validation.required ? '*' : ''}
+                    </Typography>
+                    <Stack direction="row" spacing={0.25} sx={{ alignItems: 'center', mt: 0.25 }}>
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <IconButton
+                          key={star}
+                          size="small"
+                          disabled={isDisabled}
+                          aria-label={`امتیاز ${star} از ۵`}
+                          sx={{ color: star <= current ? 'warning.main' : 'action.disabled' }}
+                          onClick={() =>
+                            updateField(field.fieldKey, current === star ? null : star)
+                          }
+                        >
+                          <Star size={18} fill={star <= current ? 'currentColor' : 'none'} />
+                        </IconButton>
+                      ))}
+                    </Stack>
+                    {helper ? (
+                      <FormHelperText error={Boolean(errorText)}>{helper}</FormHelperText>
+                    ) : null}
+                  </Box>
+                );
+              }
+
+              if (field.fieldType === 'tags') {
+                const currentTags = Array.isArray(rawVal) ? rawVal.map(String) : [];
+                const inputText = tagDrafts[field.fieldKey] ?? '';
+                const addTag = () => {
+                  const trimmed = inputText.trim();
+                  if (!trimmed || currentTags.includes(trimmed)) {
+                    setTagDrafts((prev) => ({ ...prev, [field.fieldKey]: '' }));
+                    return;
+                  }
+                  updateField(field.fieldKey, [...currentTags, trimmed]);
+                  setTagDrafts((prev) => ({ ...prev, [field.fieldKey]: '' }));
+                };
+                return (
+                  <Box key={field.fieldKey} sx={{ gridColumn: { sm: '1 / -1' } }}>
+                    <TextField
+                      fullWidth
+                      size="small"
+                      label={field.labelFa}
+                      placeholder="برچسب بنویسید و Enter بزنید..."
+                      value={inputText}
+                      disabled={isDisabled}
+                      required={validation.required && currentTags.length === 0}
+                      error={Boolean(errorText)}
+                      helperText={helper}
+                      onChange={(e) =>
+                        setTagDrafts((prev) => ({ ...prev, [field.fieldKey]: e.target.value }))
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          addTag();
+                        }
+                      }}
+                      onBlur={addTag}
+                    />
+                    {currentTags.length > 0 ? (
+                      <Stack
+                        direction="row"
+                        spacing={0.5}
+                        useFlexGap
+                        sx={{ flexWrap: 'wrap', mt: 1 }}
+                      >
+                        {currentTags.map((tag) => (
+                          <Chip
+                            key={tag}
+                            size="small"
+                            label={tag}
+                            onDelete={
+                              isDisabled
+                                ? undefined
+                                : () =>
+                                    updateField(
+                                      field.fieldKey,
+                                      currentTags.filter((t) => t !== tag),
+                                    )
+                            }
+                          />
+                        ))}
+                      </Stack>
+                    ) : null}
+                  </Box>
+                );
+              }
+
+              if (
+                field.fieldType === 'phone' ||
+                field.fieldType === 'email' ||
+                field.fieldType === 'national_code'
+              ) {
+                const placeholder =
+                  field.fieldType === 'phone'
+                    ? '09123456789'
+                    : field.fieldType === 'email'
+                      ? 'name@example.com'
+                      : '0013520849';
+                return (
+                  <TextField
+                    key={field.fieldKey}
+                    fullWidth
+                    size="small"
+                    type={
+                      field.fieldType === 'email'
+                        ? 'email'
+                        : field.fieldType === 'phone'
+                          ? 'tel'
+                          : 'text'
+                    }
+                    label={field.labelFa}
+                    value={typeof rawVal === 'string' ? rawVal : ''}
+                    disabled={isDisabled}
+                    required={validation.required}
+                    error={Boolean(errorText)}
+                    helperText={helper}
+                    slotProps={{
+                      htmlInput: {
+                        dir: 'ltr',
+                        placeholder,
+                        maxLength: field.fieldType === 'national_code' ? 10 : undefined,
+                      },
+                    }}
+                    onChange={(e) => updateField(field.fieldKey, e.target.value || null)}
+                  />
+                );
+              }
+
+              if (field.fieldType === 'json') {
+                const jsonStr =
+                  typeof rawVal === 'string'
+                    ? rawVal
+                    : rawVal !== null && rawVal !== undefined
+                      ? JSON.stringify(rawVal, null, 2)
+                      : '';
+                return (
+                  <TextField
+                    key={field.fieldKey}
+                    fullWidth
+                    size="small"
+                    multiline
+                    minRows={3}
+                    sx={{ gridColumn: { sm: '1 / -1' } }}
+                    label={`${field.labelFa} (JSON)`}
+                    value={jsonStr}
+                    disabled={isDisabled}
+                    required={validation.required}
+                    error={Boolean(errorText)}
+                    helperText={helper}
+                    slotProps={{
+                      htmlInput: {
+                        dir: 'ltr',
+                        style: { fontFamily: 'monospace', fontSize: '0.84rem' },
+                        placeholder: '{"key": "value"}',
+                      },
+                    }}
                     onChange={(e) => updateField(field.fieldKey, e.target.value || null)}
                   />
                 );

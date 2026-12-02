@@ -40,9 +40,9 @@ public static class AdminDynamicWorkspaceEndpoints
             return Results.Ok(MapField(saved));
         }).RequireAuthorization("cms.write");
 
-        group.MapDelete("/fields/{id}", async (string id, ClaimsPrincipal user, DynamicWorkspaceService service, CancellationToken ct) =>
+        group.MapDelete("/fields/{id}", async (string id, bool? permanent, ClaimsPrincipal user, DynamicWorkspaceService service, CancellationToken ct) =>
         {
-            await service.DeleteFieldAsync(id, ActorId(user), ct);
+            await service.DeleteFieldAsync(id, ActorId(user), permanent == true, ct);
             return Results.NoContent();
         }).RequireAuthorization("cms.write");
 

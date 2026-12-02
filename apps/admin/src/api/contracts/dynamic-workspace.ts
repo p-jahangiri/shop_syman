@@ -34,8 +34,11 @@ export async function saveDynamicField(id: string | null, input: DynamicFieldInp
   return save<DynamicFieldDefinition>('/admin/dynamic/fields', input, 'POST');
 }
 
-export async function deleteDynamicField(id: string) {
-  return api<void>(`/admin/dynamic/fields/${encodeURIComponent(id)}`, { method: 'DELETE' });
+export async function deleteDynamicField(id: string, permanent = false) {
+  const suffix = permanent ? '?permanent=true' : '';
+  return api<void>(`/admin/dynamic/fields/${encodeURIComponent(id)}${suffix}`, {
+    method: 'DELETE',
+  });
 }
 
 export async function listGridLayouts(gridKey: string) {

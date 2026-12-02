@@ -175,8 +175,9 @@ export function DynamicStudioPage({ onMenuSaved }: { onMenuSaved?: () => void })
   const [notice, setNotice] = useState<string | null>(null);
 
   const [draft, setDraft] = useState<FieldDraft>(() => emptyDraft('inventory', 10));
+  const [fieldSearch, setFieldSearch] = useState('');
   const [previewValues, setPreviewValues] = useState<Record<string, unknown>>({});
-  const [confirmDeactivate, setConfirmDeactivate] = useState<DynamicFieldDefinition | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<DynamicFieldDefinition | null>(null);
 
   // Menu tab state
   const [menuGroups, setMenuGroups] = useState<DynamicMenuGroupOverride[]>(defaultMenuGroups);
@@ -388,10 +389,26 @@ export function DynamicStudioPage({ onMenuSaved }: { onMenuSaved?: () => void })
         });
         setNotice(`فیلد «${field.labelFa}» دوباره فعال شد.`);
       }
-      setConfirmDeactivate(null);
+      setConfirmDelete(null);
       await loadAllFields(entityKey);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'تغییر وضعیت فیلد ناموفق بود.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handlePermanentDelete = async (field: DynamicFieldDefinition) => {
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await deleteDynamicField(field.id, true);
+      setNotice(`فیلد «${field.labelFa}» (${field.fieldKey}) به‌صورت دائمی حذف شد.`);
+      setConfirmDelete(null);
+      await loadAllFields(entityKey);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'حذف دائمی فیلد ناموفق بود.');
     } finally {
       setSaving(false);
     }
@@ -442,6 +459,17 @@ export function DynamicStudioPage({ onMenuSaved }: { onMenuSaved?: () => void })
       setSaving(false);
     }
   };
+
+  const visibleFields = useMemo(() => {
+    const q = fieldSearch.trim().toLowerCase();
+    if (!q) return fields;
+    return fields.filter(
+      (f) =>
+        f.labelFa.toLowerCase().includes(q) ||
+        f.labelEn.toLowerCase().includes(q) ||
+        f.fieldKey.toLowerCase().includes(q),
+    );
+  }, [fields, fieldSearch]);
 
   const activeFieldsForPreview = useMemo(() => fields.filter((f) => f.isActive), [fields]);
   const entityPresets = useMemo(
@@ -501,32 +529,59 @@ export function DynamicStudioPage({ onMenuSaved }: { onMenuSaved?: () => void })
 
       {tab === 'fields' ? (
         <Stack spacing={2.5}>
-          {/* Entity Selector Pills */}
+          {/* Entity Selector Dropdown & Quick Presets */}
           <Card variant="outlined" sx={{ borderRadius: 3 }}>
             <CardContent>
-              <Typography
-                variant="subtitle2"
-                color="text.secondary"
-                sx={{ mb: 1.25, fontWeight: 700 }}
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                spacing={2}
+                sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
               >
-                انتخاب بخش / جدول هدف
-              </Typography>
-              <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
-                {ENTITY_OPTIONS.map(([key, label]) => {
-                  const selected = key === entityKey;
-                  const count = activeCountByEntity[key] ?? 0;
-                  return (
-                    <Chip
-                      key={key}
-                      clickable
-                      color={selected ? 'primary' : 'default'}
-                      variant={selected ? 'filled' : 'outlined'}
-                      label={count > 0 ? `${label} (${count.toLocaleString('fa-IR')})` : label}
-                      onClick={() => selectEntity(key)}
-                      sx={{ fontWeight: selected ? 700 : 400 }}
-                    />
-                  );
-                })}
+                <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 320 } }}>
+                  <InputLabel id="dynamic-entity-select-label">انتخاب بخش / جدول هدف</InputLabel>
+                  <Select
+                    labelId="dynamic-entity-select-label"
+                    label="انتخاب بخش / جدول هدف"
+                    value={entityKey}
+                    onChange={(e) => selectEntity(e.target.value as DynamicEntityKey)}
+                  >
+                    {ENTITY_OPTIONS.map(([key, label]) => {
+                      const count = activeCountByEntity[key] ?? 0;
+                      return (
+                        <MenuItem key={key} value={key}>
+                          <Stack
+                            direction="row"
+                            spacing={1}
+                            sx={{
+                              width: '100%',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                            }}
+                          >
+                            <span>{label}</span>
+                            {count > 0 ? (
+                              <Chip
+                                size="small"
+                                color="primary"
+                                variant="outlined"
+                                label={`${count.toLocaleString('fa-IR')} فعال`}
+                              />
+                            ) : null}
+                          </Stack>
+                        </MenuItem>
+                      );
+                    })}
+                  </Select>
+                </FormControl>
+
+                <TextField
+                  size="small"
+                  label="جست‌وجو در فیلدهای این بخش"
+                  placeholder="نام یا کلید انگلیسی..."
+                  value={fieldSearch}
+                  onChange={(e) => setFieldSearch(e.target.value)}
+                  sx={{ minWidth: { xs: '100%', sm: 240 } }}
+                />
               </Stack>
 
               {entityPresets.length > 0 ? (
@@ -599,7 +654,7 @@ export function DynamicStudioPage({ onMenuSaved }: { onMenuSaved?: () => void })
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {fields.length === 0 ? (
+                    {visibleFields.length === 0 ? (
                       <TableRow>
                         <TableCell
                           colSpan={7}
@@ -608,11 +663,13 @@ export function DynamicStudioPage({ onMenuSaved }: { onMenuSaved?: () => void })
                         >
                           {loading
                             ? 'در حال بارگذاری...'
-                            : 'هنوز فیلد پویایی برای این بخش تعریف نشده است. از قالب‌های آماده یا فرم پایین اولین فیلد را اضافه کنید.'}
+                            : fieldSearch.trim()
+                              ? 'فیلدی با این جست‌وجو پیدا نشد.'
+                              : 'هنوز فیلد پویایی برای این بخش تعریف نشده است. از قالب‌های آماده یا فرم پایین اولین فیلد را اضافه کنید.'}
                         </TableCell>
                       </TableRow>
                     ) : (
-                      fields.map((field, index) => (
+                      visibleFields.map((field, index) => (
                         <TableRow
                           key={field.id}
                           hover
@@ -675,31 +732,34 @@ export function DynamicStudioPage({ onMenuSaved }: { onMenuSaved?: () => void })
                               <Button size="small" onClick={() => editField(field)}>
                                 ویرایش
                               </Button>
-                              {field.isActive ? (
-                                <Tooltip title="غیرفعال کردن فیلد">
-                                  <IconButton
-                                    size="small"
-                                    color="error"
-                                    aria-label={`غیرفعال کردن ${field.labelFa}`}
-                                    disabled={saving}
-                                    onClick={() => setConfirmDeactivate(field)}
-                                  >
-                                    <Trash2 size={15} />
-                                  </IconButton>
-                                </Tooltip>
-                              ) : (
-                                <Tooltip title="فعال‌سازی مجدد">
-                                  <IconButton
-                                    size="small"
-                                    color="success"
-                                    aria-label={`فعال‌سازی مجدد ${field.labelFa}`}
-                                    disabled={saving}
-                                    onClick={() => void handleToggleActive(field)}
-                                  >
-                                    <Power size={15} />
-                                  </IconButton>
-                                </Tooltip>
-                              )}
+                              <Tooltip
+                                title={field.isActive ? 'غیرفعال کردن موقت' : 'فعال‌سازی مجدد'}
+                              >
+                                <IconButton
+                                  size="small"
+                                  color={field.isActive ? 'warning' : 'success'}
+                                  aria-label={
+                                    field.isActive
+                                      ? `غیرفعال کردن ${field.labelFa}`
+                                      : `فعال‌سازی مجدد ${field.labelFa}`
+                                  }
+                                  disabled={saving}
+                                  onClick={() => void handleToggleActive(field)}
+                                >
+                                  <Power size={15} />
+                                </IconButton>
+                              </Tooltip>
+                              <Tooltip title="حذف کامل (دائمی)">
+                                <IconButton
+                                  size="small"
+                                  color="error"
+                                  aria-label={`حذف دائمی ${field.labelFa}`}
+                                  disabled={saving}
+                                  onClick={() => setConfirmDelete(field)}
+                                >
+                                  <Trash2 size={15} />
+                                </IconButton>
+                              </Tooltip>
                             </Stack>
                           </TableCell>
                         </TableRow>
@@ -820,7 +880,9 @@ export function DynamicStudioPage({ onMenuSaved }: { onMenuSaved?: () => void })
                     onChange={(e) => setDraft({ ...draft, defaultValue: e.target.value })}
                   />
 
-                  {draft.fieldType === 'number' || draft.fieldType === 'money_rial' ? (
+                  {draft.fieldType === 'number' ||
+                  draft.fieldType === 'money_rial' ||
+                  draft.fieldType === 'percent' ? (
                     <>
                       <TextField
                         size="small"
@@ -1097,35 +1159,46 @@ export function DynamicStudioPage({ onMenuSaved }: { onMenuSaved?: () => void })
         />
       ) : null}
 
-      {/* Safe Deactivate Confirmation Dialog */}
+      {/* Permanent Delete / Deactivate Confirmation Dialog */}
       <Dialog
-        open={Boolean(confirmDeactivate)}
-        onClose={() => setConfirmDeactivate(null)}
+        open={Boolean(confirmDelete)}
+        onClose={() => setConfirmDelete(null)}
         maxWidth="xs"
         fullWidth
       >
-        <DialogTitle>غیرفعال کردن فیلد پویا</DialogTitle>
+        <DialogTitle>حذف کامل فیلد پویا</DialogTitle>
         <DialogContent>
           <Typography variant="body2">
-            آیا مطمئن هستید که می‌خواهید فیلد «{confirmDeactivate?.labelFa}» (
-            <code>{confirmDeactivate?.fieldKey}</code>) را غیرفعال کنید؟
+            آیا مطمئن هستید که می‌خواهید تعریف فیلد «{confirmDelete?.labelFa}» (
+            <code>{confirmDelete?.fieldKey}</code>) را به‌صورت <strong>دائمی</strong> از سیستم حذف
+            کنید؟
           </Typography>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
-            مقادیر قبلی ثبت‌شده در رکوردها پاک نمی‌شوند و هر زمان می‌توانید این فیلد را دوباره فعال
-            کنید.
+            اگر فقط می‌خواهید موقتاً در فرم و جدول نمایش داده نشود، می‌توانید از گزینهٔ «فقط غیرفعال
+            کن» استفاده کنید. با حذف کامل، تعریف این فیلد از دیتابیس پاک می‌شود.
           </Typography>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setConfirmDeactivate(null)} disabled={saving}>
+          <Button onClick={() => setConfirmDelete(null)} disabled={saving}>
             انصراف
           </Button>
+          {confirmDelete?.isActive ? (
+            <Button
+              color="warning"
+              variant="outlined"
+              disabled={saving}
+              onClick={() => confirmDelete && void handleToggleActive(confirmDelete)}
+            >
+              فقط غیرفعال کن
+            </Button>
+          ) : null}
           <Button
             color="error"
             variant="contained"
             disabled={saving}
-            onClick={() => confirmDeactivate && void handleToggleActive(confirmDeactivate)}
+            onClick={() => confirmDelete && void handlePermanentDelete(confirmDelete)}
           >
-            غیرفعال کردن
+            حذف دائمی
           </Button>
         </DialogActions>
       </Dialog>

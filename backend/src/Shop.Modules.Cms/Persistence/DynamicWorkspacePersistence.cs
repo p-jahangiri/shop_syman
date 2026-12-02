@@ -167,14 +167,21 @@ public sealed class DynamicWorkspaceService(CmsDbContext db)
         return entity;
     }
 
-    public async Task DeleteFieldAsync(string id, string actorId, CancellationToken ct)
+    public async Task DeleteFieldAsync(string id, string actorId, bool permanent, CancellationToken ct)
     {
         var entity = await db.DynamicFieldDefinitions.SingleOrDefaultAsync(x => x.Id == id, ct)
             ?? throw new BusinessException("not_found", "Dynamic field definition was not found.");
-        // Soft-deactivate so existing JSON values remain intact and recoverable.
-        entity.IsActive = false;
-        entity.UpdatedBy = actorId;
-        entity.UpdatedAt = DateTimeOffset.UtcNow;
+        if (permanent)
+        {
+            db.DynamicFieldDefinitions.Remove(entity);
+        }
+        else
+        {
+            // Soft-deactivate so existing JSON values remain intact and recoverable.
+            entity.IsActive = false;
+            entity.UpdatedBy = actorId;
+            entity.UpdatedAt = DateTimeOffset.UtcNow;
+        }
         await db.SaveChangesAsync(ct);
     }
 

@@ -109,4 +109,49 @@ public sealed class DynamicWorkspaceTests
         Assert.False(inventory.Database.HasPendingModelChanges());
         Assert.False(catalog.Database.HasPendingModelChanges());
     }
+
+    [Fact]
+    public void MergePatchValidatesExtendedFieldTypes()
+    {
+        var defs = new[]
+        {
+            Def("discount_pct", "percent"),
+            Def("quality_stars", "rating"),
+            Def("contact_phone", "phone"),
+            Def("contact_email", "email"),
+            Def("buyer_nid", "national_code"),
+            Def("free_tags", "tags"),
+            Def("scheduled_at", "datetime"),
+            Def("meta_payload", "json"),
+        };
+
+        var merged = DynamicFieldMergeService.MergePatch("{}", defs, ParseDict("""
+            {
+              "discount_pct": 25.5,
+              "quality_stars": 5,
+              "contact_phone": "۰۹۱۲۳۴۵۶۷۸۹",
+              "contact_email": "Info@Sayman.IR",
+              "buyer_nid": "0013520849",
+              "free_tags": ["فوری", "ویژه", "فوری"],
+              "scheduled_at": "2026-12-02T10:30:00Z",
+              "meta_payload": {"box": 2}
+            }
+            """));
+
+        var projected = DynamicFieldMergeService.ProjectRead(merged, defs);
+        Assert.Equal(25.5m, projected["discount_pct"]!.GetValue<decimal>());
+        Assert.Equal(5, projected["quality_stars"]!.GetValue<int>());
+        Assert.Equal("09123456789", projected["contact_phone"]!.GetValue<string>());
+        Assert.Equal("info@sayman.ir", projected["contact_email"]!.GetValue<string>());
+        Assert.Equal("0013520849", projected["buyer_nid"]!.GetValue<string>());
+        Assert.Equal(2, projected["free_tags"]!.AsArray().Count);
+        Assert.Equal(2, projected["meta_payload"]!["box"]!.GetValue<int>());
+
+        Assert.Throws<BusinessException>(() =>
+            DynamicFieldMergeService.MergePatch("{}", defs, ParseDict("""{"buyer_nid":"1111111111"}""")));
+        Assert.Throws<BusinessException>(() =>
+            DynamicFieldMergeService.MergePatch("{}", defs, ParseDict("""{"quality_stars":6}""")));
+        Assert.Throws<BusinessException>(() =>
+            DynamicFieldMergeService.MergePatch("{}", defs, ParseDict("""{"discount_pct":150}""")));
+    }
 }
