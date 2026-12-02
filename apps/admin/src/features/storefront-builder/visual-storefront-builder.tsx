@@ -1,0 +1,1018 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Chip from '@mui/material/Chip';
+import Dialog from '@mui/material/Dialog';
+import Divider from '@mui/material/Divider';
+import FormControl from '@mui/material/FormControl';
+import FormControlLabel from '@mui/material/FormControlLabel';
+import IconButton from '@mui/material/IconButton';
+import InputLabel from '@mui/material/InputLabel';
+import Menu from '@mui/material/Menu';
+import MenuItem from '@mui/material/MenuItem';
+import Select from '@mui/material/Select';
+import Stack from '@mui/material/Stack';
+import Switch from '@mui/material/Switch';
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
+import TextField from '@mui/material/TextField';
+import Tooltip from '@mui/material/Tooltip';
+import Typography from '@mui/material/Typography';
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  GripVertical,
+  Layers,
+  Monitor,
+  Moon,
+  Plus,
+  Redo2,
+  Scan,
+  Smartphone,
+  Sun,
+  Tablet,
+  Trash2,
+  Undo2,
+  X,
+} from 'lucide-react';
+import {
+  evaluateHomeBlocksQuality,
+  MAX_HOME_BLOCKS,
+  migrateHomeBlocks,
+} from '@sayman/web-shared/lib/content/home-blocks-contract.ts';
+import type {
+  HomeBlock,
+  HomeBlockStyle,
+  SiteContent,
+} from '@sayman/web-shared/lib/shared/types.ts';
+
+type BuilderSnapshot = {
+  hero: SiteContent['hero'];
+  blocks: HomeBlock[];
+};
+
+const BLOCK_LABELS: Record<HomeBlock['kind'], string> = {
+  categories: 'دسته‌بندی‌ها',
+  collection: 'محصولات منتخب',
+  promotions: 'بنرهای تبلیغاتی',
+  products: 'فهرست محصولات',
+  spotlight: 'لحظهٔ سایمان',
+  brands: 'برندها',
+  cheque: 'معرفی خرید چکی',
+};
+
+const BLOCK_KINDS: HomeBlock['kind'][] = [
+  'categories',
+  'collection',
+  'promotions',
+  'products',
+  'spotlight',
+  'brands',
+  'cheque',
+];
+
+const VIEWPORT_WIDTHS = {
+  desktop: '100%',
+  tablet: '768px',
+  mobile: '390px',
+} as const;
+
+const STOREFRONT_ORIGIN = 'http://127.0.0.1:3000';
+
+function createNewBlock(kind: HomeBlock['kind']): HomeBlock {
+  const id = `${kind}_${Date.now().toString(36).slice(-5)}`;
+  return {
+    schemaVersion: 2,
+    id,
+    kind,
+    enabled: true,
+    title: BLOCK_LABELS[kind],
+    limit: kind === 'products' || kind === 'collection' ? 4 : undefined,
+    items:
+      kind === 'promotions'
+        ? [
+            {
+              eyebrow: 'پیشنهاد ویژه',
+              title: 'عنوان بنر جدید',
+              action: 'مشاهده',
+              href: '/catalog',
+              image: '/products/phone-titanium.svg',
+            },
+          ]
+        : undefined,
+    style: {
+      paddingY: 'md',
+      background: 'default',
+      layout: 'grid',
+      columnsDesktop: 4,
+      columnsMobile: 2,
+    },
+    visibility: { desktop: true, mobile: true },
+  };
+}
+
+export function VisualStorefrontBuilder({
+  open,
+  locale,
+  initialHero,
+  initialBlocks,
+  onClose,
+  onApply,
+}: {
+  open: boolean;
+  locale: 'fa' | 'en';
+  initialHero: SiteContent['hero'];
+  initialBlocks: HomeBlock[];
+  onClose: () => void;
+  onApply: (next: { hero: SiteContent['hero']; homeBlocks: HomeBlock[] }) => void;
+}) {
+  const [hero, setHero] = useState<SiteContent['hero']>(initialHero);
+  const [blocks, setBlocks] = useState<HomeBlock[]>(() => migrateHomeBlocks(initialBlocks));
+  const [selectedId, setSelectedId] = useState<string>('hero');
+  const [inspectorTab, setInspectorTab] = useState<'content' | 'style'>('content');
+  const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [xray, setXray] = useState(false);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [addMenuAnchor, setAddMenuAnchor] = useState<HTMLElement | null>(null);
+  const [showIssues, setShowIssues] = useState(false);
+
+  const [history, setHistory] = useState<BuilderSnapshot[]>([]);
+  const [future, setFuture] = useState<BuilderSnapshot[]>([]);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setHero(initialHero);
+    setBlocks(migrateHomeBlocks(initialBlocks));
+    setSelectedId('hero');
+    setHistory([]);
+    setFuture([]);
+  }, [open, initialHero, initialBlocks]);
+
+  const commitChange = useCallback(
+    (nextHero: SiteContent['hero'], nextBlocks: HomeBlock[]) => {
+      setHistory((prev) => [...prev.slice(-19), { hero, blocks }]);
+      setFuture([]);
+      setHero(nextHero);
+      setBlocks(nextBlocks);
+    },
+    [hero, blocks],
+  );
+
+  const undo = useCallback(() => {
+    setHistory((prev) => {
+      if (prev.length === 0) return prev;
+      const previous = prev[prev.length - 1];
+      setFuture((f) => [{ hero, blocks }, ...f.slice(0, 19)]);
+      setHero(previous.hero);
+      setBlocks(previous.blocks);
+      return prev.slice(0, -1);
+    });
+  }, [hero, blocks]);
+
+  const redo = useCallback(() => {
+    setFuture((prev) => {
+      if (prev.length === 0) return prev;
+      const next = prev[0];
+      setHistory((h) => [...h.slice(-19), { hero, blocks }]);
+      setHero(next.hero);
+      setBlocks(next.blocks);
+      return prev.slice(1);
+    });
+  }, [hero, blocks]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+      } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'y') {
+        event.preventDefault();
+        redo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, undo, redo]);
+
+  const syncIframe = useCallback(() => {
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    win.postMessage(
+      {
+        type: 'sayman:vb:sync',
+        hero,
+        blocks,
+        selectedId,
+        theme,
+        xray,
+      },
+      STOREFRONT_ORIGIN,
+    );
+  }, [hero, blocks, selectedId, theme, xray]);
+
+  useEffect(() => {
+    if (!open) return;
+    syncIframe();
+  }, [open, syncIframe]);
+
+  const moveBlock = useCallback(
+    (index: number, delta: -1 | 1) => {
+      const target = index + delta;
+      if (target < 0 || target >= blocks.length) return;
+      const next = [...blocks];
+      const [moved] = next.splice(index, 1);
+      next.splice(target, 0, moved);
+      commitChange(hero, next);
+    },
+    [blocks, hero, commitChange],
+  );
+
+  const duplicateBlock = useCallback(
+    (index: number) => {
+      if (blocks.length >= MAX_HOME_BLOCKS) return;
+      const source = blocks[index];
+      const copy: HomeBlock = {
+        ...source,
+        id: `${source.kind}_${Date.now().toString(36).slice(-5)}`,
+        title: source.title ? `${source.title} (کپی)` : undefined,
+      };
+      const next = [...blocks];
+      next.splice(index + 1, 0, copy);
+      commitChange(hero, next);
+      setSelectedId(copy.id);
+    },
+    [blocks, hero, commitChange],
+  );
+
+  const toggleBlock = useCallback(
+    (index: number) => {
+      const next = blocks.map((b, i) => (i === index ? { ...b, enabled: !b.enabled } : b));
+      commitChange(hero, next);
+    },
+    [blocks, hero, commitChange],
+  );
+
+  const deleteBlock = useCallback(
+    (index: number) => {
+      const removed = blocks[index];
+      const next = blocks.filter((_, i) => i !== index);
+      commitChange(hero, next);
+      if (selectedId === removed?.id) setSelectedId('hero');
+    },
+    [blocks, hero, selectedId, commitChange],
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== STOREFRONT_ORIGIN) return;
+      const data = event.data as
+        | { type: 'sayman:vb:ready' }
+        | { type: 'sayman:vb:select'; id: string }
+        | {
+            type: 'sayman:vb:action';
+            id: string;
+            action: 'up' | 'down' | 'duplicate' | 'toggle' | 'delete';
+          }
+        | null;
+      if (!data || typeof data !== 'object') return;
+      if (data.type === 'sayman:vb:ready') {
+        syncIframe();
+        return;
+      }
+      if (data.type === 'sayman:vb:select' && typeof data.id === 'string') {
+        setSelectedId(data.id);
+        return;
+      }
+      if (data.type === 'sayman:vb:action') {
+        const idx = blocks.findIndex((b) => b.id === data.id);
+        if (idx < 0) return;
+        if (data.action === 'up') moveBlock(idx, -1);
+        else if (data.action === 'down') moveBlock(idx, 1);
+        else if (data.action === 'duplicate') duplicateBlock(idx);
+        else if (data.action === 'toggle') toggleBlock(idx);
+        else if (data.action === 'delete') deleteBlock(idx);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [open, blocks, syncIframe, moveBlock, duplicateBlock, toggleBlock, deleteBlock]);
+
+  const quality = useMemo(() => evaluateHomeBlocksQuality(blocks), [blocks]);
+  const selectedBlockIndex = blocks.findIndex((b) => b.id === selectedId);
+  const selectedBlock = selectedBlockIndex >= 0 ? blocks[selectedBlockIndex] : null;
+
+  const updateSelectedBlock = (patch: Partial<HomeBlock>) => {
+    if (selectedBlockIndex < 0) return;
+    const next = blocks.map((b, i) => (i === selectedBlockIndex ? { ...b, ...patch } : b));
+    commitChange(hero, next);
+  };
+
+  const updateSelectedStyle = (patch: Partial<HomeBlockStyle>) => {
+    if (!selectedBlock) return;
+    updateSelectedBlock({ style: { ...(selectedBlock.style ?? {}), ...patch } });
+  };
+
+  const handleDropOnIndex = (targetIndex: number) => {
+    if (dragIndex === null || dragIndex === targetIndex) return;
+    const next = [...blocks];
+    const [moved] = next.splice(dragIndex, 1);
+    next.splice(targetIndex, 0, moved);
+    commitChange(hero, next);
+    setDragIndex(null);
+  };
+
+  return (
+    <Dialog open={open} onClose={onClose} fullScreen>
+      <Box
+        sx={{
+          display: 'flex',
+          flexDirection: 'column',
+          height: '100vh',
+          bgcolor: 'background.default',
+        }}
+      >
+        {/* Top Builder Toolbar */}
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{
+            px: 2,
+            py: 1,
+            borderBottom: '1px solid',
+            borderColor: 'divider',
+            bgcolor: 'background.paper',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+          }}
+        >
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <Layers size={18} />
+            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+              صفحه‌ساز بصری فروشگاه ({locale === 'fa' ? 'فارسی' : 'انگلیسی'})
+            </Typography>
+            <Chip
+              size="small"
+              clickable
+              color={quality.score >= 85 ? 'success' : quality.score >= 65 ? 'warning' : 'error'}
+              label={`نمره کیفیت: ${quality.score.toLocaleString('fa-IR')}/۱۰۰`}
+              onClick={() => setShowIssues((v) => !v)}
+            />
+          </Stack>
+
+          {/* Responsive & Theme Controls */}
+          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+            <Tooltip title="نمای دسکتاپ">
+              <IconButton
+                size="small"
+                color={viewport === 'desktop' ? 'primary' : 'default'}
+                onClick={() => setViewport('desktop')}
+              >
+                <Monitor size={17} />
+              </IconButton>
+            </Tooltip>
+            <Tooltip title="نمای تبلت (768px)">
+              <IconButton
+                size="small"
+                color={viewport === 'tablet' ? 'primary' : 'default'}
+                onClick={() => setViewport('tablet')}
+              >
+                <Tablet size={17} />
+              </IconButton>
+            </Tooltip>
+            <Tooltip title="نمای موبایل (390px)">
+              <IconButton
+                size="small"
+                color={viewport === 'mobile' ? 'primary' : 'default'}
+                onClick={() => setViewport('mobile')}
+              >
+                <Smartphone size={17} />
+              </IconButton>
+            </Tooltip>
+            <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
+            <Tooltip title={theme === 'light' ? 'پیش‌نمایش تم تاریک' : 'پیش‌نمایش تم روشن'}>
+              <IconButton
+                size="small"
+                onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+              >
+                {theme === 'light' ? <Moon size={17} /> : <Sun size={17} />}
+              </IconButton>
+            </Tooltip>
+            <Tooltip title="حالت X-Ray (نمایش مرز بخش‌ها)">
+              <IconButton
+                size="small"
+                color={xray ? 'primary' : 'default'}
+                onClick={() => setXray((v) => !v)}
+              >
+                <Scan size={17} />
+              </IconButton>
+            </Tooltip>
+            <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
+            <Tooltip title="بازگشت (Ctrl+Z)">
+              <span>
+                <IconButton size="small" disabled={history.length === 0} onClick={undo}>
+                  <Undo2 size={17} />
+                </IconButton>
+              </span>
+            </Tooltip>
+            <Tooltip title="تکرار (Ctrl+Y)">
+              <span>
+                <IconButton size="small" disabled={future.length === 0} onClick={redo}>
+                  <Redo2 size={17} />
+                </IconButton>
+              </span>
+            </Tooltip>
+          </Stack>
+
+          {/* Apply / Close */}
+          <Stack direction="row" spacing={1}>
+            <Button size="small" variant="outlined" startIcon={<X size={15} />} onClick={onClose}>
+              بستن
+            </Button>
+            <Button
+              size="small"
+              variant="contained"
+              startIcon={<Check size={15} />}
+              onClick={() => {
+                onApply({ hero, homeBlocks: blocks });
+                onClose();
+              }}
+            >
+              اعمال در پیش‌نویس
+            </Button>
+          </Stack>
+        </Stack>
+
+        {showIssues && quality.issues.length > 0 ? (
+          <Alert severity="warning" onClose={() => setShowIssues(false)} sx={{ borderRadius: 0 }}>
+            {quality.issues.map((issue, idx) => (
+              <div key={idx}>• {issue.message}</div>
+            ))}
+          </Alert>
+        ) : null}
+
+        {/* 3-Column Studio Body */}
+        <Box
+          sx={{
+            flex: 1,
+            display: 'grid',
+            gridTemplateColumns: { xs: '1fr', lg: '270px minmax(0, 1fr) 330px' },
+            overflow: 'hidden',
+          }}
+        >
+          {/* Right Panel (RTL first column): Section Tree */}
+          <Box
+            sx={{
+              borderInlineEnd: '1px solid',
+              borderColor: 'divider',
+              bgcolor: 'background.paper',
+              p: 1.5,
+              overflowY: 'auto',
+            }}
+          >
+            <Stack
+              direction="row"
+              sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1.25 }}
+            >
+              <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                ساختار صفحه ({blocks.length.toLocaleString('fa-IR')}/
+                {MAX_HOME_BLOCKS.toLocaleString('fa-IR')})
+              </Typography>
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<Plus size={14} />}
+                disabled={blocks.length >= MAX_HOME_BLOCKS}
+                onClick={(e) => setAddMenuAnchor(e.currentTarget)}
+              >
+                افزودن
+              </Button>
+              <Menu
+                anchorEl={addMenuAnchor}
+                open={Boolean(addMenuAnchor)}
+                onClose={() => setAddMenuAnchor(null)}
+              >
+                {BLOCK_KINDS.map((kind) => (
+                  <MenuItem
+                    key={kind}
+                    onClick={() => {
+                      const created = createNewBlock(kind);
+                      commitChange(hero, [...blocks, created]);
+                      setSelectedId(created.id);
+                      setAddMenuAnchor(null);
+                    }}
+                  >
+                    {BLOCK_LABELS[kind]}
+                  </MenuItem>
+                ))}
+              </Menu>
+            </Stack>
+
+            {/* Hero Fixed Item */}
+            <Box
+              onClick={() => setSelectedId('hero')}
+              sx={{
+                p: 1,
+                mb: 1,
+                borderRadius: 1.5,
+                cursor: 'pointer',
+                border: '1px solid',
+                borderColor: selectedId === 'hero' ? 'primary.main' : 'divider',
+                bgcolor: selectedId === 'hero' ? 'action.selected' : 'transparent',
+                fontWeight: 700,
+                fontSize: '0.85rem',
+              }}
+            >
+              بنر اصلی (Hero)
+            </Box>
+
+            <Stack spacing={0.75}>
+              {blocks.map((block, index) => (
+                <Box
+                  key={block.id}
+                  draggable
+                  onDragStart={() => setDragIndex(index)}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={() => handleDropOnIndex(index)}
+                  onClick={() => setSelectedId(block.id)}
+                  sx={{
+                    p: 0.9,
+                    borderRadius: 1.5,
+                    cursor: 'pointer',
+                    border: '1px solid',
+                    borderColor: selectedId === block.id ? 'primary.main' : 'divider',
+                    bgcolor: selectedId === block.id ? 'action.selected' : 'transparent',
+                    opacity: block.enabled ? 1 : 0.55,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 0.5,
+                  }}
+                >
+                  <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', minWidth: 0 }}>
+                    <GripVertical size={14} style={{ flexShrink: 0, opacity: 0.6 }} />
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>
+                        {block.title || BLOCK_LABELS[block.kind]}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary" noWrap>
+                        {BLOCK_LABELS[block.kind]}
+                      </Typography>
+                    </Box>
+                  </Stack>
+                  <Stack direction="row" spacing={0.25} onClick={(e) => e.stopPropagation()}>
+                    <IconButton
+                      size="small"
+                      disabled={index === 0}
+                      onClick={() => moveBlock(index, -1)}
+                    >
+                      <ArrowUp size={13} />
+                    </IconButton>
+                    <IconButton
+                      size="small"
+                      disabled={index === blocks.length - 1}
+                      onClick={() => moveBlock(index, 1)}
+                    >
+                      <ArrowDown size={13} />
+                    </IconButton>
+                    <IconButton size="small" onClick={() => toggleBlock(index)}>
+                      {block.enabled ? <Eye size={13} /> : <EyeOff size={13} />}
+                    </IconButton>
+                    <IconButton size="small" onClick={() => duplicateBlock(index)}>
+                      <Copy size={13} />
+                    </IconButton>
+                    <IconButton size="small" color="error" onClick={() => deleteBlock(index)}>
+                      <Trash2 size={13} />
+                    </IconButton>
+                  </Stack>
+                </Box>
+              ))}
+            </Stack>
+          </Box>
+
+          {/* Center Canvas: Real Live Storefront iframe */}
+          <Box
+            sx={{
+              bgcolor: theme === 'dark' ? '#0b0e0c' : '#e9ece8',
+              p: 2,
+              overflow: 'auto',
+              display: 'flex',
+              justifyContent: 'center',
+              alignItems: 'flex-start',
+            }}
+          >
+            <Box
+              sx={{
+                width: VIEWPORT_WIDTHS[viewport],
+                maxWidth: '100%',
+                height: 'calc(100vh - 96px)',
+                borderRadius: 2.5,
+                overflow: 'hidden',
+                boxShadow: 4,
+                border: '1px solid',
+                borderColor: 'divider',
+                bgcolor: 'background.paper',
+                transition: 'width 200ms ease',
+              }}
+            >
+              <iframe
+                ref={iframeRef}
+                title="پیش‌نمایش زنده فروشگاه"
+                src={`${STOREFRONT_ORIGIN}/${locale}/visual-preview`}
+                onLoad={syncIframe}
+                style={{ width: '100%', height: '100%', border: 0 }}
+              />
+            </Box>
+          </Box>
+
+          {/* Left Panel (RTL last column): Inspector */}
+          <Box
+            sx={{
+              borderInlineStart: '1px solid',
+              borderColor: 'divider',
+              bgcolor: 'background.paper',
+              p: 2,
+              overflowY: 'auto',
+            }}
+          >
+            {selectedId === 'hero' ? (
+              <Stack spacing={1.5}>
+                <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+                  تنظیمات بنر اصلی (Hero)
+                </Typography>
+                <TextField
+                  size="small"
+                  label="روتیتر (Eyebrow)"
+                  value={hero.eyebrow ?? ''}
+                  onChange={(e) => commitChange({ ...hero, eyebrow: e.target.value }, blocks)}
+                />
+                <TextField
+                  size="small"
+                  label="عنوان اصلی"
+                  multiline
+                  minRows={2}
+                  value={hero.title ?? ''}
+                  onChange={(e) => commitChange({ ...hero, title: e.target.value }, blocks)}
+                />
+                <TextField
+                  size="small"
+                  label="توضیح کوتاه"
+                  multiline
+                  minRows={2}
+                  value={hero.description ?? ''}
+                  onChange={(e) => commitChange({ ...hero, description: e.target.value }, blocks)}
+                />
+                <TextField
+                  size="small"
+                  label="متن دکمهٔ اصلی"
+                  value={hero.action ?? ''}
+                  onChange={(e) => commitChange({ ...hero, action: e.target.value }, blocks)}
+                />
+                <TextField
+                  size="small"
+                  label="لینک دکمهٔ اصلی"
+                  value={hero.actionHref ?? ''}
+                  slotProps={{ htmlInput: { dir: 'ltr' } }}
+                  onChange={(e) =>
+                    commitChange({ ...hero, actionHref: e.target.value || undefined }, blocks)
+                  }
+                />
+                <TextField
+                  size="small"
+                  label="متن دکمهٔ دوم"
+                  value={hero.secondary ?? ''}
+                  onChange={(e) => commitChange({ ...hero, secondary: e.target.value }, blocks)}
+                />
+                <TextField
+                  size="small"
+                  label="نشانی تصویر بنر"
+                  value={hero.image ?? ''}
+                  slotProps={{
+                    htmlInput: { dir: 'ltr', placeholder: '/products/phone-titanium.svg' },
+                  }}
+                  onChange={(e) =>
+                    commitChange({ ...hero, image: e.target.value || undefined }, blocks)
+                  }
+                />
+              </Stack>
+            ) : selectedBlock ? (
+              <Stack spacing={1.5}>
+                <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+                  ویرایش بخش: {BLOCK_LABELS[selectedBlock.kind]}
+                </Typography>
+                <Tabs
+                  value={inspectorTab}
+                  onChange={(_, v) => setInspectorTab(v)}
+                  variant="fullWidth"
+                >
+                  <Tab value="content" label="محتوا" />
+                  <Tab value="style" label="ظاهر و نمایش" />
+                </Tabs>
+
+                {inspectorTab === 'content' ? (
+                  <Stack spacing={1.5}>
+                    <FormControlLabel
+                      control={
+                        <Switch
+                          checked={selectedBlock.enabled}
+                          onChange={(e) => updateSelectedBlock({ enabled: e.target.checked })}
+                        />
+                      }
+                      label="بخش فعال باشد"
+                    />
+                    <TextField
+                      size="small"
+                      label="روتیتر (اختیاری)"
+                      value={selectedBlock.eyebrow ?? ''}
+                      onChange={(e) =>
+                        updateSelectedBlock({ eyebrow: e.target.value || undefined })
+                      }
+                    />
+                    <TextField
+                      size="small"
+                      label="عنوان بخش"
+                      value={selectedBlock.title ?? ''}
+                      onChange={(e) => updateSelectedBlock({ title: e.target.value || undefined })}
+                    />
+                    <TextField
+                      size="small"
+                      label="توضیح (اختیاری)"
+                      multiline
+                      minRows={2}
+                      value={selectedBlock.description ?? ''}
+                      onChange={(e) =>
+                        updateSelectedBlock({ description: e.target.value || undefined })
+                      }
+                    />
+                    <TextField
+                      size="small"
+                      label="متن دکمه (اختیاری)"
+                      value={selectedBlock.action ?? ''}
+                      onChange={(e) => updateSelectedBlock({ action: e.target.value || undefined })}
+                    />
+                    <TextField
+                      size="small"
+                      label="مسیر لینک داخلی (مثلاً /catalog)"
+                      value={selectedBlock.href ?? ''}
+                      slotProps={{ htmlInput: { dir: 'ltr' } }}
+                      onChange={(e) => updateSelectedBlock({ href: e.target.value || undefined })}
+                    />
+                    {selectedBlock.kind === 'products' ||
+                    selectedBlock.kind === 'collection' ||
+                    selectedBlock.kind === 'spotlight' ? (
+                      <TextField
+                        size="small"
+                        type="number"
+                        label="تعداد کالا (۱ تا ۲۴)"
+                        value={selectedBlock.limit ?? 4}
+                        slotProps={{ htmlInput: { min: 1, max: 24, dir: 'ltr' } }}
+                        onChange={(e) => {
+                          const n = Number(e.target.value);
+                          if (n >= 1 && n <= 24) updateSelectedBlock({ limit: n });
+                        }}
+                      />
+                    ) : null}
+
+                    {selectedBlock.kind === 'promotions' ? (
+                      <Stack spacing={1} sx={{ pt: 1 }}>
+                        <Stack
+                          direction="row"
+                          sx={{ justifyContent: 'space-between', alignItems: 'center' }}
+                        >
+                          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                            بنرهای این ردیف
+                          </Typography>
+                          <Button
+                            size="small"
+                            startIcon={<Plus size={14} />}
+                            disabled={(selectedBlock.items?.length ?? 0) >= 6}
+                            onClick={() =>
+                              updateSelectedBlock({
+                                items: [
+                                  ...(selectedBlock.items ?? []),
+                                  {
+                                    eyebrow: 'کمپین',
+                                    title: 'بنر جدید',
+                                    action: 'مشاهده',
+                                    href: '/catalog',
+                                    image: '/products/phone-titanium.svg',
+                                  },
+                                ],
+                              })
+                            }
+                          >
+                            افزودن بنر
+                          </Button>
+                        </Stack>
+                        {(selectedBlock.items ?? []).map((item, idx) => (
+                          <Box
+                            key={idx}
+                            sx={{
+                              p: 1,
+                              borderRadius: 1.5,
+                              border: '1px solid',
+                              borderColor: 'divider',
+                            }}
+                          >
+                            <Stack spacing={1}>
+                              <TextField
+                                size="small"
+                                label="عنوان بنر"
+                                value={item.title}
+                                onChange={(e) => {
+                                  const nextItems = [...(selectedBlock.items ?? [])];
+                                  nextItems[idx] = { ...item, title: e.target.value };
+                                  updateSelectedBlock({ items: nextItems });
+                                }}
+                              />
+                              <TextField
+                                size="small"
+                                label="نشانی تصویر"
+                                value={item.image}
+                                slotProps={{ htmlInput: { dir: 'ltr' } }}
+                                onChange={(e) => {
+                                  const nextItems = [...(selectedBlock.items ?? [])];
+                                  nextItems[idx] = { ...item, image: e.target.value };
+                                  updateSelectedBlock({ items: nextItems });
+                                }}
+                              />
+                              <TextField
+                                size="small"
+                                label="لینک"
+                                value={item.href}
+                                slotProps={{ htmlInput: { dir: 'ltr' } }}
+                                onChange={(e) => {
+                                  const nextItems = [...(selectedBlock.items ?? [])];
+                                  nextItems[idx] = { ...item, href: e.target.value };
+                                  updateSelectedBlock({ items: nextItems });
+                                }}
+                              />
+                              <Button
+                                size="small"
+                                color="error"
+                                onClick={() =>
+                                  updateSelectedBlock({
+                                    items: (selectedBlock.items ?? []).filter((_, i) => i !== idx),
+                                  })
+                                }
+                              >
+                                حذف این بنر
+                              </Button>
+                            </Stack>
+                          </Box>
+                        ))}
+                      </Stack>
+                    ) : null}
+                  </Stack>
+                ) : (
+                  <Stack spacing={1.5}>
+                    <FormControl size="small" fullWidth>
+                      <InputLabel>فاصله عمودی (Padding)</InputLabel>
+                      <Select
+                        label="فاصله عمودی (Padding)"
+                        value={selectedBlock.style?.paddingY ?? 'md'}
+                        onChange={(e) =>
+                          updateSelectedStyle({
+                            paddingY: e.target.value as HomeBlockStyle['paddingY'],
+                          })
+                        }
+                      >
+                        <MenuItem value="none">بدون فاصله</MenuItem>
+                        <MenuItem value="sm">کم</MenuItem>
+                        <MenuItem value="md">متوسط (پیش‌فرض)</MenuItem>
+                        <MenuItem value="lg">زیاد</MenuItem>
+                      </Select>
+                    </FormControl>
+
+                    <FormControl size="small" fullWidth>
+                      <InputLabel>پس‌زمینه بخش</InputLabel>
+                      <Select
+                        label="پس‌زمینه بخش"
+                        value={selectedBlock.style?.background ?? 'default'}
+                        onChange={(e) =>
+                          updateSelectedStyle({
+                            background: e.target.value as HomeBlockStyle['background'],
+                          })
+                        }
+                      >
+                        <MenuItem value="default">پیش‌فرض صفحه</MenuItem>
+                        <MenuItem value="surface">سطح متمایز</MenuItem>
+                        <MenuItem value="accent">رنگ تأکید ملایم</MenuItem>
+                        <MenuItem value="dark">تیره شاخص</MenuItem>
+                      </Select>
+                    </FormControl>
+
+                    <FormControl size="small" fullWidth>
+                      <InputLabel>تراز متن</InputLabel>
+                      <Select
+                        label="تراز متن"
+                        value={selectedBlock.style?.textAlign ?? 'start'}
+                        onChange={(e) =>
+                          updateSelectedStyle({
+                            textAlign: e.target.value as HomeBlockStyle['textAlign'],
+                          })
+                        }
+                      >
+                        <MenuItem value="start">راست‌چین (پیش‌فرض)</MenuItem>
+                        <MenuItem value="center">وسط‌چین</MenuItem>
+                      </Select>
+                    </FormControl>
+
+                    {selectedBlock.kind === 'products' ||
+                    selectedBlock.kind === 'collection' ||
+                    selectedBlock.kind === 'spotlight' ? (
+                      <>
+                        <FormControl size="small" fullWidth>
+                          <InputLabel>سبک کارت محصول</InputLabel>
+                          <Select
+                            label="سبک کارت محصول"
+                            value={selectedBlock.style?.cardStyle ?? 'classic'}
+                            onChange={(e) =>
+                              updateSelectedStyle({
+                                cardStyle: e.target.value as HomeBlockStyle['cardStyle'],
+                              })
+                            }
+                          >
+                            <MenuItem value="classic">کلاسیک</MenuItem>
+                            <MenuItem value="minimal">مینیمال مدرن</MenuItem>
+                            <MenuItem value="outline">قاب‌دار</MenuItem>
+                            <MenuItem value="editorial">مجله‌ای</MenuItem>
+                            <MenuItem value="compact">فشرده</MenuItem>
+                            <MenuItem value="tech_specs">مشخصات فنی (موبایل/لپ‌تاپ)</MenuItem>
+                            <MenuItem value="deal_spotlight">فروش ویژه (تخفیف شاخص)</MenuItem>
+                          </Select>
+                        </FormControl>
+                        <FormControl size="small" fullWidth>
+                          <InputLabel>چیدمان</InputLabel>
+                          <Select
+                            label="چیدمان"
+                            value={selectedBlock.style?.layout ?? 'grid'}
+                            onChange={(e) =>
+                              updateSelectedStyle({
+                                layout: e.target.value as HomeBlockStyle['layout'],
+                              })
+                            }
+                          >
+                            <MenuItem value="grid">شبکه‌ای (Grid)</MenuItem>
+                            <MenuItem value="carousel">اسلایدر افقی (Carousel)</MenuItem>
+                          </Select>
+                        </FormControl>
+                      </>
+                    ) : null}
+
+                    <Divider />
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                      نمایش در دستگاه‌ها
+                    </Typography>
+                    <FormControlLabel
+                      control={
+                        <Switch
+                          checked={selectedBlock.visibility?.desktop ?? true}
+                          onChange={(e) =>
+                            updateSelectedBlock({
+                              visibility: {
+                                desktop: e.target.checked,
+                                mobile: selectedBlock.visibility?.mobile ?? true,
+                              },
+                            })
+                          }
+                        />
+                      }
+                      label="نمایش در دسکتاپ"
+                    />
+                    <FormControlLabel
+                      control={
+                        <Switch
+                          checked={selectedBlock.visibility?.mobile ?? true}
+                          onChange={(e) =>
+                            updateSelectedBlock({
+                              visibility: {
+                                desktop: selectedBlock.visibility?.desktop ?? true,
+                                mobile: e.target.checked,
+                              },
+                            })
+                          }
+                        />
+                      }
+                      label="نمایش در موبایل"
+                    />
+                  </Stack>
+                )}
+              </Stack>
+            ) : null}
+          </Box>
+        </Box>
+      </Box>
+    </Dialog>
+  );
+}

@@ -13,7 +13,7 @@ import { useCmsImageUploads } from '../../features/content/cms-image-uploads';
 import { SupportContentPreview } from '../../features/content/support-content-preview';
 import { SupportContentEditor } from '../../features/content/support-content-editor';
 import { CategoryReturnEditor } from '../../features/content/category-return-editor';
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Pencil, RotateCcw, ArrowUp, ArrowDown, Trash2 } from 'lucide-react';
 
@@ -32,6 +32,11 @@ import {
 import { CmsMenuEditor, type CmsMenuItem } from '../../features/content/cms-menu-editor';
 import { filterRetiredSourcingMenu } from '@sayman/web-shared/lib/market/retired-sourcing.ts';
 import { CmsDesignStudio, homeBlockLabels } from '../../features/content/cms-design-studio';
+const VisualStorefrontBuilder = lazy(() =>
+  import('../../features/storefront-builder/visual-storefront-builder').then((m) => ({
+    default: m.VisualStorefrontBuilder,
+  })),
+);
 import { editableHomeBlocks, type DesignDraft } from '../../features/content/cms-design-draft';
 import {
   readPublishedIdentity,
@@ -53,6 +58,7 @@ import {
 } from '../../features/content/cms-workspace-sections';
 import '../../styles/content/cms-workspace.css';
 interface SiteData extends DesignDraft {
+  defaultReturnGuidance?: string;
   seo?: { title?: string; description?: string; shareImage?: string; allowIndexing?: boolean };
   name: string;
   latinName: string;
@@ -920,6 +926,7 @@ function ContentForm({
   const descriptionLength = site.seo?.description?.length ?? 0;
   const seoUsable = titleLength <= 150 && descriptionLength <= 400;
   const uploads = useCmsImageUploads();
+  const [visualBuilderOpen, setVisualBuilderOpen] = useState(false);
   return (
     <form
       dir={document.locale === 'en' ? 'ltr' : 'rtl'}
@@ -1011,6 +1018,56 @@ function ContentForm({
                     ))}
                   </div>
                 </fieldset>
+                <div
+                  style={{
+                    padding: '1rem 1.25rem',
+                    borderRadius: '14px',
+                    border: '1px solid var(--border, #d8dfd6)',
+                    background: 'rgba(64, 88, 51, 0.06)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '0.75rem',
+                    marginBottom: '1rem',
+                  }}
+                >
+                  <div>
+                    <strong style={{ display: 'block', marginBottom: '0.2rem' }}>
+                      صفحه‌ساز بصری زندهٔ فروشگاه (Visual Builder)
+                    </strong>
+                    <span style={{ fontSize: '0.85rem', opacity: 0.8 }}>
+                      صفحهٔ واقعی فروشگاه را با کلیک مستقیم، Drag &amp; Drop، پیش‌نمایش
+                      موبایل/دسکتاپ، Undo/Redo و نمره کیفیت بازطراحی کنید.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={mutation.isPending || uploads.busy}
+                    onClick={() => setVisualBuilderOpen(true)}
+                  >
+                    ورود به صفحه‌ساز بصری زنده
+                  </button>
+                </div>
+                {visualBuilderOpen ? (
+                  <Suspense fallback={<Busy />}>
+                    <VisualStorefrontBuilder
+                      open={visualBuilderOpen}
+                      locale={document.locale === 'en' ? 'en' : 'fa'}
+                      initialHero={site.hero}
+                      initialBlocks={site.homeBlocks ?? []}
+                      onClose={() => setVisualBuilderOpen(false)}
+                      onApply={({ hero, homeBlocks }) =>
+                        set((previous) => ({
+                          ...(previous as SiteData),
+                          hero,
+                          homeBlocks,
+                        }))
+                      }
+                    />
+                  </Suspense>
+                ) : null}
                 <CmsDesignStudio
                   site={site}
                   name={site.name}
@@ -1069,6 +1126,11 @@ function ContentForm({
               label="دربارهٔ فروشگاه"
               value={site.about}
               onChange={(about) => set({ ...site, about })}
+            />
+            <Area
+              label="شرایط مرجوعی پیش‌فرض فروشگاه (اختیاری)"
+              value={site.defaultReturnGuidance ?? ''}
+              onChange={(defaultReturnGuidance) => set({ ...site, defaultReturnGuidance })}
             />
             <Area
               label="توضیح شرایط چک"

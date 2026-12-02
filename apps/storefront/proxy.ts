@@ -18,10 +18,19 @@ export async function proxy(request: NextRequest) {
   const https = publicBrowse
     ? forwardedProtocol === 'https'
     : publicOrigin()?.startsWith('https:') === true;
-  const policy = storefrontSecurityPolicy(nonce, {
+  const isVisualPreview =
+    request.nextUrl.pathname === '/fa/visual-preview' ||
+    request.nextUrl.pathname === '/en/visual-preview';
+  const basePolicy = storefrontSecurityPolicy(nonce, {
     development: process.env.NODE_ENV === 'development',
     https,
   });
+  const policy = isVisualPreview
+    ? basePolicy.replace(
+        "frame-ancestors 'none'",
+        "frame-ancestors 'self' http://127.0.0.1:3173 http://localhost:3173",
+      )
+    : basePolicy;
   const headers = new Headers(request.headers);
   if (!publicBrowse) headers.delete('x-sayman-public-browse');
   headers.set('x-nonce', nonce);

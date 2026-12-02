@@ -33,6 +33,7 @@ export interface Variant {
   compareAtRial?: MoneyRial;
   stock: number;
   warranty: string;
+  insurance?: string;
   attributes?: Record<string, string>;
   purchaseMethodIds?: string[];
 }
@@ -55,6 +56,8 @@ export interface Product {
   purchaseMethodIds: string[];
   chequePlanIds?: string[];
   returnPolicy?: string;
+  brandReturnPolicy?: string;
+  insurance?: string;
 }
 export interface Category {
   key: CategoryKey;
@@ -69,6 +72,7 @@ export interface Category {
     comparable: boolean;
     showInSpecs: boolean;
     variantAxis: boolean;
+    groupName?: string;
   }[];
 }
 export interface CartLine {
@@ -131,7 +135,24 @@ export interface PromoContent {
   image: string;
   watermark?: string;
 }
+export interface HomeBlockStyle {
+  paddingY?: 'none' | 'sm' | 'md' | 'lg';
+  background?: 'default' | 'surface' | 'accent' | 'dark';
+  columnsDesktop?: 2 | 3 | 4 | 5 | 6;
+  columnsMobile?: 1 | 2;
+  layout?: 'grid' | 'carousel';
+  cardStyle?:
+    'classic' | 'outline' | 'editorial' | 'compact' | 'minimal' | 'tech_specs' | 'deal_spotlight';
+  textAlign?: 'start' | 'center';
+  height?: 'sm' | 'md' | 'lg';
+  overlayOpacity?: number;
+}
+export interface HomeBlockVisibility {
+  desktop: boolean;
+  mobile: boolean;
+}
 export interface HomeBlock {
+  schemaVersion?: number;
   purchaseMethodKind?: PurchaseMethod['kind'];
   id: string;
   kind: 'categories' | 'collection' | 'promotions' | 'products' | 'spotlight' | 'brands' | 'cheque';
@@ -147,6 +168,8 @@ export interface HomeBlock {
   items?: PromoContent[];
   startsAt?: string;
   endsAt?: string;
+  style?: HomeBlockStyle;
+  visibility?: HomeBlockVisibility;
 }
 export interface SiteContent {
   name: string;
@@ -181,6 +204,7 @@ export interface SiteContent {
   contact?: { phone?: string; email?: string; address?: string; hours?: string };
   storeIdentity?: StoreIdentity;
   categoryReturnGuidance?: CategoryReturnGuidance;
+  defaultReturnGuidance?: string;
 }
 export interface StorefrontSnapshot {
   version: number;

@@ -17,7 +17,32 @@ const promotionSchema = z.object({
   image: imagePath,
   watermark: z.string().optional(),
 });
+export const MAX_HOME_BLOCKS = 25;
+export const HOME_BLOCK_SCHEMA_VERSION = 2;
+
+const homeBlockStyleSchema = z.object({
+  paddingY: z.enum(['none', 'sm', 'md', 'lg']).optional(),
+  background: z.enum(['default', 'surface', 'accent', 'dark']).optional(),
+  columnsDesktop: z
+    .union([z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6)])
+    .optional(),
+  columnsMobile: z.union([z.literal(1), z.literal(2)]).optional(),
+  layout: z.enum(['grid', 'carousel']).optional(),
+  cardStyle: z
+    .enum(['classic', 'outline', 'editorial', 'compact', 'minimal', 'tech_specs', 'deal_spotlight'])
+    .optional(),
+  textAlign: z.enum(['start', 'center']).optional(),
+  height: z.enum(['sm', 'md', 'lg']).optional(),
+  overlayOpacity: z.number().min(0).max(0.85).optional(),
+});
+
+const homeBlockVisibilitySchema = z.object({
+  desktop: z.boolean(),
+  mobile: z.boolean(),
+});
+
 const blockShape = {
+  schemaVersion: z.number().int().min(1).max(HOME_BLOCK_SCHEMA_VERSION).optional(),
   id: z.string().min(1).max(64),
   kind: z.enum([
     'categories',
@@ -41,6 +66,8 @@ const blockShape = {
   startsAt: z.string().datetime().optional(),
   endsAt: z.string().datetime().optional(),
   items: z.array(promotionSchema).max(6).optional(),
+  style: homeBlockStyleSchema.optional(),
+  visibility: homeBlockVisibilitySchema.optional(),
 };
 
 const rules = (schema: z.ZodObject<typeof blockShape>) =>
@@ -55,11 +82,112 @@ export const homeBlockSchema = rules(z.object(blockShape));
 export const portableHomeBlocksSchema = z
   .array(
     rules(
-      z.strictObject({ ...blockShape, items: z.array(promotionSchema.strict()).max(6).optional() }),
+      z.strictObject({
+        ...blockShape,
+        items: z.array(promotionSchema.strict()).max(6).optional(),
+        style: homeBlockStyleSchema.strict().optional(),
+        visibility: homeBlockVisibilitySchema.strict().optional(),
+      }),
     ),
   )
-  .max(20)
+  .max(MAX_HOME_BLOCKS)
   .refine((blocks) => new Set(blocks.map((block) => block.id)).size === blocks.length);
+
+export function migrateHomeBlock(block: HomeBlock): HomeBlock {
+  return {
+    ...block,
+    schemaVersion: HOME_BLOCK_SCHEMA_VERSION,
+    visibility: block.visibility ?? { desktop: true, mobile: true },
+    style: block.style ?? {},
+  };
+}
+
+export function migrateHomeBlocks(blocks: readonly HomeBlock[]): HomeBlock[] {
+  return blocks.slice(0, MAX_HOME_BLOCKS).map(migrateHomeBlock);
+}
+
+export type HomeBlockQualityIssue = {
+  blockId: string | null;
+  severity: 'warning' | 'error';
+  message: string;
+};
+
+export type HomePageQualityReport = {
+  score: number;
+  enabledCount: number;
+  issues: HomeBlockQualityIssue[];
+};
+
+export function evaluateHomeBlocksQuality(blocks: readonly HomeBlock[]): HomePageQualityReport {
+  const issues: HomeBlockQualityIssue[] = [];
+  const enabled = blocks.filter((b) => b.enabled);
+  let penalty = 0;
+
+  if (blocks.length > MAX_HOME_BLOCKS) {
+    issues.push({
+      blockId: null,
+      severity: 'error',
+      message: `تعداد بخش‌ها از سقف مجاز (${MAX_HOME_BLOCKS}) بیشتر است.`,
+    });
+    penalty += 25;
+  } else if (enabled.length > 14) {
+    issues.push({
+      blockId: null,
+      severity: 'warning',
+      message: `تعداد بخش‌های فعال (${enabled.length}) زیاد است و ممکن است سرعت بارگذاری موبایل را کاهش دهد.`,
+    });
+    penalty += Math.min(20, (enabled.length - 14) * 3);
+  }
+
+  for (const block of enabled) {
+    if (block.title && block.title.trim().length > 90) {
+      issues.push({
+        blockId: block.id,
+        severity: 'warning',
+        message: 'تیتر بخش بیش از ۹۰ کاراکتر است و ممکن است در موبایل چندخطی شود.',
+      });
+      penalty += 4;
+    }
+    if (block.kind === 'promotions' && (!block.items || block.items.length === 0)) {
+      issues.push({
+        blockId: block.id,
+        severity: 'warning',
+        message: 'بلوک بنرهای تبلیغاتی فعال است اما هیچ بنری ندارد.',
+      });
+      penalty += 6;
+    }
+    if (block.kind === 'spotlight' && (!block.title?.trim() || !block.productIds?.length)) {
+      issues.push({
+        blockId: block.id,
+        severity: 'error',
+        message: 'بلوک «لحظهٔ سایمان» نیاز به عنوان و حداقل یک کالای منتخب دارد.',
+      });
+      penalty += 10;
+    }
+    if (block.visibility && !block.visibility.desktop && !block.visibility.mobile) {
+      issues.push({
+        blockId: block.id,
+        severity: 'warning',
+        message: 'نمایش این بخش هم در دسکتاپ و هم در موبایل خاموش شده است.',
+      });
+      penalty += 4;
+    }
+    if (block.startsAt && block.endsAt && Date.parse(block.startsAt) >= Date.parse(block.endsAt)) {
+      issues.push({
+        blockId: block.id,
+        severity: 'error',
+        message: 'تاریخ پایان زمان‌بندی باید بعد از تاریخ شروع باشد.',
+      });
+      penalty += 10;
+    }
+  }
+
+  return {
+    score: Math.max(0, Math.min(100, 100 - penalty)),
+    enabledCount: enabled.length,
+    issues,
+  };
+}
 
 export function defaultHomeBlocks(categoryTitle: string): HomeBlock[] {
   return [
