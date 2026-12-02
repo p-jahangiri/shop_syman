@@ -214,6 +214,7 @@ function ContentSettings({
   showHistory: boolean;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
+  const [modalSuspended, setModalSuspended] = useState(false);
   const [historyFilter, setHistoryFilter] = useState('all');
   const [review, setReview] = useState<{
     document: ContentDocument;
@@ -553,11 +554,22 @@ function ContentSettings({
         </Modal>
       ) : (
         document && (
-          <Modal title={settingsLabel(document)} onClose={() => setSelected(null)}>
+          <Modal
+            title={settingsLabel(document)}
+            suspended={modalSuspended}
+            onClose={() => {
+              setModalSuspended(false);
+              setSelected(null);
+            }}
+          >
             <ContentForm
               document={document}
               sharedSite={sharedSite}
-              onClose={() => setSelected(null)}
+              onClose={() => {
+                setModalSuspended(false);
+                setSelected(null);
+              }}
+              onVisualBuilderChange={setModalSuspended}
               catalog={catalog}
             />
           </Modal>
@@ -883,11 +895,13 @@ function ContentForm({
   document,
   sharedSite,
   onClose,
+  onVisualBuilderChange,
   catalog,
 }: {
   document: ContentDocument;
   sharedSite?: ContentDocument;
   onClose: () => void;
+  onVisualBuilderChange?: (open: boolean) => void;
   catalog?: Catalog;
 }) {
   const translationOnly = document.key === 'site' && document.locale === 'en';
@@ -927,418 +941,440 @@ function ContentForm({
   const seoUsable = titleLength <= 150 && descriptionLength <= 400;
   const uploads = useCmsImageUploads();
   const [visualBuilderOpen, setVisualBuilderOpen] = useState(false);
+  const [visualBuilderApplied, setVisualBuilderApplied] = useState(false);
+  const setBuilderOpen = (next: boolean) => {
+    setVisualBuilderOpen(next);
+    onVisualBuilderChange?.(next);
+  };
   return (
-    <form
-      dir={document.locale === 'en' ? 'ltr' : 'rtl'}
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!uploads.isBusy() && !mutation.isPending && authUsable && identityUsable && seoUsable)
-          mutation.mutate();
-      }}
-    >
-      <ErrorBox error={mutation.error} />
-      {uploads.busy && (
-        <p role="status">آماده‌سازی تصویر در جریان است؛ پس از پایان، پیش‌نویس را ذخیره کنید.</p>
-      )}
-      <fieldset disabled={mutation.isPending || uploads.busy}>
-        {document.key === 'auth' ? (
-          <CustomerAuthSettingsEditor value={value as Record<string, boolean>} onChange={set} />
-        ) : (
-          <>
-            {translationOnly ? (
-              <p dir="rtl" className="notice">
-                این فرم برای متن انگلیسی است. برای تغییر ظاهر، مقصد و ترتیب منو یا چیدمان خانه،
-                تنظیمات مشترک را باز کنید.
-              </p>
-            ) : (
-              <nav className="row-buttons cms-form-sections" aria-label="بخش‌های سند فروشگاه">
-                <a href="#cms-site-brand">هویت بصری</a>
-                <a href="#cms-site-design">طراحی فروشگاه</a>
-                <a href="#cms-site-contact">راه‌های ارتباطی و مجوزها</a>
-                <a href="#cms-site-home">صفحهٔ اصلی</a>
-                <a href="#cms-site-seo">جست‌وجو و اشتراک</a>
-                <a href="#cms-site-nav">منو</a>
-              </nav>
-            )}
-            <div className="form-grid">
-              {(
-                [
-                  ['name', 'نام فروشگاه'],
-                  ['latinName', 'نام لاتین'],
-                  ['tagline', 'شعار'],
-                  ['announcement', 'نوار اطلاع‌رسانی'],
-                ] as const
-              )
-                .filter(([key]) => !translationOnly || key !== 'latinName')
-                .map(([key, label]) => (
-                  <Text
-                    key={key}
-                    label={label}
-                    value={site[key]}
-                    onChange={(text) => set({ ...site, [key]: text })}
-                    required
-                  />
-                ))}
-            </div>
-            {!translationOnly && (
-              <>
-                <fieldset id="cms-site-brand">
-                  <legend>هویت بصری و تماس</legend>
-                  <div className="form-grid">
-                    <ImageEditor
-                      label="لوگوی فروشگاه — اختیاری"
-                      max={1}
-                      allowExternal={false}
-                      disabled={mutation.isPending}
-                      value={site.logoUrl ? [site.logoUrl] : []}
-                      onBusy={(busy) => uploads.setBusy('logo', busy)}
-                      onChange={(urls) =>
-                        set((previous) => {
-                          const current = previous as SiteData;
-                          return { ...current, logoUrl: urls[0] || undefined };
-                        })
-                      }
-                    />
-                    {(
-                      [
-                        ['phone', 'تلفن (ارقام انگلیسی)'],
-                        ['email', 'ایمیل تماس'],
-                        ['address', 'نشانی'],
-                        ['hours', 'ساعت پاسخ‌گویی'],
-                      ] as const
-                    ).map(([key, label]) => (
-                      <Text
-                        key={key}
-                        label={label}
-                        value={site.contact?.[key] ?? ''}
-                        onChange={(text) =>
-                          set({ ...site, contact: { ...site.contact, [key]: text || undefined } })
-                        }
-                      />
-                    ))}
-                  </div>
-                </fieldset>
-                <div
-                  style={{
-                    padding: '1rem 1.25rem',
-                    borderRadius: '14px',
-                    border: '1px solid var(--border, #d8dfd6)',
-                    background: 'rgba(64, 88, 51, 0.06)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                    gap: '0.75rem',
-                    marginBottom: '1rem',
-                  }}
-                >
-                  <div>
-                    <strong style={{ display: 'block', marginBottom: '0.2rem' }}>
-                      صفحه‌ساز بصری زندهٔ فروشگاه (Visual Builder)
-                    </strong>
-                    <span style={{ fontSize: '0.85rem', opacity: 0.8 }}>
-                      صفحهٔ واقعی فروشگاه را با کلیک مستقیم، Drag &amp; Drop، پیش‌نمایش
-                      موبایل/دسکتاپ، Undo/Redo و نمره کیفیت بازطراحی کنید.
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className="primary"
-                    disabled={mutation.isPending || uploads.busy}
-                    onClick={() => setVisualBuilderOpen(true)}
-                  >
-                    ورود به صفحه‌ساز بصری زنده
-                  </button>
-                </div>
-                {visualBuilderOpen ? (
-                  <Suspense fallback={<Busy />}>
-                    <VisualStorefrontBuilder
-                      open={visualBuilderOpen}
-                      locale={document.locale === 'en' ? 'en' : 'fa'}
-                      initialHero={site.hero}
-                      initialBlocks={site.homeBlocks ?? []}
-                      onClose={() => setVisualBuilderOpen(false)}
-                      onApply={({ hero, homeBlocks }) =>
-                        set((previous) => ({
-                          ...(previous as SiteData),
-                          hero,
-                          homeBlocks,
-                        }))
-                      }
-                    />
-                  </Suspense>
-                ) : null}
-                <CmsDesignStudio
-                  site={site}
-                  name={site.name}
-                  categoryIds={catalog?.categories.map((category) => category.id)}
-                  disabled={mutation.isPending || uploads.busy}
-                  update={(apply) =>
-                    set((previous) => {
-                      const current = previous as SiteData;
-                      return { ...current, ...apply(current) };
-                    })
-                  }
-                />
-                <div id="cms-site-contact">
-                  <StoreIdentityEditor
-                    value={site.storeIdentity}
-                    published={readPublishedIdentity(document.publishedJson)}
-                    locale={document.locale}
-                    disabled={mutation.isPending || uploads.busy}
-                    onBusy={uploads.setBusy}
-                    onChange={(storeIdentity) =>
-                      set((previous) => ({ ...previous, storeIdentity }) as SiteData)
-                    }
-                    onBadgeImageChange={(id, imageUrl) =>
-                      set((previous) => {
-                        const current = previous as SiteData;
-                        return {
-                          ...current,
-                          storeIdentity: {
-                            ...current.storeIdentity,
-                            badges: current.storeIdentity?.badges?.map((badge) =>
-                              badge.id === id ? { ...badge, imageUrl } : badge,
-                            ),
-                          },
-                        };
-                      })
-                    }
-                  />
-                </div>
-              </>
-            )}
-            {translationOnly && (
-              <div className="form-grid">
-                {(['address', 'hours'] as const).map((key) => (
-                  <Text
-                    key={key}
-                    label={key === 'address' ? 'Address' : 'Hours'}
-                    value={site.contact?.[key] ?? ''}
-                    onChange={(text) =>
-                      set({ ...site, contact: { ...site.contact, [key]: text || undefined } })
-                    }
-                  />
-                ))}
-              </div>
-            )}
-            <Area
-              label="دربارهٔ فروشگاه"
-              value={site.about}
-              onChange={(about) => set({ ...site, about })}
-            />
-            <Area
-              label="شرایط مرجوعی پیش‌فرض فروشگاه (اختیاری)"
-              value={site.defaultReturnGuidance ?? ''}
-              onChange={(defaultReturnGuidance) => set({ ...site, defaultReturnGuidance })}
-            />
-            <Area
-              label="توضیح شرایط چک"
-              value={site.chequeDisclaimer}
-              onChange={(chequeDisclaimer) => set({ ...site, chequeDisclaimer })}
-            />
-            <fieldset id="cms-site-home">
-              <legend>محتوای ابتدای صفحه</legend>
-              {!translationOnly && (
-                <CmsPurchaseDependencyField
-                  label="وابستگی نمایش کل محتوای ابتدای صفحه به نوع خرید"
-                  value={site.hero.purchaseMethodKind}
-                  onChange={(purchaseMethodKind) =>
-                    set({ ...site, hero: { ...site.hero, purchaseMethodKind } })
-                  }
-                />
-              )}
-              {(
-                [
-                  ['eyebrow', 'متن بالای عنوان'],
-                  ['title', 'عنوان اصلی'],
-                  ['description', 'توضیحات'],
-                  ['action', 'متن دکمهٔ اصلی'],
-                  ['secondary', 'متن دکمهٔ دوم'],
-                ] as const
-              ).map(([key, label]) => (
-                <Text
-                  key={key}
-                  label={label}
-                  value={site.hero[key]}
-                  onChange={(text) => set({ ...site, hero: { ...site.hero, [key]: text } })}
-                />
-              ))}
-            </fieldset>
-            <fieldset>
-              <legend>
-                {translationOnly ? 'متن‌های تکمیلی ابتدای صفحه' : 'تصویر و مسیرهای ابتدای صفحه'}
-              </legend>
-              {!translationOnly && (
-                <ImageEditor
-                  label="تصویر ابتدای صفحه"
-                  max={1}
-                  allowExternal={false}
-                  disabled={mutation.isPending}
-                  value={site.hero.image ? [site.hero.image] : []}
-                  onBusy={(busy) => uploads.setBusy('hero', busy)}
-                  onChange={(urls) =>
-                    set((previous) => {
-                      const current = previous as SiteData;
-                      return { ...current, hero: { ...current.hero, image: urls[0] || undefined } };
-                    })
-                  }
-                />
+    <>
+      <form
+        dir={document.locale === 'en' ? 'ltr' : 'rtl'}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!uploads.isBusy() && !mutation.isPending && authUsable && identityUsable && seoUsable)
+            mutation.mutate();
+        }}
+      >
+        <ErrorBox error={mutation.error} />
+        {uploads.busy && (
+          <p role="status">آماده‌سازی تصویر در جریان است؛ پس از پایان، پیش‌نویس را ذخیره کنید.</p>
+        )}
+        <fieldset disabled={mutation.isPending || uploads.busy}>
+          {document.key === 'auth' ? (
+            <CustomerAuthSettingsEditor value={value as Record<string, boolean>} onChange={set} />
+          ) : (
+            <>
+              {translationOnly ? (
+                <p dir="rtl" className="notice">
+                  این فرم برای متن انگلیسی است. برای تغییر ظاهر، مقصد و ترتیب منو یا چیدمان خانه،
+                  تنظیمات مشترک را باز کنید.
+                </p>
+              ) : (
+                <nav className="row-buttons cms-form-sections" aria-label="بخش‌های سند فروشگاه">
+                  <a href="#cms-site-brand">هویت بصری</a>
+                  <a href="#cms-site-design">طراحی فروشگاه</a>
+                  <a href="#cms-site-contact">راه‌های ارتباطی و مجوزها</a>
+                  <a href="#cms-site-home">صفحهٔ اصلی</a>
+                  <a href="#cms-site-seo">جست‌وجو و اشتراک</a>
+                  <a href="#cms-site-nav">منو</a>
+                </nav>
               )}
               <div className="form-grid">
                 {(
                   [
-                    ['actionHref', 'مقصد دکمه اصلی'],
-                    ['secondaryHref', 'مقصد دکمه دوم'],
-                    ['visualTitle', 'متن تزئینی'],
-                    ['floatingTitle', 'عنوان کارت روی تصویر'],
-                    ['floatingDescription', 'متن کارت روی تصویر'],
-                    ['footnote', 'متن پایین عنوان'],
+                    ['name', 'نام فروشگاه'],
+                    ['latinName', 'نام لاتین'],
+                    ['tagline', 'شعار'],
+                    ['announcement', 'نوار اطلاع‌رسانی'],
                   ] as const
                 )
-                  .filter(([key]) => !translationOnly || !key.endsWith('Href'))
+                  .filter(([key]) => !translationOnly || key !== 'latinName')
                   .map(([key, label]) => (
                     <Text
                       key={key}
                       label={label}
-                      value={site.hero[key] ?? ''}
-                      onChange={(text) =>
-                        set({ ...site, hero: { ...site.hero, [key]: text || undefined } })
-                      }
+                      value={site[key]}
+                      onChange={(text) => set({ ...site, [key]: text })}
+                      required
                     />
                   ))}
               </div>
-            </fieldset>
-            <fieldset id="cms-site-seo">
-              <legend>نمایش در جست‌وجو و شبکه‌های اجتماعی</legend>
-              <HomeSearchPreview
-                draft={
-                  translationOnly
-                    ? { ...site, seo: { ...site.seo, allowIndexing: common?.seo?.allowIndexing } }
-                    : site
-                }
-                publishedJson={document.publishedJson}
-                sharedPublishedJson={translationOnly ? sharedSite?.publishedJson : undefined}
-                locale={document.locale}
-              />
-              <Field
-                label="عنوان صفحهٔ اصلی (اختیاری)"
-                hint={`${titleLength.toLocaleString('fa-IR')} از ۱۵۰ حرف`}
-                error={titleLength > 150 ? 'عنوان را به ۱۵۰ حرف یا کمتر برسانید.' : undefined}
-              >
-                <input
-                  value={site.seo?.title ?? ''}
-                  onChange={(e) =>
-                    set({ ...site, seo: { ...site.seo, title: e.target.value || undefined } })
-                  }
-                />
-              </Field>
-              <Field
-                label="توضیح صفحهٔ اصلی (اختیاری)"
-                hint={`${descriptionLength.toLocaleString('fa-IR')} از ۴۰۰ حرف`}
-                error={descriptionLength > 400 ? 'توضیح را به ۴۰۰ حرف یا کمتر برسانید.' : undefined}
-              >
-                <textarea
-                  value={site.seo?.description ?? ''}
-                  onChange={(e) =>
-                    set({ ...site, seo: { ...site.seo, description: e.target.value || undefined } })
-                  }
-                  rows={3}
-                />
-              </Field>
               {!translationOnly && (
                 <>
+                  <fieldset id="cms-site-brand">
+                    <legend>هویت بصری و تماس</legend>
+                    <div className="form-grid">
+                      <ImageEditor
+                        label="لوگوی فروشگاه — اختیاری"
+                        max={1}
+                        allowExternal={false}
+                        disabled={mutation.isPending}
+                        value={site.logoUrl ? [site.logoUrl] : []}
+                        onBusy={(busy) => uploads.setBusy('logo', busy)}
+                        onChange={(urls) =>
+                          set((previous) => {
+                            const current = previous as SiteData;
+                            return { ...current, logoUrl: urls[0] || undefined };
+                          })
+                        }
+                      />
+                      {(
+                        [
+                          ['phone', 'تلفن (ارقام انگلیسی)'],
+                          ['email', 'ایمیل تماس'],
+                          ['address', 'نشانی'],
+                          ['hours', 'ساعت پاسخ‌گویی'],
+                        ] as const
+                      ).map(([key, label]) => (
+                        <Text
+                          key={key}
+                          label={label}
+                          value={site.contact?.[key] ?? ''}
+                          onChange={(text) =>
+                            set({ ...site, contact: { ...site.contact, [key]: text || undefined } })
+                          }
+                        />
+                      ))}
+                    </div>
+                  </fieldset>
+                  <div
+                    style={{
+                      padding: '1rem 1.25rem',
+                      borderRadius: '14px',
+                      border: '1px solid var(--border, #d8dfd6)',
+                      background: 'rgba(64, 88, 51, 0.06)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: '0.75rem',
+                      marginBottom: '1rem',
+                    }}
+                  >
+                    <div>
+                      <strong style={{ display: 'block', marginBottom: '0.2rem' }}>
+                        صفحه‌ساز بصری زندهٔ فروشگاه (Visual Builder)
+                      </strong>
+                      <span style={{ fontSize: '0.85rem', opacity: 0.8 }}>
+                        صفحهٔ واقعی فروشگاه را با کلیک مستقیم، Drag &amp; Drop، پیش‌نمایش
+                        موبایل/دسکتاپ، Undo/Redo و نمره کیفیت بازطراحی کنید.
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="primary"
+                      disabled={mutation.isPending || uploads.busy}
+                      onClick={() => setBuilderOpen(true)}
+                    >
+                      ورود به صفحه‌ساز بصری زنده
+                    </button>
+                  </div>
+                  {visualBuilderApplied ? (
+                    <p role="status" className="notice" style={{ marginBottom: '1rem' }}>
+                      تغییرات صفحه‌ساز بصری در فرم اعمال شد. برای ثبت نهایی، دکمهٔ «ذخیرهٔ پیش‌نویس»
+                      در پایین فرم را بزنید.
+                    </p>
+                  ) : null}
+                  <CmsDesignStudio
+                    site={site}
+                    name={site.name}
+                    categoryIds={catalog?.categories.map((category) => category.id)}
+                    disabled={mutation.isPending || uploads.busy}
+                    update={(apply) =>
+                      set((previous) => {
+                        const current = previous as SiteData;
+                        return { ...current, ...apply(current) };
+                      })
+                    }
+                  />
+                  <div id="cms-site-contact">
+                    <StoreIdentityEditor
+                      value={site.storeIdentity}
+                      published={readPublishedIdentity(document.publishedJson)}
+                      locale={document.locale}
+                      disabled={mutation.isPending || uploads.busy}
+                      onBusy={uploads.setBusy}
+                      onChange={(storeIdentity) =>
+                        set((previous) => ({ ...previous, storeIdentity }) as SiteData)
+                      }
+                      onBadgeImageChange={(id, imageUrl) =>
+                        set((previous) => {
+                          const current = previous as SiteData;
+                          return {
+                            ...current,
+                            storeIdentity: {
+                              ...current.storeIdentity,
+                              badges: current.storeIdentity?.badges?.map((badge) =>
+                                badge.id === id ? { ...badge, imageUrl } : badge,
+                              ),
+                            },
+                          };
+                        })
+                      }
+                    />
+                  </div>
+                </>
+              )}
+              {translationOnly && (
+                <div className="form-grid">
+                  {(['address', 'hours'] as const).map((key) => (
+                    <Text
+                      key={key}
+                      label={key === 'address' ? 'Address' : 'Hours'}
+                      value={site.contact?.[key] ?? ''}
+                      onChange={(text) =>
+                        set({ ...site, contact: { ...site.contact, [key]: text || undefined } })
+                      }
+                    />
+                  ))}
+                </div>
+              )}
+              <Area
+                label="دربارهٔ فروشگاه"
+                value={site.about}
+                onChange={(about) => set({ ...site, about })}
+              />
+              <Area
+                label="شرایط مرجوعی پیش‌فرض فروشگاه (اختیاری)"
+                value={site.defaultReturnGuidance ?? ''}
+                onChange={(defaultReturnGuidance) => set({ ...site, defaultReturnGuidance })}
+              />
+              <Area
+                label="توضیح شرایط چک"
+                value={site.chequeDisclaimer}
+                onChange={(chequeDisclaimer) => set({ ...site, chequeDisclaimer })}
+              />
+              <fieldset id="cms-site-home">
+                <legend>محتوای ابتدای صفحه</legend>
+                {!translationOnly && (
+                  <CmsPurchaseDependencyField
+                    label="وابستگی نمایش کل محتوای ابتدای صفحه به نوع خرید"
+                    value={site.hero.purchaseMethodKind}
+                    onChange={(purchaseMethodKind) =>
+                      set({ ...site, hero: { ...site.hero, purchaseMethodKind } })
+                    }
+                  />
+                )}
+                {(
+                  [
+                    ['eyebrow', 'متن بالای عنوان'],
+                    ['title', 'عنوان اصلی'],
+                    ['description', 'توضیحات'],
+                    ['action', 'متن دکمهٔ اصلی'],
+                    ['secondary', 'متن دکمهٔ دوم'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <Text
+                    key={key}
+                    label={label}
+                    value={site.hero[key]}
+                    onChange={(text) => set({ ...site, hero: { ...site.hero, [key]: text } })}
+                  />
+                ))}
+              </fieldset>
+              <fieldset>
+                <legend>
+                  {translationOnly ? 'متن‌های تکمیلی ابتدای صفحه' : 'تصویر و مسیرهای ابتدای صفحه'}
+                </legend>
+                {!translationOnly && (
                   <ImageEditor
-                    label="تصویر اشتراک عمومی — اختیاری"
+                    label="تصویر ابتدای صفحه"
                     max={1}
                     allowExternal={false}
                     disabled={mutation.isPending}
-                    value={site.seo?.shareImage ? [site.seo.shareImage] : []}
-                    onBusy={(busy) => uploads.setBusy('share', busy)}
+                    value={site.hero.image ? [site.hero.image] : []}
+                    onBusy={(busy) => uploads.setBusy('hero', busy)}
                     onChange={(urls) =>
                       set((previous) => {
                         const current = previous as SiteData;
                         return {
                           ...current,
-                          seo: { ...current.seo, shareImage: urls[0] || undefined },
+                          hero: { ...current.hero, image: urls[0] || undefined },
                         };
                       })
                     }
                   />
-                  <Check
-                    label="اجازهٔ نمایه‌سازی هر دو زبان پس از افتتاح"
-                    checked={site.seo?.allowIndexing ?? false}
+                )}
+                <div className="form-grid">
+                  {(
+                    [
+                      ['actionHref', 'مقصد دکمه اصلی'],
+                      ['secondaryHref', 'مقصد دکمه دوم'],
+                      ['visualTitle', 'متن تزئینی'],
+                      ['floatingTitle', 'عنوان کارت روی تصویر'],
+                      ['floatingDescription', 'متن کارت روی تصویر'],
+                      ['footnote', 'متن پایین عنوان'],
+                    ] as const
+                  )
+                    .filter(([key]) => !translationOnly || !key.endsWith('Href'))
+                    .map(([key, label]) => (
+                      <Text
+                        key={key}
+                        label={label}
+                        value={site.hero[key] ?? ''}
+                        onChange={(text) =>
+                          set({ ...site, hero: { ...site.hero, [key]: text || undefined } })
+                        }
+                      />
+                    ))}
+                </div>
+              </fieldset>
+              <fieldset id="cms-site-seo">
+                <legend>نمایش در جست‌وجو و شبکه‌های اجتماعی</legend>
+                <HomeSearchPreview
+                  draft={
+                    translationOnly
+                      ? { ...site, seo: { ...site.seo, allowIndexing: common?.seo?.allowIndexing } }
+                      : site
+                  }
+                  publishedJson={document.publishedJson}
+                  sharedPublishedJson={translationOnly ? sharedSite?.publishedJson : undefined}
+                  locale={document.locale}
+                />
+                <Field
+                  label="عنوان صفحهٔ اصلی (اختیاری)"
+                  hint={`${titleLength.toLocaleString('fa-IR')} از ۱۵۰ حرف`}
+                  error={titleLength > 150 ? 'عنوان را به ۱۵۰ حرف یا کمتر برسانید.' : undefined}
+                >
+                  <input
+                    value={site.seo?.title ?? ''}
                     onChange={(e) =>
-                      set({ ...site, seo: { ...site.seo, allowIndexing: e.target.checked } })
+                      set({ ...site, seo: { ...site.seo, title: e.target.value || undefined } })
                     }
                   />
-                  <small>
-                    فعال‌شدن عمومی علاوه بر انتشار این تنظیم به دامنهٔ HTTPS، مجوز محیط و خروج API
-                    از حالت نمونه نیاز دارد.
-                  </small>
+                </Field>
+                <Field
+                  label="توضیح صفحهٔ اصلی (اختیاری)"
+                  hint={`${descriptionLength.toLocaleString('fa-IR')} از ۴۰۰ حرف`}
+                  error={
+                    descriptionLength > 400 ? 'توضیح را به ۴۰۰ حرف یا کمتر برسانید.' : undefined
+                  }
+                >
+                  <textarea
+                    value={site.seo?.description ?? ''}
+                    onChange={(e) =>
+                      set({
+                        ...site,
+                        seo: { ...site.seo, description: e.target.value || undefined },
+                      })
+                    }
+                    rows={3}
+                  />
+                </Field>
+                {!translationOnly && (
+                  <>
+                    <ImageEditor
+                      label="تصویر اشتراک عمومی — اختیاری"
+                      max={1}
+                      allowExternal={false}
+                      disabled={mutation.isPending}
+                      value={site.seo?.shareImage ? [site.seo.shareImage] : []}
+                      onBusy={(busy) => uploads.setBusy('share', busy)}
+                      onChange={(urls) =>
+                        set((previous) => {
+                          const current = previous as SiteData;
+                          return {
+                            ...current,
+                            seo: { ...current.seo, shareImage: urls[0] || undefined },
+                          };
+                        })
+                      }
+                    />
+                    <Check
+                      label="اجازهٔ نمایه‌سازی هر دو زبان پس از افتتاح"
+                      checked={site.seo?.allowIndexing ?? false}
+                      onChange={(e) =>
+                        set({ ...site, seo: { ...site.seo, allowIndexing: e.target.checked } })
+                      }
+                    />
+                    <small>
+                      فعال‌شدن عمومی علاوه بر انتشار این تنظیم به دامنهٔ HTTPS، مجوز محیط و خروج API
+                      از حالت نمونه نیاز دارد.
+                    </small>
+                  </>
+                )}
+              </fieldset>
+              {translationOnly ? (
+                <SiteTranslationFields
+                  nav={site.nav}
+                  blocks={site.homeBlocks ?? []}
+                  onNavChange={(nav) => set({ ...site, nav })}
+                  onBlocksChange={(homeBlocks) => set({ ...site, homeBlocks })}
+                />
+              ) : (
+                <>
+                  <HomeBlocksEditor
+                    value={editableHomeBlocks(site.homeBlocks)}
+                    onChange={(homeBlocks) =>
+                      set((previous) => {
+                        const current = previous as SiteData;
+                        return {
+                          ...current,
+                          homeBlocks:
+                            typeof homeBlocks === 'function'
+                              ? homeBlocks(editableHomeBlocks(current.homeBlocks))
+                              : homeBlocks,
+                        };
+                      })
+                    }
+                    catalog={catalog}
+                    disabled={mutation.isPending || uploads.busy}
+                    onUploadBusy={(field, busy) => uploads.setBusy('banner:' + field, busy)}
+                  />
+                  <fieldset id="cms-site-nav">
+                    <legend>منوی سایت</legend>
+                    <CmsMenuEditor
+                      value={filterRetiredSourcingMenu(site.nav)}
+                      locale={document.locale}
+                      categories={catalog?.categories}
+                      onChange={(nav) => set({ ...site, nav })}
+                    />
+                  </fieldset>
                 </>
               )}
-            </fieldset>
-            {translationOnly ? (
-              <SiteTranslationFields
-                nav={site.nav}
-                blocks={site.homeBlocks ?? []}
-                onNavChange={(nav) => set({ ...site, nav })}
-                onBlocksChange={(homeBlocks) => set({ ...site, homeBlocks })}
-              />
-            ) : (
-              <>
-                <HomeBlocksEditor
-                  value={editableHomeBlocks(site.homeBlocks)}
-                  onChange={(homeBlocks) =>
-                    set((previous) => {
-                      const current = previous as SiteData;
-                      return {
-                        ...current,
-                        homeBlocks:
-                          typeof homeBlocks === 'function'
-                            ? homeBlocks(editableHomeBlocks(current.homeBlocks))
-                            : homeBlocks,
-                      };
-                    })
-                  }
-                  catalog={catalog}
-                  disabled={mutation.isPending || uploads.busy}
-                  onUploadBusy={(field, busy) => uploads.setBusy('banner:' + field, busy)}
-                />
-                <fieldset id="cms-site-nav">
-                  <legend>منوی سایت</legend>
-                  <CmsMenuEditor
-                    value={filterRetiredSourcingMenu(site.nav)}
-                    locale={document.locale}
-                    categories={catalog?.categories}
-                    onChange={(nav) => set({ ...site, nav })}
-                  />
-                </fieldset>
-              </>
-            )}
-          </>
-        )}
-      </fieldset>
-      <div className="form-actions">
-        <button
-          className="primary"
-          disabled={
-            mutation.isPending || uploads.busy || !authUsable || !identityUsable || !seoUsable
-          }
-          type="submit"
-        >
-          {uploads.busy
-            ? 'در حال آماده‌سازی تصویر…'
-            : mutation.isPending
-              ? 'در حال ذخیره…'
-              : 'ذخیرهٔ پیش‌نویس'}
-        </button>
-        <button onClick={onClose} type="button" disabled={mutation.isPending || uploads.busy}>
-          انصراف
-        </button>
-        <small>پس از ذخیره از جدول، انتشار را انتخاب کنید.</small>
-      </div>
-    </form>
+            </>
+          )}
+        </fieldset>
+        <div className="form-actions">
+          <button
+            className="primary"
+            disabled={
+              mutation.isPending || uploads.busy || !authUsable || !identityUsable || !seoUsable
+            }
+            type="submit"
+          >
+            {uploads.busy
+              ? 'در حال آماده‌سازی تصویر…'
+              : mutation.isPending
+                ? 'در حال ذخیره…'
+                : 'ذخیرهٔ پیش‌نویس'}
+          </button>
+          <button onClick={onClose} type="button" disabled={mutation.isPending || uploads.busy}>
+            انصراف
+          </button>
+          <small>پس از ذخیره از جدول، انتشار را انتخاب کنید.</small>
+        </div>
+      </form>
+      {visualBuilderOpen && document.key === 'site' && !translationOnly ? (
+        <Suspense fallback={<Busy />}>
+          <VisualStorefrontBuilder
+            open={visualBuilderOpen}
+            locale={document.locale === 'en' ? 'en' : 'fa'}
+            initialHero={site.hero}
+            initialBlocks={site.homeBlocks ?? []}
+            onClose={() => setBuilderOpen(false)}
+            onApply={({ hero, homeBlocks }) => {
+              set((previous) => ({
+                ...(previous as SiteData),
+                hero,
+                homeBlocks,
+              }));
+              setVisualBuilderApplied(true);
+            }}
+          />
+        </Suspense>
+      ) : null}
+    </>
   );
 }

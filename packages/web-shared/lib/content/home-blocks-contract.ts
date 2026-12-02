@@ -1,4 +1,4 @@
-import type { HomeBlock } from '../shared/types.ts';
+import type { HomeBlock, HomeBlockProductRule, Product } from '../shared/types.ts';
 import { z } from '../config/schema-runtime.ts';
 import { publicImageUrlSchema } from '../media/public-image-url.ts';
 
@@ -39,6 +39,11 @@ const homeBlockStyleSchema = z.object({
 const homeBlockVisibilitySchema = z.object({
   desktop: z.boolean(),
   mobile: z.boolean(),
+});
+
+const homeBlockProductRuleSchema = z.object({
+  source: z.enum(['manual', 'newest', 'discounted', 'bestsellers', 'in_stock_only']),
+  hideOutOfStock: z.boolean().optional(),
 });
 
 const heroSlideSchema = z.object({
@@ -100,6 +105,7 @@ const blockShape = {
   faqs: z.array(faqItemSchema).max(12).optional(),
   style: homeBlockStyleSchema.optional(),
   visibility: homeBlockVisibilitySchema.optional(),
+  productRule: homeBlockProductRuleSchema.optional(),
 };
 
 const rules = (schema: z.ZodObject<typeof blockShape>) =>
@@ -122,6 +128,7 @@ export const portableHomeBlocksSchema = z
         faqs: z.array(faqItemSchema.strict()).max(12).optional(),
         style: homeBlockStyleSchema.strict().optional(),
         visibility: homeBlockVisibilitySchema.strict().optional(),
+        productRule: homeBlockProductRuleSchema.strict().optional(),
       }),
     ),
   )
@@ -229,4 +236,70 @@ export function defaultHomeBlocks(categoryTitle: string): HomeBlock[] {
     { id: 'categories', kind: 'categories', enabled: true, title: categoryTitle },
     { id: 'collection', kind: 'collection', enabled: true },
   ];
+}
+
+function productHasStock(product: Product): boolean {
+  return product.variants.some((v) => v.stock > 0);
+}
+
+function productMaxDiscountPercent(product: Product): number {
+  let max = 0;
+  for (const v of product.variants) {
+    if (!v.compareAtRial) continue;
+    try {
+      const compare = BigInt(v.compareAtRial);
+      const price = BigInt(v.priceRial);
+      if (compare > 0n && compare > price) {
+        const pct = Number(((compare - price) * 100n + compare / 2n) / compare);
+        if (pct > max) max = pct;
+      }
+    } catch {
+      // Ignore malformed rial strings
+    }
+  }
+  return max;
+}
+
+export function applyProductBlockRule(
+  products: readonly Product[],
+  rule?: HomeBlockProductRule,
+): Product[] {
+  let list = [...products];
+  if (!rule) return list;
+
+  if (rule.hideOutOfStock || rule.source === 'in_stock_only') {
+    list = list.filter(productHasStock);
+  }
+
+  if (rule.source === 'discounted') {
+    const discounted = list
+      .filter((p) => productMaxDiscountPercent(p) > 0)
+      .sort((a, b) => productMaxDiscountPercent(b) - productMaxDiscountPercent(a));
+    return discounted.length > 0 ? discounted : list;
+  }
+
+  if (rule.source === 'bestsellers') {
+    list.sort((a, b) => {
+      const stockDiff = Number(productHasStock(b)) - Number(productHasStock(a));
+      if (stockDiff !== 0) return stockDiff;
+      return Number(Boolean(b.featured)) - Number(Boolean(a.featured));
+    });
+  }
+
+  return list;
+}
+
+export function formatJalaliTehran(iso: string | undefined): string {
+  if (!iso) return '';
+  const ts = Date.parse(iso);
+  if (Number.isNaN(ts)) return '';
+  try {
+    return new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+      dateStyle: 'full',
+      timeStyle: 'short',
+      timeZone: 'Asia/Tehran',
+    }).format(new Date(ts));
+  } catch {
+    return iso;
+  }
 }

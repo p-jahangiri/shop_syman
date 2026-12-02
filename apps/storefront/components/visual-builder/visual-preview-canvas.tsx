@@ -10,6 +10,7 @@ import type {
 } from '@sayman/web-shared/lib/shared/types.ts';
 import { ProductGrid } from '@/components/catalog/product-card';
 import { RichHomeBlock } from '@/components/content/home-rich-blocks';
+import { applyProductBlockRule } from '@sayman/web-shared/lib/content/home-blocks-contract.ts';
 
 type SyncPayload = {
   type: 'sayman:vb:sync';
@@ -252,7 +253,10 @@ export function VisualPreviewCanvas({
         const isDarkBg = bgKey === 'dark';
         const textAlign = block.style?.textAlign ?? 'start';
         const limit = block.limit ?? 4;
-        const sliceProducts = products.slice(0, Math.min(limit, 8));
+        const sliceProducts = applyProductBlockRule(products, block.productRule).slice(
+          0,
+          Math.min(limit, 8),
+        );
 
         return (
           <section

@@ -24,6 +24,7 @@ import {
   ArrowUp,
   Check,
   Copy,
+  Download,
   Eye,
   EyeOff,
   GripVertical,
@@ -39,15 +40,19 @@ import {
   Tablet,
   Trash2,
   Undo2,
+  Upload,
   X,
 } from 'lucide-react';
 import {
   evaluateHomeBlocksQuality,
+  formatJalaliTehran,
   MAX_HOME_BLOCKS,
   migrateHomeBlocks,
+  portableHomeBlocksSchema,
 } from '@sayman/web-shared/lib/content/home-blocks-contract.ts';
 import type {
   HomeBlock,
+  HomeBlockProductRule,
   HomeBlockStyle,
   SiteContent,
 } from '@sayman/web-shared/lib/shared/types.ts';
@@ -65,7 +70,10 @@ const VIEWPORT_WIDTHS = {
   mobile: '390px',
 } as const;
 
-const STOREFRONT_ORIGIN = 'http://127.0.0.1:3000';
+const STOREFRONT_ORIGIN =
+  typeof window !== 'undefined' && window.location.hostname === 'localhost'
+    ? 'http://localhost:3000'
+    : 'http://127.0.0.1:3000';
 
 export function VisualStorefrontBuilder({
   open,
@@ -93,6 +101,8 @@ export function VisualStorefrontBuilder({
   const [addMenuAnchor, setAddMenuAnchor] = useState<HTMLElement | null>(null);
   const [presetMenuAnchor, setPresetMenuAnchor] = useState<HTMLElement | null>(null);
   const [showIssues, setShowIssues] = useState(false);
+  const [importError, setImportError] = useState('');
+  const importInputRef = useRef<HTMLInputElement | null>(null);
 
   const [history, setHistory] = useState<BuilderSnapshot[]>([]);
   const [future, setFuture] = useState<BuilderSnapshot[]>([]);
@@ -326,7 +336,7 @@ export function VisualStorefrontBuilder({
               startIcon={<Sparkles size={14} />}
               onClick={(e) => setPresetMenuAnchor(e.currentTarget)}
             >
-              قالب آماده
+              قالب و کیت مناسبتی
             </Button>
             <Menu
               anchorEl={presetMenuAnchor}
@@ -337,13 +347,15 @@ export function VisualStorefrontBuilder({
                 <MenuItem
                   key={preset.id}
                   onClick={() => {
-                    commitChange(hero, preset.build());
+                    const nextHero = preset.heroPatch ? { ...hero, ...preset.heroPatch } : hero;
+                    commitChange(nextHero, preset.build());
                     setSelectedId('hero');
                     setPresetMenuAnchor(null);
                   }}
                 >
                   <Box>
                     <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                      {preset.seasonal ? '★ ' : ''}
                       {preset.label}
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
@@ -353,6 +365,58 @@ export function VisualStorefrontBuilder({
                 </MenuItem>
               ))}
             </Menu>
+            <Tooltip title="دانلود JSON چیدمان (Export)">
+              <IconButton
+                size="small"
+                onClick={() => {
+                  const blob = new Blob([JSON.stringify({ homeBlocks: blocks }, null, 2)], {
+                    type: 'application/json',
+                  });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `sayman-layout-${locale}.json`;
+                  a.click();
+                  setTimeout(() => URL.revokeObjectURL(url), 1000);
+                }}
+              >
+                <Download size={16} />
+              </IconButton>
+            </Tooltip>
+            <Tooltip title="وارد کردن JSON چیدمان (Import)">
+              <IconButton size="small" onClick={() => importInputRef.current?.click()}>
+                <Upload size={16} />
+              </IconButton>
+            </Tooltip>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept="application/json,.json"
+              style={{ display: 'none' }}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (!file) return;
+                void file.text().then((raw) => {
+                  try {
+                    const parsedJson = JSON.parse(raw) as unknown;
+                    const candidate = Array.isArray(parsedJson)
+                      ? parsedJson
+                      : (parsedJson as { homeBlocks?: unknown })?.homeBlocks;
+                    const validated = portableHomeBlocksSchema.safeParse(candidate);
+                    if (!validated.success) {
+                      setImportError('ساختار فایل JSON با قرارداد بلوک‌های فروشگاه سازگار نیست.');
+                      return;
+                    }
+                    setImportError('');
+                    commitChange(hero, migrateHomeBlocks(validated.data as HomeBlock[]));
+                    setSelectedId('hero');
+                  } catch {
+                    setImportError('خواندن فایل JSON ناموفق بود.');
+                  }
+                });
+              }}
+            />
           </Stack>
 
           {/* Responsive & Theme Controls */}
@@ -438,6 +502,11 @@ export function VisualStorefrontBuilder({
           </Stack>
         </Stack>
 
+        {importError ? (
+          <Alert severity="error" onClose={() => setImportError('')} sx={{ borderRadius: 0 }}>
+            {importError}
+          </Alert>
+        ) : null}
         {showIssues && quality.issues.length > 0 ? (
           <Alert severity="warning" onClose={() => setShowIssues(false)} sx={{ borderRadius: 0 }}>
             {quality.issues.map((issue, idx) => (
@@ -766,17 +835,56 @@ export function VisualStorefrontBuilder({
                     selectedBlock.kind === 'collection' ||
                     selectedBlock.kind === 'spotlight' ||
                     selectedBlock.kind === 'flash_sale' ? (
-                      <TextField
-                        size="small"
-                        type="number"
-                        label="تعداد کالا (۱ تا ۲۴)"
-                        value={selectedBlock.limit ?? 4}
-                        slotProps={{ htmlInput: { min: 1, max: 24, dir: 'ltr' } }}
-                        onChange={(e) => {
-                          const n = Number(e.target.value);
-                          if (n >= 1 && n <= 24) updateSelectedBlock({ limit: n });
-                        }}
-                      />
+                      <>
+                        <TextField
+                          size="small"
+                          type="number"
+                          label="تعداد کالا (۱ تا ۲۴)"
+                          value={selectedBlock.limit ?? 4}
+                          slotProps={{ htmlInput: { min: 1, max: 24, dir: 'ltr' } }}
+                          onChange={(e) => {
+                            const n = Number(e.target.value);
+                            if (n >= 1 && n <= 24) updateSelectedBlock({ limit: n });
+                          }}
+                        />
+                        <FormControl size="small" fullWidth>
+                          <InputLabel>منبع هوشمند محصولات</InputLabel>
+                          <Select
+                            label="منبع هوشمند محصولات"
+                            value={selectedBlock.productRule?.source ?? 'manual'}
+                            onChange={(e) =>
+                              updateSelectedBlock({
+                                productRule: {
+                                  ...(selectedBlock.productRule ?? { source: 'manual' }),
+                                  source: e.target.value as HomeBlockProductRule['source'],
+                                },
+                              })
+                            }
+                          >
+                            <MenuItem value="manual">انتخاب دستی / پیش‌فرض دسته</MenuItem>
+                            <MenuItem value="discounted">خودکار: کالاهای تخفیف‌دار</MenuItem>
+                            <MenuItem value="bestsellers">خودکار: پرفروش و منتخب</MenuItem>
+                            <MenuItem value="newest">خودکار: جدیدترین محصولات</MenuItem>
+                            <MenuItem value="in_stock_only">فقط کالاهای موجود در انبار</MenuItem>
+                          </Select>
+                        </FormControl>
+                        <FormControlLabel
+                          control={
+                            <Switch
+                              checked={Boolean(selectedBlock.productRule?.hideOutOfStock)}
+                              onChange={(e) =>
+                                updateSelectedBlock({
+                                  productRule: {
+                                    source: selectedBlock.productRule?.source ?? 'manual',
+                                    hideOutOfStock: e.target.checked,
+                                  },
+                                })
+                              }
+                            />
+                          }
+                          label="مخفی‌سازی خودکار کالاهای ناموجود"
+                        />
+                      </>
                     ) : null}
 
                     <RichBlockInspector block={selectedBlock} onUpdate={updateSelectedBlock} />
@@ -1005,6 +1113,44 @@ export function VisualStorefrontBuilder({
                         />
                       }
                       label="نمایش در موبایل"
+                    />
+                    <Divider />
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                      زمان‌بندی نمایش کمپین (با تطبیق شمسی)
+                    </Typography>
+                    <TextField
+                      size="small"
+                      type="datetime-local"
+                      label="شروع نمایش (اختیاری)"
+                      value={selectedBlock.startsAt ? selectedBlock.startsAt.slice(0, 16) : ''}
+                      slotProps={{ inputLabel: { shrink: true }, htmlInput: { dir: 'ltr' } }}
+                      helperText={
+                        selectedBlock.startsAt
+                          ? `معادل شمسی (تهران): ${formatJalaliTehran(selectedBlock.startsAt)}`
+                          : undefined
+                      }
+                      onChange={(e) =>
+                        updateSelectedBlock({
+                          startsAt: e.target.value ? `${e.target.value}:00Z` : undefined,
+                        })
+                      }
+                    />
+                    <TextField
+                      size="small"
+                      type="datetime-local"
+                      label="پایان نمایش (اختیاری)"
+                      value={selectedBlock.endsAt ? selectedBlock.endsAt.slice(0, 16) : ''}
+                      slotProps={{ inputLabel: { shrink: true }, htmlInput: { dir: 'ltr' } }}
+                      helperText={
+                        selectedBlock.endsAt
+                          ? `معادل شمسی (تهران): ${formatJalaliTehran(selectedBlock.endsAt)}`
+                          : undefined
+                      }
+                      onChange={(e) =>
+                        updateSelectedBlock({
+                          endsAt: e.target.value ? `${e.target.value}:00Z` : undefined,
+                        })
+                      }
                     />
                   </Stack>
                 )}

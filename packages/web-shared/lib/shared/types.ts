@@ -151,6 +151,10 @@ export interface HomeBlockVisibility {
   desktop: boolean;
   mobile: boolean;
 }
+export interface HomeBlockProductRule {
+  source: 'manual' | 'newest' | 'discounted' | 'bestsellers' | 'in_stock_only';
+  hideOutOfStock?: boolean;
+}
 export interface HeroSlideItem {
   eyebrow?: string;
   title: string;
@@ -206,6 +210,7 @@ export interface HomeBlock {
   endsAt?: string;
   style?: HomeBlockStyle;
   visibility?: HomeBlockVisibility;
+  productRule?: HomeBlockProductRule;
 }
 export interface SiteContent {
   name: string;

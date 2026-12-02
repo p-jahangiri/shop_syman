@@ -1,4 +1,4 @@
-import type { HomeBlock } from '@sayman/web-shared/lib/shared/types.ts';
+import type { HomeBlock, SiteContent } from '@sayman/web-shared/lib/shared/types.ts';
 
 export const BLOCK_LABELS: Record<HomeBlock['kind'], string> = {
   categories: 'دسته‌بندی‌ها',
@@ -178,6 +178,8 @@ export type PagePreset = {
   id: string;
   label: string;
   description: string;
+  seasonal?: boolean;
+  heroPatch?: Partial<SiteContent['hero']>;
   build: () => HomeBlock[];
 };
 
@@ -194,6 +196,7 @@ export const PAGE_PRESETS: PagePreset[] = [
         ...createNewBlock('products'),
         title: 'پرفروش‌ترین‌های دیجیتال',
         limit: 8,
+        productRule: { source: 'bestsellers', hideOutOfStock: true },
         style: { paddingY: 'md', background: 'default', layout: 'grid', cardStyle: 'tech_specs' },
       },
       createNewBlock('bento_banners'),
@@ -207,13 +210,17 @@ export const PAGE_PRESETS: PagePreset[] = [
     label: 'ویترین کمپین و فروش ویژه',
     description: 'تمرکز روی شمارش معکوس فروش ویژه، تخفیف‌های شاخص و بنرهای کمپین',
     build: () => [
-      createNewBlock('flash_sale'),
+      {
+        ...createNewBlock('flash_sale'),
+        productRule: { source: 'discounted', hideOutOfStock: true },
+      },
       createNewBlock('bento_banners'),
       createNewBlock('categories'),
       {
         ...createNewBlock('collection'),
         title: 'پیشنهادهای منتخب کمپین',
         limit: 8,
+        productRule: { source: 'discounted', hideOutOfStock: true },
         style: {
           paddingY: 'md',
           background: 'surface',
@@ -236,10 +243,108 @@ export const PAGE_PRESETS: PagePreset[] = [
         ...createNewBlock('products'),
         title: 'منتخب‌های ویژه',
         limit: 4,
+        productRule: { source: 'in_stock_only', hideOutOfStock: true },
         style: { paddingY: 'lg', background: 'default', layout: 'grid', cardStyle: 'minimal' },
       },
       createNewBlock('trust_badges'),
       createNewBlock('brands'),
+    ],
+  },
+  {
+    id: 'seasonal-yalda',
+    label: 'کیت مناسبتی شب یلدا',
+    description: 'کمپین بلندترین شب سال با شمارش معکوس، تخفیف‌دارها و خرید چکی',
+    seasonal: true,
+    heroPatch: {
+      eyebrow: 'جشنوارهٔ شب یلدا سایمان',
+      title: 'تخفیف‌های یلدایی موبایل و لوازم جانبی',
+      description: 'تا پایان بلندترین شب سال با تخفیف واقعی، گارانتی معتبر و امکان خرید چکی.',
+      action: 'مشاهده پیشنهادهای یلدا',
+    },
+    build: () => [
+      {
+        ...createNewBlock('flash_sale'),
+        eyebrow: 'فروش ویژه یلدا',
+        title: 'پیشنهادهای شگفت‌انگیز شب یلدا',
+        productRule: { source: 'discounted', hideOutOfStock: true },
+      },
+      createNewBlock('bento_banners'),
+      {
+        ...createNewBlock('products'),
+        title: 'هدیه‌های دیجیتال یلدایی',
+        limit: 8,
+        productRule: { source: 'in_stock_only', hideOutOfStock: true },
+        style: { paddingY: 'md', background: 'accent', layout: 'grid', cardStyle: 'tech_specs' },
+      },
+      createNewBlock('cheque'),
+      createNewBlock('trust_badges'),
+    ],
+  },
+  {
+    id: 'seasonal-nowruz',
+    label: 'کیت مناسبتی عید نوروز',
+    description: 'ویترین بهاری عیدانه با جدیدترین محصولات و ارسال سریع سراسر ایران',
+    seasonal: true,
+    heroPatch: {
+      eyebrow: 'جشنوارهٔ بهاری نوروز سایمان',
+      title: 'سال نو با گوشی و گجت نو',
+      description: 'جدیدترین پرچمداران موجود در انبار با ارسال ایمن و ضمانت اصالت.',
+      action: 'مشاهده کالاهای نوروزی',
+    },
+    build: () => [
+      createNewBlock('hero_slider'),
+      createNewBlock('trust_badges'),
+      {
+        ...createNewBlock('products'),
+        title: 'جدیدترین‌های بهاری',
+        limit: 8,
+        productRule: { source: 'newest', hideOutOfStock: true },
+        style: { paddingY: 'md', background: 'default', layout: 'grid', cardStyle: 'tech_specs' },
+      },
+      createNewBlock('split_feature'),
+      createNewBlock('categories'),
+      createNewBlock('cheque'),
+    ],
+  },
+  {
+    id: 'seasonal-black-friday',
+    label: 'کیت مناسبتی بلک‌فرایدی (حراج بزرگ)',
+    description: 'حداکثر تمرکز روی تخفیف‌های داغ، تایمر شمارش معکوس و پس‌زمینهٔ تیرهٔ شاخص',
+    seasonal: true,
+    heroPatch: {
+      eyebrow: 'حراج بزرگ بلک‌فرایدی',
+      title: 'بزرگ‌ترین تخفیف‌های سال سایمان',
+      description: 'موجودی محدود برای پرتقاضاترین گوشی‌ها، لپ‌تاپ‌ها و لوازم جانبی اصل.',
+      action: 'شکار تخفیف‌ها',
+    },
+    build: () => [
+      {
+        ...createNewBlock('flash_sale'),
+        eyebrow: 'BLACK FRIDAY',
+        title: 'حراج لحظه‌ای با موجودی محدود',
+        productRule: { source: 'discounted', hideOutOfStock: true },
+        style: {
+          paddingY: 'md',
+          background: 'dark',
+          layout: 'carousel',
+          cardStyle: 'deal_spotlight',
+        },
+      },
+      {
+        ...createNewBlock('products'),
+        title: 'بیشترین تخفیف‌های بلک‌فرایدی',
+        limit: 8,
+        productRule: { source: 'discounted', hideOutOfStock: true },
+        style: {
+          paddingY: 'md',
+          background: 'surface',
+          layout: 'grid',
+          cardStyle: 'deal_spotlight',
+        },
+      },
+      createNewBlock('bento_banners'),
+      createNewBlock('rich_promo'),
+      createNewBlock('faq_block'),
     ],
   },
 ];

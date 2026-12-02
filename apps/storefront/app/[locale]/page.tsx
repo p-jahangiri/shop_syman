@@ -14,7 +14,9 @@ import { ArrowLeft, ArrowUpLeft, Sparkles, Check, CreditCard, PackageSearch } fr
 import { ProductGrid } from '@/components/catalog/product-card';
 import { RecentlyViewed } from '@/components/catalog/recently-viewed';
 import { HomeCollection } from '@/components/content/home-collection';
+import { HomeBlockBoundary } from '@/components/content/home-block-boundary';
 import { RichHomeBlock } from '@/components/content/home-rich-blocks';
+import { applyProductBlockRule } from '@sayman/web-shared/lib/content/home-blocks-contract.ts';
 import { GuideDiscovery } from '@/components/guides/guide-discovery';
 import { MagazineDiscovery } from '@/components/magazine/magazine-discovery';
 import { BudgetFinderLink } from '@/components/budget-finder/budget-finder-link';
@@ -73,12 +75,14 @@ export default async function HomePage() {
         const ordered = b.productIds?.length
           ? curatedProducts(b, result.products)
           : result.products;
+        const ruled = applyProductBlockRule(
+          ordered.filter((p) => !b.categoryId || p.category === b.categoryId),
+          b.productRule,
+        );
         return [
           b.id,
           {
-            products: ordered
-              .filter((p) => !b.categoryId || p.category === b.categoryId)
-              .slice(0, limit),
+            products: ruled.slice(0, limit),
             variantIds: 'matchingVariantIds' in result ? result.matchingVariantIds : undefined,
           },
         ] as const;
@@ -403,12 +407,13 @@ export default async function HomePage() {
               block.kind === 'rich_promo'
             ) {
               return (
-                <RichHomeBlock
-                  key={block.id}
-                  block={block}
-                  products={byBlock.get(block.id)?.products ?? []}
-                  locale={locale}
-                />
+                <HomeBlockBoundary key={block.id}>
+                  <RichHomeBlock
+                    block={block}
+                    products={byBlock.get(block.id)?.products ?? []}
+                    locale={locale}
+                  />
+                </HomeBlockBoundary>
               );
             }
             return null;

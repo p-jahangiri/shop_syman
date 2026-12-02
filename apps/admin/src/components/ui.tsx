@@ -129,24 +129,31 @@ export function Modal({
   children,
   onClose,
   preventClose = false,
+  suspended = false,
 }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
   preventClose?: boolean;
+  suspended?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
     const active = document.activeElement;
     const dialog = ref.current;
-    dialog?.showModal();
+    if (!dialog) return;
+    if (suspended) {
+      if (dialog.open) dialog.close();
+      return;
+    }
+    if (!dialog.open) dialog.showModal();
     return () => {
-      dialog?.close();
+      if (dialog.open) dialog.close();
       if (active instanceof HTMLElement && active.isConnected)
         active.focus({ preventScroll: true });
     };
-  }, []);
+  }, [suspended]);
   return (
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- Native Escape handling is provided by onCancel; this click handler only dismisses the backdrop.
     <dialog

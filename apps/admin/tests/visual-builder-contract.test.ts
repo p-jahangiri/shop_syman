@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  applyProductBlockRule,
   evaluateHomeBlocksQuality,
+  formatJalaliTehran,
   HOME_BLOCK_SCHEMA_VERSION,
   MAX_HOME_BLOCKS,
   migrateHomeBlocks,
@@ -12,7 +14,7 @@ import {
   createNewBlock,
   PAGE_PRESETS,
 } from '../src/features/storefront-builder/builder-presets.ts';
-import type { HomeBlock } from '../../../packages/web-shared/lib/shared/types.ts';
+import type { HomeBlock, Product } from '../../../packages/web-shared/lib/shared/types.ts';
 
 test('migrateHomeBlocks upgrades v1 blocks without losing fields and enforces MAX_HOME_BLOCKS=25', () => {
   const v1Blocks: HomeBlock[] = [
@@ -61,10 +63,66 @@ test('all 14 block kinds and all 3 page presets pass strict Zod schema validatio
     const parsed = portableHomeBlocksSchema.safeParse([block]);
     assert.equal(parsed.success, true, `kind ${kind} failed schema validation`);
   }
-  assert.equal(PAGE_PRESETS.length, 3);
+  assert.equal(PAGE_PRESETS.length, 6);
   for (const preset of PAGE_PRESETS) {
     const blocks = preset.build();
     const parsed = portableHomeBlocksSchema.safeParse(blocks);
     assert.equal(parsed.success, true, `preset ${preset.id} failed schema validation`);
   }
+});
+
+test('applyProductBlockRule enforces inventory intelligence and discount sorting, and formatJalaliTehran formats Jalali date', () => {
+  const makeProduct = (
+    id: string,
+    stock: number,
+    priceRial: string,
+    compareAtRial?: string,
+    featured = false,
+  ): Product =>
+    ({
+      id,
+      slug: id,
+      name: id,
+      brand: 'Sayman',
+      category: 'phones',
+      featured,
+      image: '/products/phone-titanium.svg',
+      variants: [
+        {
+          id: `v-${id}`,
+          sku: id,
+          label: '128GB',
+          color: '#000',
+          colorName: 'مشکی',
+          priceRial,
+          compareAtRial,
+          stock,
+        },
+      ],
+    }) as unknown as Product;
+
+  const catalog = [
+    makeProduct('out', 0, '1000', '1500'),
+    makeProduct('small-off', 5, '900', '1000'),
+    makeProduct('big-off', 3, '700', '1000'),
+    makeProduct('no-off', 10, '1000', undefined, true),
+  ];
+
+  const discountedInStock = applyProductBlockRule(catalog, {
+    source: 'discounted',
+    hideOutOfStock: true,
+  });
+  assert.deepEqual(
+    discountedInStock.map((p) => p.id),
+    ['big-off', 'small-off'],
+  );
+
+  const inStockOnly = applyProductBlockRule(catalog, { source: 'in_stock_only' });
+  assert.equal(
+    inStockOnly.some((p) => p.id === 'out'),
+    false,
+  );
+
+  const jalali = formatJalaliTehran('2026-12-21T18:30:00Z');
+  assert.ok(jalali.length > 5, 'expected non-empty Persian Jalali date string');
 });
