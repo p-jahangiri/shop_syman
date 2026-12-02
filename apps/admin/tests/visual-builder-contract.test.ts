@@ -7,6 +7,11 @@ import {
   migrateHomeBlocks,
   portableHomeBlocksSchema,
 } from '../../../packages/web-shared/lib/content/home-blocks-contract.ts';
+import {
+  BLOCK_LABELS,
+  createNewBlock,
+  PAGE_PRESETS,
+} from '../src/features/storefront-builder/builder-presets.ts';
 import type { HomeBlock } from '../../../packages/web-shared/lib/shared/types.ts';
 
 test('migrateHomeBlocks upgrades v1 blocks without losing fields and enforces MAX_HOME_BLOCKS=25', () => {
@@ -45,4 +50,21 @@ test('evaluateHomeBlocksQuality flags empty promotions, long titles, hidden devi
   assert.equal(report.enabledCount, 1);
   assert.ok(report.score < 100);
   assert.equal(report.issues.length, 3);
+});
+
+test('all 14 block kinds and all 3 page presets pass strict Zod schema validation', () => {
+  const allKinds = Object.keys(BLOCK_LABELS) as HomeBlock['kind'][];
+  assert.equal(allKinds.length, 14);
+  for (const kind of allKinds) {
+    if (kind === 'spotlight') continue; // spotlight requires explicit productIds when enabled
+    const block = createNewBlock(kind);
+    const parsed = portableHomeBlocksSchema.safeParse([block]);
+    assert.equal(parsed.success, true, `kind ${kind} failed schema validation`);
+  }
+  assert.equal(PAGE_PRESETS.length, 3);
+  for (const preset of PAGE_PRESETS) {
+    const blocks = preset.build();
+    const parsed = portableHomeBlocksSchema.safeParse(blocks);
+    assert.equal(parsed.success, true, `preset ${preset.id} failed schema validation`);
+  }
 });

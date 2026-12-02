@@ -14,6 +14,7 @@ import { ArrowLeft, ArrowUpLeft, Sparkles, Check, CreditCard, PackageSearch } fr
 import { ProductGrid } from '@/components/catalog/product-card';
 import { RecentlyViewed } from '@/components/catalog/recently-viewed';
 import { HomeCollection } from '@/components/content/home-collection';
+import { RichHomeBlock } from '@/components/content/home-rich-blocks';
 import { GuideDiscovery } from '@/components/guides/guide-discovery';
 import { MagazineDiscovery } from '@/components/magazine/magazine-discovery';
 import { BudgetFinderLink } from '@/components/budget-finder/budget-finder-link';
@@ -49,7 +50,11 @@ export default async function HomePage() {
       (showUsedProducts || !block.href || !isUsedCatalogHref(block.href)),
   );
   const productBlocks = active.filter(
-    (b) => b.kind === 'products' || b.kind === 'collection' || b.kind === 'spotlight',
+    (b) =>
+      b.kind === 'products' ||
+      b.kind === 'collection' ||
+      b.kind === 'spotlight' ||
+      b.kind === 'flash_sale',
   );
   const [productRows, brands] = await Promise.all([
     Promise.all(
@@ -220,7 +225,9 @@ export default async function HomePage() {
                         data-tone={i % 4}
                       >
                         <div className="home-category-copy">
-                          {c.icon ? <Icon className="home-category-icon" icon={c.icon} aria-hidden="true" /> : null}
+                          {c.icon ? (
+                            <Icon className="home-category-icon" icon={c.icon} aria-hidden="true" />
+                          ) : null}
                           <h3>{c.name}</h3>
                           {c.description && <p>{c.description}</p>}
                         </div>
@@ -321,7 +328,12 @@ export default async function HomePage() {
               return row?.products.length ? (
                 <section key={block.id} className="deals-section">
                   {heading(block)}
-                  <ProductGrid items={row.products} variantIds={row.variantIds} />
+                  <ProductGrid
+                    items={row.products}
+                    variantIds={row.variantIds}
+                    cardStyle={block.style?.cardStyle}
+                    layout={block.style?.layout}
+                  />
                 </section>
               ) : null;
             }
@@ -381,6 +393,24 @@ export default async function HomePage() {
                   </div>
                 </section>
               );
+            if (
+              block.kind === 'hero_slider' ||
+              block.kind === 'flash_sale' ||
+              block.kind === 'bento_banners' ||
+              block.kind === 'trust_badges' ||
+              block.kind === 'split_feature' ||
+              block.kind === 'faq_block' ||
+              block.kind === 'rich_promo'
+            ) {
+              return (
+                <RichHomeBlock
+                  key={block.id}
+                  block={block}
+                  products={byBlock.get(block.id)?.products ?? []}
+                  locale={locale}
+                />
+              );
+            }
             return null;
           })}
           <GuideDiscovery locale={locale} />

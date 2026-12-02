@@ -57,6 +57,13 @@ export const homeBlockLabels: Record<HomeBlock['kind'], string> = {
   spotlight: 'لحظهٔ سایمان',
   brands: 'برندها',
   cheque: 'معرفی خرید چکی',
+  hero_slider: 'اسلایدر تمام‌عرض',
+  flash_sale: 'فروش ویژه (شمارش معکوس)',
+  bento_banners: 'بنرهای موزاییکی (بنتو)',
+  trust_badges: 'نوار اعتماد و مزایا',
+  split_feature: 'معرفی دوتکه (متن + تصویر)',
+  faq_block: 'پرسش‌های متداول',
+  rich_promo: 'بنر کمپین متنی',
 };
 const groups = [
   ['layout', 'چیدمان و کارت'],

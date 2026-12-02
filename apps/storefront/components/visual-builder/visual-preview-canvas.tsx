@@ -9,6 +9,7 @@ import type {
   SiteContent,
 } from '@sayman/web-shared/lib/shared/types.ts';
 import { ProductGrid } from '@/components/catalog/product-card';
+import { RichHomeBlock } from '@/components/content/home-rich-blocks';
 
 type SyncPayload = {
   type: 'sayman:vb:sync';
@@ -43,6 +44,13 @@ const BLOCK_LABELS: Record<HomeBlock['kind'], string> = {
   spotlight: 'لحظهٔ سایمان',
   brands: 'برندها',
   cheque: 'معرفی خرید چکی',
+  hero_slider: 'اسلایدر تمام‌عرض',
+  flash_sale: 'فروش ویژه (شمارش معکوس)',
+  bento_banners: 'بنرهای موزاییکی (بنتو)',
+  trust_badges: 'نوار اعتماد و مزایا',
+  split_feature: 'معرفی دوتکه (متن + تصویر)',
+  faq_block: 'پرسش‌های متداول',
+  rich_promo: 'بنر کمپین متنی',
 };
 
 export function VisualPreviewCanvas({
@@ -108,15 +116,6 @@ export function VisualPreviewCanvas({
       window.parent.postMessage({ type: 'sayman:vb:action', id, action }, parentOrigin);
     }
   }
-
-  const cardStyleMap = (
-    raw?: NonNullable<HomeBlock['style']>['cardStyle'],
-  ): 'classic' | 'outline' | 'editorial' | 'compact' | 'minimal' => {
-    if (raw === 'outline' || raw === 'editorial' || raw === 'compact' || raw === 'minimal') {
-      return raw;
-    }
-    return 'classic';
-  };
 
   return (
     <div
@@ -479,8 +478,19 @@ export function VisualPreviewCanvas({
               <div style={{ pointerEvents: 'none' }}>
                 <ProductGrid
                   items={sliceProducts}
-                  cardStyle={cardStyleMap(block.style?.cardStyle)}
+                  cardStyle={block.style?.cardStyle ?? 'classic'}
+                  layout={block.style?.layout ?? 'grid'}
                 />
+              </div>
+            ) : block.kind === 'hero_slider' ||
+              block.kind === 'flash_sale' ||
+              block.kind === 'bento_banners' ||
+              block.kind === 'trust_badges' ||
+              block.kind === 'split_feature' ||
+              block.kind === 'faq_block' ||
+              block.kind === 'rich_promo' ? (
+              <div style={{ pointerEvents: 'none' }}>
+                <RichHomeBlock block={block} products={sliceProducts} locale={locale} preview />
               </div>
             ) : block.kind === 'cheque' ? (
               <div

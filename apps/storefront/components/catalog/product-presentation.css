@@ -368,3 +368,57 @@
     transition: rotate 160ms var(--sf-ease);
   }
 }
+
+/* Phase 3: tech_specs, deal_spotlight & carousel styles */
+.product-card-specs-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.5rem;
+}
+.product-card-specs-strip .spec-pill {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.18rem 0.5rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.product-card-deal-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.5rem;
+}
+.product-card-deal-bar .deal-badge {
+  font-size: 0.73rem;
+  font-weight: 800;
+  padding: 0.2rem 0.55rem;
+  border-radius: 8px;
+  background: #c62828;
+  color: #fff;
+}
+.product-card-deal-bar .scarcity-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.2rem 0.5rem;
+  border-radius: 8px;
+  background: rgba(230, 81, 0, 0.14);
+  color: #e65100;
+}
+.product-card.card-deal_spotlight {
+  border: 1.5px solid rgba(198, 40, 40, 0.28);
+}
+.product-card.card-tech_specs {
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+}
+.product-grid.grid-carousel {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(220px, 260px);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding-bottom: 0.5rem;
+}
+.product-grid.grid-carousel > * {
+  scroll-snap-align: start;
+}

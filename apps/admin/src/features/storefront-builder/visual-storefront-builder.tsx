@@ -34,6 +34,7 @@ import {
   Redo2,
   Scan,
   Smartphone,
+  Sparkles,
   Sun,
   Tablet,
   Trash2,
@@ -50,31 +51,13 @@ import type {
   HomeBlockStyle,
   SiteContent,
 } from '@sayman/web-shared/lib/shared/types.ts';
+import { BLOCK_GROUPS, BLOCK_LABELS, createNewBlock, PAGE_PRESETS } from './builder-presets';
+import { RichBlockInspector } from './rich-block-inspector';
 
 type BuilderSnapshot = {
   hero: SiteContent['hero'];
   blocks: HomeBlock[];
 };
-
-const BLOCK_LABELS: Record<HomeBlock['kind'], string> = {
-  categories: 'دسته‌بندی‌ها',
-  collection: 'محصولات منتخب',
-  promotions: 'بنرهای تبلیغاتی',
-  products: 'فهرست محصولات',
-  spotlight: 'لحظهٔ سایمان',
-  brands: 'برندها',
-  cheque: 'معرفی خرید چکی',
-};
-
-const BLOCK_KINDS: HomeBlock['kind'][] = [
-  'categories',
-  'collection',
-  'promotions',
-  'products',
-  'spotlight',
-  'brands',
-  'cheque',
-];
 
 const VIEWPORT_WIDTHS = {
   desktop: '100%',
@@ -83,38 +66,6 @@ const VIEWPORT_WIDTHS = {
 } as const;
 
 const STOREFRONT_ORIGIN = 'http://127.0.0.1:3000';
-
-function createNewBlock(kind: HomeBlock['kind']): HomeBlock {
-  const id = `${kind}_${Date.now().toString(36).slice(-5)}`;
-  return {
-    schemaVersion: 2,
-    id,
-    kind,
-    enabled: true,
-    title: BLOCK_LABELS[kind],
-    limit: kind === 'products' || kind === 'collection' ? 4 : undefined,
-    items:
-      kind === 'promotions'
-        ? [
-            {
-              eyebrow: 'پیشنهاد ویژه',
-              title: 'عنوان بنر جدید',
-              action: 'مشاهده',
-              href: '/catalog',
-              image: '/products/phone-titanium.svg',
-            },
-          ]
-        : undefined,
-    style: {
-      paddingY: 'md',
-      background: 'default',
-      layout: 'grid',
-      columnsDesktop: 4,
-      columnsMobile: 2,
-    },
-    visibility: { desktop: true, mobile: true },
-  };
-}
 
 export function VisualStorefrontBuilder({
   open,
@@ -140,6 +91,7 @@ export function VisualStorefrontBuilder({
   const [xray, setXray] = useState(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [addMenuAnchor, setAddMenuAnchor] = useState<HTMLElement | null>(null);
+  const [presetMenuAnchor, setPresetMenuAnchor] = useState<HTMLElement | null>(null);
   const [showIssues, setShowIssues] = useState(false);
 
   const [history, setHistory] = useState<BuilderSnapshot[]>([]);
@@ -368,6 +320,39 @@ export function VisualStorefrontBuilder({
               label={`نمره کیفیت: ${quality.score.toLocaleString('fa-IR')}/۱۰۰`}
               onClick={() => setShowIssues((v) => !v)}
             />
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<Sparkles size={14} />}
+              onClick={(e) => setPresetMenuAnchor(e.currentTarget)}
+            >
+              قالب آماده
+            </Button>
+            <Menu
+              anchorEl={presetMenuAnchor}
+              open={Boolean(presetMenuAnchor)}
+              onClose={() => setPresetMenuAnchor(null)}
+            >
+              {PAGE_PRESETS.map((preset) => (
+                <MenuItem
+                  key={preset.id}
+                  onClick={() => {
+                    commitChange(hero, preset.build());
+                    setSelectedId('hero');
+                    setPresetMenuAnchor(null);
+                  }}
+                >
+                  <Box>
+                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                      {preset.label}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {preset.description}
+                    </Typography>
+                  </Box>
+                </MenuItem>
+              ))}
+            </Menu>
           </Stack>
 
           {/* Responsive & Theme Controls */}
@@ -502,19 +487,29 @@ export function VisualStorefrontBuilder({
                 open={Boolean(addMenuAnchor)}
                 onClose={() => setAddMenuAnchor(null)}
               >
-                {BLOCK_KINDS.map((kind) => (
+                {BLOCK_GROUPS.flatMap((grp) => [
                   <MenuItem
-                    key={kind}
-                    onClick={() => {
-                      const created = createNewBlock(kind);
-                      commitChange(hero, [...blocks, created]);
-                      setSelectedId(created.id);
-                      setAddMenuAnchor(null);
-                    }}
+                    key={grp.group}
+                    disabled
+                    sx={{ fontWeight: 800, opacity: '0.85 !important' }}
                   >
-                    {BLOCK_LABELS[kind]}
-                  </MenuItem>
-                ))}
+                    {grp.group}
+                  </MenuItem>,
+                  ...grp.kinds.map((kind) => (
+                    <MenuItem
+                      key={kind}
+                      sx={{ ps: 3 }}
+                      onClick={() => {
+                        const created = createNewBlock(kind);
+                        commitChange(hero, [...blocks, created]);
+                        setSelectedId(created.id);
+                        setAddMenuAnchor(null);
+                      }}
+                    >
+                      {BLOCK_LABELS[kind]}
+                    </MenuItem>
+                  )),
+                ])}
               </Menu>
             </Stack>
 
@@ -769,7 +764,8 @@ export function VisualStorefrontBuilder({
                     />
                     {selectedBlock.kind === 'products' ||
                     selectedBlock.kind === 'collection' ||
-                    selectedBlock.kind === 'spotlight' ? (
+                    selectedBlock.kind === 'spotlight' ||
+                    selectedBlock.kind === 'flash_sale' ? (
                       <TextField
                         size="small"
                         type="number"
@@ -783,7 +779,10 @@ export function VisualStorefrontBuilder({
                       />
                     ) : null}
 
-                    {selectedBlock.kind === 'promotions' ? (
+                    <RichBlockInspector block={selectedBlock} onUpdate={updateSelectedBlock} />
+
+                    {selectedBlock.kind === 'promotions' ||
+                    selectedBlock.kind === 'bento_banners' ? (
                       <Stack spacing={1} sx={{ pt: 1 }}>
                         <Stack
                           direction="row"
@@ -930,7 +929,8 @@ export function VisualStorefrontBuilder({
 
                     {selectedBlock.kind === 'products' ||
                     selectedBlock.kind === 'collection' ||
-                    selectedBlock.kind === 'spotlight' ? (
+                    selectedBlock.kind === 'spotlight' ||
+                    selectedBlock.kind === 'flash_sale' ? (
                       <>
                         <FormControl size="small" fullWidth>
                           <InputLabel>سبک کارت محصول</InputLabel>

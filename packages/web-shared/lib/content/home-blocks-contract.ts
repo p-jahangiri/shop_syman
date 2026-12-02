@@ -41,6 +41,26 @@ const homeBlockVisibilitySchema = z.object({
   mobile: z.boolean(),
 });
 
+const heroSlideSchema = z.object({
+  eyebrow: z.string().max(4000).optional(),
+  title: z.string().max(4000),
+  description: z.string().max(4000).optional(),
+  action: z.string().max(4000).optional(),
+  href: internalPath.optional(),
+  image: imagePath.optional(),
+});
+
+const trustBadgeSchema = z.object({
+  icon: z.enum(['shield', 'truck', 'credit', 'headset', 'sparkles', 'award']),
+  title: z.string().max(500),
+  description: z.string().max(500).optional(),
+});
+
+const faqItemSchema = z.object({
+  question: z.string().max(4000),
+  answer: z.string().max(4000),
+});
+
 const blockShape = {
   schemaVersion: z.number().int().min(1).max(HOME_BLOCK_SCHEMA_VERSION).optional(),
   id: z.string().min(1).max(64),
@@ -52,6 +72,13 @@ const blockShape = {
     'spotlight',
     'brands',
     'cheque',
+    'hero_slider',
+    'flash_sale',
+    'bento_banners',
+    'trust_badges',
+    'split_feature',
+    'faq_block',
+    'rich_promo',
   ]),
   enabled: z.boolean(),
   purchaseMethodKind: z.enum(['online', 'cheque', 'installment']).optional(),
@@ -60,12 +87,17 @@ const blockShape = {
   description: z.string().max(4000).optional(),
   action: z.string().max(4000).optional(),
   href: internalPath.optional(),
+  image: imagePath.optional(),
+  imageSide: z.enum(['start', 'end']).optional(),
   categoryId: z.string().max(4000).optional(),
   limit: z.number().int().min(1).max(24).optional(),
   productIds: z.array(z.string().min(1).max(64)).max(24).optional(),
   startsAt: z.string().datetime().optional(),
   endsAt: z.string().datetime().optional(),
   items: z.array(promotionSchema).max(6).optional(),
+  slides: z.array(heroSlideSchema).max(8).optional(),
+  badges: z.array(trustBadgeSchema).max(6).optional(),
+  faqs: z.array(faqItemSchema).max(12).optional(),
   style: homeBlockStyleSchema.optional(),
   visibility: homeBlockVisibilitySchema.optional(),
 };
@@ -85,6 +117,9 @@ export const portableHomeBlocksSchema = z
       z.strictObject({
         ...blockShape,
         items: z.array(promotionSchema.strict()).max(6).optional(),
+        slides: z.array(heroSlideSchema.strict()).max(8).optional(),
+        badges: z.array(trustBadgeSchema.strict()).max(6).optional(),
+        faqs: z.array(faqItemSchema.strict()).max(12).optional(),
         style: homeBlockStyleSchema.strict().optional(),
         visibility: homeBlockVisibilitySchema.strict().optional(),
       }),

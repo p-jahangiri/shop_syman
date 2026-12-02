@@ -2,12 +2,15 @@
 import { useI18n, useStorefront } from '@/components/navigation/locale-provider';
 import Link from '@/components/navigation/localized-link';
 import Image from '@/components/media/content-image';
-import { ArrowUpRight, Heart, GitCompareArrows, Plus } from 'lucide-react';
+import { ArrowUpRight, CirclePlay, Heart, GitCompareArrows, Plus } from 'lucide-react';
 import type { Product } from '@sayman/web-shared/lib/shared/types.ts';
 import { discount } from '@sayman/web-shared/lib/shared/commerce.ts';
 import { availablePurchaseMethods } from '@/lib/catalog/purchasing';
 import { useShop } from '../providers/shop-provider';
 import './product-presentation.css';
+
+export type ProductCardStyle =
+  'classic' | 'outline' | 'editorial' | 'compact' | 'minimal' | 'tech_specs' | 'deal_spotlight';
 
 // Five tones keep both horizontal and vertical neighbors distinct in
 // the two-, three-, and four-column catalog layouts.
@@ -23,7 +26,7 @@ export function ProductCard({
   tone: (typeof gridTones)[number];
   compact?: boolean;
   variantId?: string;
-  cardStyle?: 'classic' | 'outline' | 'editorial' | 'compact' | 'minimal';
+  cardStyle?: ProductCardStyle;
 }) {
   const { t, digits, toman, locale } = useI18n();
   const { purchaseMethods } = useStorefront();
@@ -37,6 +40,9 @@ export function ProductCard({
   const inspectionPhoto = variant.usedCondition?.photos?.[0];
   const canPurchase = availablePurchaseMethods(product, variant, purchaseMethods).length > 0;
   const href = `/product/${product.slug}${variantId || variant.usedCondition ? `?variant=${encodeURIComponent(variant.id)}` : ''}`;
+  const hasVideo = product.videos?.some(
+    (video) => !video.variantId || video.variantId === variant.id,
+  );
   const colors = [
     ...new Map(
       product.variants
@@ -122,6 +128,43 @@ export function ProductCard({
             {locale === 'fa' ? 'کارکرده · دارای گزارش سلامت' : 'Used · Condition report available'}
           </span>
         )}
+        {hasVideo && (
+          <Link
+            className="product-card-video"
+            href={`/product/${product.slug}?variant=${encodeURIComponent(variant.id)}#product-videos`}
+          >
+            <CirclePlay size={14} aria-hidden="true" />
+            {locale === 'fa' ? 'ویدیوی کالا' : 'Product video'}
+          </Link>
+        )}
+        {cardStyle === 'tech_specs' ? (
+          <div className="product-card-specs-strip">
+            {variant.label ? <span className="spec-pill">{t(variant.label)}</span> : null}
+            {variant.warranty ? <span className="spec-pill">{t(variant.warranty)}</span> : null}
+            {colors.length > 0 ? (
+              <span className="spec-pill">
+                {locale === 'fa' ? `${digits(colors.length)} رنگ` : `${colors.length} colors`}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+        {cardStyle === 'deal_spotlight' &&
+        (off > 0 || (variant.stock > 0 && variant.stock <= 3)) ? (
+          <div className="product-card-deal-bar">
+            {off > 0 ? (
+              <span className="deal-badge">
+                {locale === 'fa' ? `فروش ویژه · ${digits(off)}٪` : `Deal · ${off}% OFF`}
+              </span>
+            ) : null}
+            {variant.stock > 0 && variant.stock <= 3 ? (
+              <span className="scarcity-badge">
+                {locale === 'fa'
+                  ? `فقط ${digits(variant.stock)} عدد باقی‌مانده`
+                  : `Only ${variant.stock} left`}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
         <div className="product-price-row">
           <div className="product-card-cost">
             {t(
@@ -181,20 +224,30 @@ export function ProductGrid({
   density = 'comfortable',
   cardStyle,
   categoryKey,
+  layout = 'grid',
 }: {
   items: Product[];
   variantIds?: Record<string, string>;
   density?: 'comfortable' | 'compact';
-  cardStyle?: 'classic' | 'outline' | 'editorial' | 'compact' | 'minimal';
+  cardStyle?: ProductCardStyle;
   categoryKey?: string;
+  layout?: 'grid' | 'carousel';
 }) {
   const { t } = useI18n();
   const { site } = useStorefront();
-  const categoryCardStyle = categoryKey ? site?.appearance?.categoryCardStyles?.[categoryKey] : undefined;
+  const categoryCardStyle = categoryKey
+    ? site?.appearance?.categoryCardStyles?.[categoryKey]
+    : undefined;
   const effectiveCardStyle = cardStyle || categoryCardStyle || site?.appearance?.cards || 'classic';
-  const isCompact = density === 'compact' || site?.appearance?.density === 'compact' || effectiveCardStyle === 'compact';
+  const isCompact =
+    density === 'compact' ||
+    site?.appearance?.density === 'compact' ||
+    effectiveCardStyle === 'compact';
   return (
-    <div className={`product-grid ${isCompact ? 'grid-compact' : ''}`} data-card-style={effectiveCardStyle}>
+    <div
+      className={`product-grid ${isCompact ? 'grid-compact' : ''} ${layout === 'carousel' ? 'grid-carousel' : ''}`}
+      data-card-style={effectiveCardStyle}
+    >
       {t(
         items.map((p, index) => (
           <ProductCard

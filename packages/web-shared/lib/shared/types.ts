@@ -151,21 +151,57 @@ export interface HomeBlockVisibility {
   desktop: boolean;
   mobile: boolean;
 }
+export interface HeroSlideItem {
+  eyebrow?: string;
+  title: string;
+  description?: string;
+  action?: string;
+  href?: string;
+  image?: string;
+}
+export interface TrustBadgeItem {
+  icon: 'shield' | 'truck' | 'credit' | 'headset' | 'sparkles' | 'award';
+  title: string;
+  description?: string;
+}
+export interface FaqItem {
+  question: string;
+  answer: string;
+}
 export interface HomeBlock {
   schemaVersion?: number;
   purchaseMethodKind?: PurchaseMethod['kind'];
   id: string;
-  kind: 'categories' | 'collection' | 'promotions' | 'products' | 'spotlight' | 'brands' | 'cheque';
+  kind:
+    | 'categories'
+    | 'collection'
+    | 'promotions'
+    | 'products'
+    | 'spotlight'
+    | 'brands'
+    | 'cheque'
+    | 'hero_slider'
+    | 'flash_sale'
+    | 'bento_banners'
+    | 'trust_badges'
+    | 'split_feature'
+    | 'faq_block'
+    | 'rich_promo';
   enabled: boolean;
   eyebrow?: string;
   title?: string;
   description?: string;
   action?: string;
   href?: string;
+  image?: string;
+  imageSide?: 'start' | 'end';
   categoryId?: string;
   limit?: number;
   productIds?: string[];
   items?: PromoContent[];
+  slides?: HeroSlideItem[];
+  badges?: TrustBadgeItem[];
+  faqs?: FaqItem[];
   startsAt?: string;
   endsAt?: string;
   style?: HomeBlockStyle;
