@@ -10,13 +10,11 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import FormControl from '@mui/material/FormControl';
-import FormControlLabel from '@mui/material/FormControlLabel';
 import IconButton from '@mui/material/IconButton';
 import InputLabel from '@mui/material/InputLabel';
 import MenuItem from '@mui/material/MenuItem';
 import Select from '@mui/material/Select';
 import Stack from '@mui/material/Stack';
-import Switch from '@mui/material/Switch';
 import Tab from '@mui/material/Tab';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
@@ -27,26 +25,21 @@ import Tabs from '@mui/material/Tabs';
 import TextField from '@mui/material/TextField';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
-import {
-  ArrowDown,
-  ArrowUp,
-  CheckCircle2,
-  Eye,
-  Plus,
-  Power,
-  Save,
-  Sparkles,
-  Trash2,
-  Wand2,
-} from 'lucide-react';
+import { ArrowDown, ArrowUp, CheckCircle2, Plus, Power, Sparkles, Trash2 } from 'lucide-react';
 import { DynamicLayoutsTab } from '../../features/dynamic-studio/dynamic-layouts-tab';
 import { DynamicMenuTab } from '../../features/dynamic-studio/dynamic-menu-tab';
 import {
   DYNAMIC_FIELD_PRESETS,
-  DYNAMIC_SECTION_OPTIONS,
-  suggestFieldKey,
   type DynamicFieldPreset,
 } from '../../features/dynamic-studio/dynamic-field-templates';
+import {
+  emptyDraft,
+  FieldEditorCard,
+  parseDefaultDisplay,
+  serializeDefaultValue,
+  type FieldDraft,
+} from '../../features/dynamic-studio/field-editor-card';
+import { LivePreviewPanel } from '../../features/dynamic-studio/live-preview-panel';
 import {
   deleteDynamicField,
   deleteGridLayout,
@@ -62,74 +55,11 @@ import {
   type AdminGridLayoutRecord,
   type DynamicEntityKey,
   type DynamicFieldDefinition,
-  type DynamicFieldOption,
-  type DynamicFieldType,
   type DynamicMenuGroupOverride,
 } from '../../api/contracts/dynamic-workspace';
-import { DynamicFieldCell, DynamicFieldsForm } from '../../components/forms/dynamic-fields-form';
 import { navigation, navigationGroups } from '../../layout/admin-navigation';
 
 const ENTITY_OPTIONS = Object.entries(DYNAMIC_ENTITY_LABELS) as [DynamicEntityKey, string][];
-const FIELD_TYPE_OPTIONS = Object.entries(DYNAMIC_FIELD_TYPE_LABELS) as [
-  DynamicFieldType,
-  string,
-][];
-
-type FieldDraft = {
-  id: string | null;
-  entityKey: DynamicEntityKey;
-  fieldKey: string;
-  labelFa: string;
-  labelEn: string;
-  descriptionFa: string;
-  fieldType: DynamicFieldType;
-  sectionKey: string;
-  showInTable: boolean;
-  showInForm: boolean;
-  filterable: boolean;
-  sortable: boolean;
-  readOnly: boolean;
-  required: boolean;
-  min: string;
-  max: string;
-  minLength: string;
-  maxLength: string;
-  pattern: string;
-  defaultValue: string;
-  sortOrder: number;
-  isActive: boolean;
-  options: DynamicFieldOption[];
-  version?: string | null;
-};
-
-function emptyDraft(entityKey: DynamicEntityKey, nextOrder: number): FieldDraft {
-  return {
-    id: null,
-    entityKey,
-    fieldKey: '',
-    labelFa: '',
-    labelEn: '',
-    descriptionFa: '',
-    fieldType: 'text',
-    sectionKey: 'general',
-    showInTable: true,
-    showInForm: true,
-    filterable: true,
-    sortable: false,
-    readOnly: false,
-    required: false,
-    min: '',
-    max: '',
-    minLength: '',
-    maxLength: '',
-    pattern: '',
-    defaultValue: '',
-    sortOrder: nextOrder,
-    isActive: true,
-    options: [],
-    version: null,
-  };
-}
 
 function defaultMenuGroups(): DynamicMenuGroupOverride[] {
   const navMap = new Map(navigation.map((item) => [item.id, item.label]));
@@ -142,27 +72,6 @@ function defaultMenuGroups(): DynamicMenuGroupOverride[] {
       hidden: false,
     })),
   }));
-}
-
-function serializeDefaultValue(fieldType: DynamicFieldType, raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  if (fieldType === 'boolean') return JSON.stringify(trimmed === 'true' || trimmed === '1');
-  if (fieldType === 'number') {
-    const n = Number(trimmed);
-    return Number.isNaN(n) ? null : JSON.stringify(n);
-  }
-  return JSON.stringify(trimmed);
-}
-
-function parseDefaultDisplay(json: string | null | undefined): string {
-  if (!json) return '';
-  try {
-    const parsed = JSON.parse(json);
-    return parsed === null || parsed === undefined ? '' : String(parsed);
-  } catch {
-    return json;
-  }
 }
 
 export function DynamicStudioPage({ onMenuSaved }: { onMenuSaved?: () => void }) {
@@ -780,358 +689,19 @@ export function DynamicStudioPage({ onMenuSaved }: { onMenuSaved?: () => void })
               alignItems: 'start',
             }}
           >
-            <Card variant="outlined" sx={{ borderRadius: 3 }}>
-              <CardContent>
-                <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 2 }}>
-                  {draft.id
-                    ? `ویرایش فیلد: ${draft.fieldKey}`
-                    : `تعریف فیلد جدید برای ${DYNAMIC_ENTITY_LABELS[entityKey]}`}
-                </Typography>
-                <Box
-                  sx={{
-                    display: 'grid',
-                    gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' },
-                    gap: 2,
-                  }}
-                >
-                  <TextField
-                    size="small"
-                    label="عنوان فارسی"
-                    value={draft.labelFa}
-                    required
-                    onChange={(e) => setDraft({ ...draft, labelFa: e.target.value })}
-                  />
-                  <Stack direction="row" spacing={0.75} sx={{ alignItems: 'flex-start' }}>
-                    <TextField
-                      fullWidth
-                      size="small"
-                      label="کلید انگلیسی (JSON Key)"
-                      value={draft.fieldKey}
-                      disabled={Boolean(draft.id)}
-                      required
-                      slotProps={{ htmlInput: { dir: 'ltr', placeholder: 'shelf_code' } }}
-                      helperText="فقط حروف کوچک انگلیسی، عدد و _"
-                      onChange={(e) =>
-                        setDraft({ ...draft, fieldKey: e.target.value.toLowerCase() })
-                      }
-                    />
-                    {!draft.id ? (
-                      <Tooltip title="تولید خودکار کلید از عنوان فارسی">
-                        <span>
-                          <IconButton
-                            size="small"
-                            aria-label="تولید خودکار کلید"
-                            disabled={!draft.labelFa.trim()}
-                            onClick={() =>
-                              setDraft({ ...draft, fieldKey: suggestFieldKey(draft.labelFa) })
-                            }
-                            sx={{ mt: 0.5 }}
-                          >
-                            <Wand2 size={17} />
-                          </IconButton>
-                        </span>
-                      </Tooltip>
-                    ) : null}
-                  </Stack>
-
-                  <FormControl size="small">
-                    <InputLabel>نوع فیلد</InputLabel>
-                    <Select
-                      label="نوع فیلد"
-                      value={draft.fieldType}
-                      onChange={(e) =>
-                        setDraft({ ...draft, fieldType: e.target.value as DynamicFieldType })
-                      }
-                    >
-                      {FIELD_TYPE_OPTIONS.map(([type, label]) => (
-                        <MenuItem key={type} value={type}>
-                          {label}
-                        </MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
-
-                  <FormControl size="small">
-                    <InputLabel>گروه/بخش فرم</InputLabel>
-                    <Select
-                      label="گروه/بخش فرم"
-                      value={draft.sectionKey}
-                      onChange={(e) => setDraft({ ...draft, sectionKey: e.target.value })}
-                    >
-                      {DYNAMIC_SECTION_OPTIONS.map((sec) => (
-                        <MenuItem key={sec.key} value={sec.key}>
-                          {sec.label}
-                        </MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
-
-                  <TextField
-                    size="small"
-                    label="عنوان انگلیسی (اختیاری)"
-                    value={draft.labelEn}
-                    slotProps={{ htmlInput: { dir: 'ltr' } }}
-                    onChange={(e) => setDraft({ ...draft, labelEn: e.target.value })}
-                  />
-                  <TextField
-                    size="small"
-                    label="مقدار پیش‌فرض (اختیاری)"
-                    value={draft.defaultValue}
-                    onChange={(e) => setDraft({ ...draft, defaultValue: e.target.value })}
-                  />
-
-                  {draft.fieldType === 'number' ||
-                  draft.fieldType === 'money_rial' ||
-                  draft.fieldType === 'percent' ? (
-                    <>
-                      <TextField
-                        size="small"
-                        type="number"
-                        label="حداقل مقدار مجاز"
-                        value={draft.min}
-                        slotProps={{ htmlInput: { dir: 'ltr' } }}
-                        onChange={(e) => setDraft({ ...draft, min: e.target.value })}
-                      />
-                      <TextField
-                        size="small"
-                        type="number"
-                        label="حداکثر مقدار مجاز"
-                        value={draft.max}
-                        slotProps={{ htmlInput: { dir: 'ltr' } }}
-                        onChange={(e) => setDraft({ ...draft, max: e.target.value })}
-                      />
-                    </>
-                  ) : null}
-
-                  {draft.fieldType === 'text' || draft.fieldType === 'textarea' ? (
-                    <>
-                      <TextField
-                        size="small"
-                        type="number"
-                        label="حداقل طول متن"
-                        value={draft.minLength}
-                        slotProps={{ htmlInput: { dir: 'ltr' } }}
-                        onChange={(e) => setDraft({ ...draft, minLength: e.target.value })}
-                      />
-                      <TextField
-                        size="small"
-                        type="number"
-                        label="حداکثر طول متن"
-                        value={draft.maxLength}
-                        slotProps={{ htmlInput: { dir: 'ltr' } }}
-                        onChange={(e) => setDraft({ ...draft, maxLength: e.target.value })}
-                      />
-                      <TextField
-                        size="small"
-                        label="الگوی Regex (اختیاری)"
-                        value={draft.pattern}
-                        slotProps={{ htmlInput: { dir: 'ltr', placeholder: '^[A-Z]-\\d+$' } }}
-                        sx={{ gridColumn: { sm: '1 / -1' } }}
-                        onChange={(e) => setDraft({ ...draft, pattern: e.target.value })}
-                      />
-                    </>
-                  ) : null}
-
-                  <TextField
-                    size="small"
-                    label="راهنمای فیلد برای کاربر (اختیاری)"
-                    value={draft.descriptionFa}
-                    sx={{ gridColumn: { sm: '1 / -1' } }}
-                    onChange={(e) => setDraft({ ...draft, descriptionFa: e.target.value })}
-                  />
-                </Box>
-
-                {draft.fieldType === 'select' || draft.fieldType === 'multiselect' ? (
-                  <Box sx={{ mt: 2, p: 1.5, borderRadius: 2, bgcolor: 'action.hover' }}>
-                    <Stack
-                      direction="row"
-                      sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1 }}
-                    >
-                      <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                        گزینه‌های انتخابی
-                      </Typography>
-                      <Button
-                        size="small"
-                        startIcon={<Plus size={14} />}
-                        onClick={() =>
-                          setDraft({
-                            ...draft,
-                            options: [...draft.options, { value: '', labelFa: '', labelEn: '' }],
-                          })
-                        }
-                      >
-                        افزودن گزینه
-                      </Button>
-                    </Stack>
-                    <Stack spacing={1}>
-                      {draft.options.map((opt, idx) => (
-                        <Stack
-                          key={idx}
-                          direction={{ xs: 'column', sm: 'row' }}
-                          spacing={1}
-                          sx={{ alignItems: 'center' }}
-                        >
-                          <TextField
-                            size="small"
-                            label="مقدار (انگلیسی)"
-                            value={opt.value}
-                            slotProps={{ htmlInput: { dir: 'ltr' } }}
-                            onChange={(e) => {
-                              const next = [...draft.options];
-                              next[idx] = { ...opt, value: e.target.value };
-                              setDraft({ ...draft, options: next });
-                            }}
-                          />
-                          <TextField
-                            size="small"
-                            label="برچسب فارسی"
-                            value={opt.labelFa}
-                            onChange={(e) => {
-                              const next = [...draft.options];
-                              next[idx] = { ...opt, labelFa: e.target.value };
-                              setDraft({ ...draft, options: next });
-                            }}
-                          />
-                          <IconButton
-                            size="small"
-                            color="error"
-                            aria-label="حذف گزینه"
-                            onClick={() =>
-                              setDraft({
-                                ...draft,
-                                options: draft.options.filter((_, i) => i !== idx),
-                              })
-                            }
-                          >
-                            <Trash2 size={15} />
-                          </IconButton>
-                        </Stack>
-                      ))}
-                    </Stack>
-                  </Box>
-                ) : null}
-
-                <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap', mt: 2 }}>
-                  <FormControlLabel
-                    control={
-                      <Switch
-                        checked={draft.showInTable}
-                        onChange={(e) => setDraft({ ...draft, showInTable: e.target.checked })}
-                      />
-                    }
-                    label="ستون در جدول"
-                  />
-                  <FormControlLabel
-                    control={
-                      <Switch
-                        checked={draft.showInForm}
-                        onChange={(e) => setDraft({ ...draft, showInForm: e.target.checked })}
-                      />
-                    }
-                    label="نمایش در فرم"
-                  />
-                  <FormControlLabel
-                    control={
-                      <Switch
-                        checked={draft.required}
-                        onChange={(e) => setDraft({ ...draft, required: e.target.checked })}
-                      />
-                    }
-                    label="اجباری"
-                  />
-                  <FormControlLabel
-                    control={
-                      <Switch
-                        checked={draft.readOnly}
-                        onChange={(e) => setDraft({ ...draft, readOnly: e.target.checked })}
-                      />
-                    }
-                    label="فقط‌خواندنی"
-                  />
-                  <FormControlLabel
-                    control={
-                      <Switch
-                        checked={draft.isActive}
-                        onChange={(e) => setDraft({ ...draft, isActive: e.target.checked })}
-                      />
-                    }
-                    label="فعال"
-                  />
-                </Stack>
-
-                <Stack direction="row" spacing={1.5} sx={{ mt: 2.5 }}>
-                  <Button
-                    variant="contained"
-                    startIcon={<Save size={16} />}
-                    disabled={saving || !draft.fieldKey.trim() || !draft.labelFa.trim()}
-                    onClick={handleSaveField}
-                  >
-                    {draft.id ? 'ذخیره تغییرات فیلد' : 'ثبت فیلد جدید'}
-                  </Button>
-                  {draft.id ? (
-                    <Button
-                      variant="outlined"
-                      onClick={() => setDraft(emptyDraft(entityKey, (fields.length + 1) * 10))}
-                    >
-                      انصراف
-                    </Button>
-                  ) : null}
-                </Stack>
-              </CardContent>
-            </Card>
-
-            {/* Live Form & Table Preview */}
-            <Stack spacing={2}>
-              <Card variant="outlined" sx={{ borderRadius: 3 }}>
-                <CardContent>
-                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1.5 }}>
-                    <Eye size={17} />
-                    <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-                      پیش‌نمایش زندهٔ فرم
-                    </Typography>
-                  </Stack>
-                  <DynamicFieldsForm
-                    fields={activeFieldsForPreview}
-                    values={previewValues}
-                    onChange={setPreviewValues}
-                  />
-                </CardContent>
-              </Card>
-
-              {activeFieldsForPreview.some((f) => f.showInTable) ? (
-                <Card variant="outlined" sx={{ borderRadius: 3 }}>
-                  <CardContent>
-                    <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>
-                      پیش‌نمایش زندهٔ ستون‌های جدول
-                    </Typography>
-                    <Box sx={{ overflowX: 'auto' }}>
-                      <Table size="small">
-                        <TableHead>
-                          <TableRow>
-                            {activeFieldsForPreview
-                              .filter((f) => f.showInTable)
-                              .map((f) => (
-                                <TableCell key={f.id}>{f.labelFa}</TableCell>
-                              ))}
-                          </TableRow>
-                        </TableHead>
-                        <TableBody>
-                          <TableRow>
-                            {activeFieldsForPreview
-                              .filter((f) => f.showInTable)
-                              .map((f) => (
-                                <TableCell key={f.id}>
-                                  <DynamicFieldCell field={f} value={previewValues[f.fieldKey]} />
-                                </TableCell>
-                              ))}
-                          </TableRow>
-                        </TableBody>
-                      </Table>
-                    </Box>
-                  </CardContent>
-                </Card>
-              ) : null}
-            </Stack>
+            <FieldEditorCard
+              entityKey={entityKey}
+              draft={draft}
+              saving={saving}
+              onChange={setDraft}
+              onSave={handleSaveField}
+              onCancel={() => setDraft(emptyDraft(entityKey, (fields.length + 1) * 10))}
+            />
+            <LivePreviewPanel
+              fields={activeFieldsForPreview}
+              values={previewValues}
+              onChange={setPreviewValues}
+            />
           </Box>
         </Stack>
       ) : null}

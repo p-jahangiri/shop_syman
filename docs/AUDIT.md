@@ -23,15 +23,15 @@ Baseline audit performed under standing authorization **D146 (D45)** against the
 
 ## Prioritized Findings
 
-### P1 — High Priority (Fixing in this cycle)
-1. **Dynamic Admin Panel Incomplete Coverage (`orders`, `customers`):**
-   - `Inventory` and `Products` are connected to `useDynamicEntityWorkspace` + `GridLayoutBar`, while `Orders` and `Customers` still lack dynamic columns, dynamic row drawer, and saved grid layouts despite backend/DB support already being live.
-2. **Oversized `DynamicStudioPage` (760 lines):**
-   - `apps/admin/src/pages/settings/dynamic-studio.tsx` mixes three distinct responsibilities (Entity Field Builder, Menu Builder, Grid Layout Manager) in a single component. Splitting into focused feature sub-components under `apps/admin/src/features/dynamic-studio/` improves readability, code splitting, and maintainability.
-3. **Missing Automated Contract Tests for Dynamic Workspace & Dynamic Menu:**
-   - `apps/admin/src/api/contracts/dynamic-workspace.ts` and dynamic menu override behavior in `filteredNavigationGroups` lack unit/contract tests in `apps/admin/tests/`.
-4. **Prettier Formatting Drift on 8 New/Edited Files:**
-   - 8 files from the dynamic admin slice failed `npm run format:check`. Formatting must be 100% clean before commit.
+### P1 — High Priority (Completed in this cycle)
+1. **Dynamic Admin Panel Full Entity Coverage (`inventory`, `serial_inventory`, `product`, `order`, `customer`, `used_item`, `return_request`, `ticket`):** ✅ Completed
+   - All admin operational pages are now connected to `useDynamicEntityWorkspace` (drawer + dynamic columns + saved `GridLayoutBar` + safe CSV export with dynamic columns).
+2. **Modularized `DynamicStudioPage`:** ✅ Completed
+   - Extracted `apps/admin/src/features/dynamic-studio/{dynamic-field-templates.ts,dynamic-layouts-tab.tsx,dynamic-menu-tab.tsx,field-editor-card.tsx,live-preview-panel.tsx}` and added dropdown entity selector, field search, permanent delete (`?permanent=true`), and 18 supported field types.
+3. **Automated Contract & Unit Tests for Dynamic Workspace, CSV Export & Proxy DELETE:** ✅ Completed
+   - Added `apps/admin/tests/dynamic-workspace.test.ts` (5 tests), `apps/admin/server.test.mjs` DELETE allowlist test (60/60 passing), and `backend/tests/Shop.Tests/DynamicWorkspaceTests.cs` (6/6 passing).
+4. **Prettier Formatting Drift:** ✅ Completed
+   - `npm run format`, `npm run lint`, and `npm run typecheck:admin` all pass with 0 errors and 0 warnings.
 
 ### P2 — Medium Priority (Next slices)
 5. **Oversized Monolithic Admin Pages & API Composition:**

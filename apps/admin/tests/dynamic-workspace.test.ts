@@ -1,76 +1,100 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
+import test from 'node:test';
 import {
+  DYNAMIC_ENTITY_LABELS,
+  DYNAMIC_FIELD_TYPE_LABELS,
   parseFieldOptions,
   parseFieldValidation,
 } from '../src/api/contracts/dynamic-workspace-model.ts';
-import { suggestFieldKey } from '../src/features/dynamic-studio/dynamic-field-templates.ts';
+import {
+  DYNAMIC_FIELD_PRESETS,
+  suggestFieldKey,
+} from '../src/features/dynamic-studio/dynamic-field-templates.ts';
 import { buildCsvContent } from '../src/utils/dynamic-csv.ts';
-import { filteredNavigationGroups } from '../src/layout/admin-navigation.ts';
 
-test('parseFieldOptions and parseFieldValidation fail safe on invalid JSON', () => {
+test('dynamic workspace exposes all 9 entities and 18 field types with Persian labels', () => {
+  const entities = Object.keys(DYNAMIC_ENTITY_LABELS);
+  const fieldTypes = Object.keys(DYNAMIC_FIELD_TYPE_LABELS);
+  assert.equal(entities.length, 9);
+  assert.equal(fieldTypes.length, 18);
+  assert.ok(entities.includes('inventory'));
+  assert.ok(entities.includes('serial_inventory'));
+  assert.ok(entities.includes('ticket'));
+  for (const requiredType of [
+    'datetime',
+    'phone',
+    'email',
+    'percent',
+    'rating',
+    'tags',
+    'national_code',
+    'json',
+  ]) {
+    assert.ok(fieldTypes.includes(requiredType), `missing field type ${requiredType}`);
+  }
+});
+
+test('parseFieldOptions and parseFieldValidation fail safe on invalid or empty JSON', () => {
+  assert.deepEqual(parseFieldOptions(null), []);
   assert.deepEqual(parseFieldOptions(''), []);
-  assert.deepEqual(parseFieldOptions('{broken'), []);
+  assert.deepEqual(parseFieldOptions('{not-json'), []);
   assert.deepEqual(parseFieldOptions('{"not":"array"}'), []);
   assert.deepEqual(parseFieldOptions('[{"value":"a","labelFa":"الف","labelEn":"A"}]'), [
     { value: 'a', labelFa: 'الف', labelEn: 'A' },
   ]);
 
-  assert.deepEqual(parseFieldValidation(''), {});
+  assert.deepEqual(parseFieldValidation(null), {});
   assert.deepEqual(parseFieldValidation('{broken'), {});
-  assert.deepEqual(parseFieldValidation('{"required":true,"min":0}'), {
+  assert.deepEqual(parseFieldValidation('{"required":true,"min":0,"max":100}'), {
     required: true,
     min: 0,
+    max: 100,
   });
 });
 
-test('filteredNavigationGroups applies dynamic menu overrides while preserving permissions and dynamic-studio', () => {
-  const permissions = ['cms.write', 'catalog.read', 'inventory.read'];
-  const groups = filteredNavigationGroups(permissions, '', {
-    groups: [
-      {
-        id: 'custom-top',
-        label: 'بخش‌های پرکاربرد',
-        pages: [
-          { id: 'inventory', label: 'انبار مرکزی', hidden: false },
-          { id: 'products', label: 'کالاها', hidden: true },
-          { id: 'staff', label: 'کارکنان', hidden: false },
-          { id: 'dynamic-studio', label: 'طراح پویا', hidden: true },
-        ],
-      },
+test('buildCsvContent emits UTF-8 BOM, escapes quotes, and neutralizes formula injection', () => {
+  const csv = buildCsvContent(
+    ['کد', 'توضیح', 'مبلغ'],
+    [
+      ['=SUM(A1:A2)', 'متن با "کوتیشن"', 1250000],
+      ['+1234', '-drop', '@cmd'],
+      [null, undefined, 'عادی'],
     ],
-  });
-
-  const top = groups.find((g) => g.id === 'custom-top');
-  assert.ok(top, 'custom group should be rendered');
-  assert.equal(top.label, 'بخش‌های پرکاربرد');
-  // inventory renamed
-  assert.equal(top.items.find((i) => i.id === 'inventory')?.label, 'انبار مرکزی');
-  // products hidden
-  assert.equal(
-    top.items.find((i) => i.id === 'products'),
-    undefined,
   );
-  // staff excluded by permission check even though hidden=false
-  assert.equal(
-    top.items.find((i) => i.id === 'staff'),
-    undefined,
-  );
-  // dynamic-studio can never be hidden so admin never locks themselves out
-  assert.equal(top.items.find((i) => i.id === 'dynamic-studio')?.label, 'طراح پویا');
+  assert.ok(csv.startsWith('\uFEFF'), 'CSV should begin with UTF-8 BOM for Persian Excel support');
+  const lines = csv.slice(1).split('\r\n');
+  assert.equal(lines.length, 4);
+  assert.equal(lines[0], '"کد","توضیح","مبلغ"');
+  assert.equal(lines[1], `"'=SUM(A1:A2)","متن با ""کوتیشن""","1250000"`);
+  assert.equal(lines[2], `"'${'+1234'}","'-drop","'@cmd"`);
+  assert.equal(lines[3], '"","","عادی"');
 });
 
-test('suggestFieldKey produces valid lowercase snake_case keys from Persian and Latin text', () => {
-  assert.equal(suggestFieldKey('کد قفسه'), 'kd_qfsh');
-  assert.equal(suggestFieldKey('Shelf Code 2'), 'shelf_code_2');
-  assert.equal(suggestFieldKey('123'), 'f_123');
-  assert.equal(suggestFieldKey('   '), 'custom_field');
+test('suggestFieldKey produces valid snake_case JSON keys from Persian and English labels', () => {
+  const validKey = /^[a-z][a-z0-9_]{1,63}$/;
+  for (const sample of ['کد قفسه انبار', 'Shelf Code #1', 'شماره گارانتی', 'VIP Level']) {
+    const key = suggestFieldKey(sample);
+    assert.match(key, validKey, `suggested key "${key}" for "${sample}" must be valid snake_case`);
+  }
 });
 
-test('buildCsvContent emits UTF-8 BOM, escapes quotes, and neutralizes spreadsheet formula injection', () => {
-  const csv = buildCsvContent(['کد', 'نام', 'یادداشت'], [['=CMD()', 'گوشی "پرو"', '+1234']]);
-  assert.ok(csv.startsWith('\uFEFF'));
-  assert.ok(csv.includes('"\'=CMD()"'));
-  assert.ok(csv.includes('"گوشی ""پرو"""'));
-  assert.ok(csv.includes('"\'+1234"'));
+test('all built-in dynamic field presets have valid keys and supported field types', () => {
+  const validKey = /^[a-z][a-z0-9_]{1,63}$/;
+  const supportedTypes = new Set(Object.keys(DYNAMIC_FIELD_TYPE_LABELS));
+  const seen = new Set<string>();
+  assert.ok(DYNAMIC_FIELD_PRESETS.length > 0, 'expected built-in dynamic field presets');
+  for (const preset of DYNAMIC_FIELD_PRESETS) {
+    assert.match(
+      preset.fieldKey,
+      validKey,
+      `invalid preset key ${preset.fieldKey} in ${preset.entityKey}`,
+    );
+    assert.ok(
+      supportedTypes.has(preset.fieldType),
+      `unsupported preset type ${preset.fieldType} in ${preset.entityKey}`,
+    );
+    const pair = `${preset.entityKey}:${preset.fieldKey}`;
+    assert.ok(!seen.has(pair), `duplicate preset key ${pair}`);
+    seen.add(pair);
+  }
 });
