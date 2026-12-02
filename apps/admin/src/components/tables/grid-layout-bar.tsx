@@ -15,7 +15,7 @@ import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { Bookmark, BookmarkPlus, Columns3, RotateCcw, Trash2 } from 'lucide-react';
+import { Bookmark, BookmarkPlus, Columns3, Download, RotateCcw, Trash2 } from 'lucide-react';
 import {
   deleteGridLayout,
   listGridLayouts,
@@ -38,6 +38,7 @@ export function GridLayoutBar({
   hiddenColumns,
   onToggleColumn,
   onResetColumns,
+  onExportCsv,
 }: {
   gridKey: string;
   currentLayout: SavedGridLayoutData;
@@ -47,6 +48,7 @@ export function GridLayoutBar({
   hiddenColumns?: ReadonlySet<string>;
   onToggleColumn?: (key: string) => void;
   onResetColumns?: () => void;
+  onExportCsv?: () => void;
 }) {
   const [layouts, setLayouts] = useState<AdminGridLayoutRecord[]>([]);
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
@@ -174,6 +176,16 @@ export function GridLayoutBar({
       >
         ذخیره نما
       </Button>
+      {onExportCsv ? (
+        <Button
+          size="small"
+          variant="text"
+          startIcon={<Download size={15} />}
+          onClick={onExportCsv}
+        >
+          خروجی CSV
+        </Button>
+      ) : null}
 
       <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={() => setAnchorEl(null)}>
         {layouts.length === 0 ? (

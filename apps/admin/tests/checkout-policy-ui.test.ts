@@ -170,6 +170,7 @@ function settingsEditor(version: string) {
       '../../components/forms/forms': { FormActions: 'FormActions' },
       '../../components/forms/dynamic-fields-form': { DynamicFieldCell: 'DynamicFieldCell' },
       '../../components/tables/grid-layout-bar': { GridLayoutBar: 'GridLayoutBar' },
+      '../../utils/dynamic-csv': { downloadCsv() {} },
       '../../hooks/use-dynamic-entity-workspace': {
         useDynamicEntityWorkspace: () => ({
           fields: [],
@@ -280,6 +281,7 @@ test('actual admin order history renders unknown included tax and external carri
         '../../components/forms/forms': {},
         '../../components/forms/dynamic-fields-form': { DynamicFieldCell: 'DynamicFieldCell' },
         '../../components/tables/grid-layout-bar': { GridLayoutBar: 'GridLayoutBar' },
+        '../../utils/dynamic-csv': { downloadCsv() {} },
         '../../hooks/use-dynamic-entity-workspace': {
           useDynamicEntityWorkspace: () => ({
             fields: [],

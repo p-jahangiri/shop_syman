@@ -12,7 +12,9 @@ import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import { ClipboardList, History, RefreshCw, ScanLine, SlidersHorizontal } from 'lucide-react';
 import { GridLayoutBar } from '../../components/tables/grid-layout-bar';
+import { formatDynamicFieldDisplay } from '../../components/forms/dynamic-fields-form';
 import { useDynamicEntityWorkspace } from '../../hooks/use-dynamic-entity-workspace';
+import { downloadCsv } from '../../utils/dynamic-csv';
 import { api, ApiError, save } from '../../api/api';
 import { Busy, ErrorBox, Modal } from '../../components/ui';
 import { InventoryHistory } from './inventory-history';
@@ -418,6 +420,37 @@ export function InventoryPage({ writable }: { writable: boolean }) {
               <GridLayoutBar
                 gridKey="inventory"
                 canShare={writable}
+                onExportCsv={
+                  displayItems.length
+                    ? () => {
+                        const visibleCols = allStockColumns.filter((c) => !hidden.has(c.key));
+                        downloadCsv(
+                          'sayman-inventory',
+                          visibleCols.map((c) => c.label),
+                          displayItems.map((row) =>
+                            visibleCols.map((col) => {
+                              if (col.key === 'name') return row.nameFa || row.nameEn;
+                              if (col.key === 'sku') return row.sku;
+                              if (col.key === 'onHand') return row.onHand;
+                              if (col.key === 'reserved') return row.reserved;
+                              if (col.key === 'sourcingReserved') return row.sourcingReserved;
+                              if (col.key === 'available') return row.available;
+                              if (col.key === 'status') return row.isActive ? 'فعال' : 'غیرفعال';
+                              const field = dynamic.tableFields.find(
+                                (f) => `dyn_${f.fieldKey}` === col.key,
+                              );
+                              return field
+                                ? formatDynamicFieldDisplay(
+                                    field,
+                                    dynamic.valuesByRecord[row.variantId]?.[field.fieldKey],
+                                  )
+                                : '';
+                            }),
+                          ),
+                        );
+                      }
+                    : undefined
+                }
                 currentLayout={{
                   visibleColumns: allStockColumns
                     .map((c) => c.key)

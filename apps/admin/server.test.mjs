@@ -3114,3 +3114,53 @@ test('issued video proxy streams bounded range responses and never forwards a br
     await Promise.all([server, upstream].map((s) => new Promise((resolve) => s.close(resolve))));
   }
 });
+
+test('dynamic workspace DELETE routes are forwarded only for valid field and grid-layout IDs while other DELETE paths stay 405', async () => {
+  const seen = [];
+  const upstream = http.createServer((request, response) => {
+    seen.push({ method: request.method, url: request.url });
+    response.writeHead(204);
+    response.end();
+  });
+  upstream.listen(0, '127.0.0.1');
+  await once(upstream, 'listening');
+  const server = createAdminServer({ apiUrl: `http://127.0.0.1:${upstream.address().port}` });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const headers = { Authorization: 'Bearer synthetic-dynamic-test' };
+  try {
+    const id = '04d1d1c8308a4d73b5405712a11db63d';
+    const fieldDelete = await fetch(`${base}/api/admin/dynamic/fields/${id}`, {
+      method: 'DELETE',
+      headers,
+    });
+    assert.equal(fieldDelete.status, 204);
+
+    const layoutDelete = await fetch(`${base}/api/admin/dynamic/grid-layouts/inventory/${id}`, {
+      method: 'DELETE',
+      headers,
+    });
+    assert.equal(layoutDelete.status, 204);
+
+    const blockedDelete = await fetch(`${base}/api/admin/dynamic/fields/not-a-valid-id`, {
+      method: 'DELETE',
+      headers,
+    });
+    assert.equal(blockedDelete.status, 405);
+
+    const unrelatedDelete = await fetch(`${base}/api/admin/products/${id}`, {
+      method: 'DELETE',
+      headers,
+    });
+    assert.equal(unrelatedDelete.status, 405);
+
+    assert.deepEqual(seen, [
+      { method: 'DELETE', url: `/api/admin/dynamic/fields/${id}` },
+      { method: 'DELETE', url: `/api/admin/dynamic/grid-layouts/inventory/${id}` },
+    ]);
+  } finally {
+    await new Promise((done) => server.close(done));
+    await new Promise((done) => upstream.close(done));
+  }
+});

@@ -17,12 +17,16 @@ import {
 } from '@sayman/web-shared/lib/checkout/checkout-shipping.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Clock3, Package, RotateCw, Search, Settings2, SlidersHorizontal, X } from 'lucide-react';
-import { DynamicFieldCell } from '../../components/forms/dynamic-fields-form';
+import {
+  DynamicFieldCell,
+  formatDynamicFieldDisplay,
+} from '../../components/forms/dynamic-fields-form';
 import {
   GridLayoutBar,
   type GridLayoutColumnOption,
 } from '../../components/tables/grid-layout-bar';
 import { useDynamicEntityWorkspace } from '../../hooks/use-dynamic-entity-workspace';
+import { downloadCsv } from '../../utils/dynamic-csv';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -196,6 +200,37 @@ export default function OrdersPage({
               hiddenColumns={hiddenColumns}
               onToggleColumn={toggleCol}
               onResetColumns={() => setHiddenColumns(new Set())}
+              onExportCsv={
+                items.length
+                  ? () => {
+                      const visibleCols = orderColumns.filter((c) => showCol(c.key));
+                      downloadCsv(
+                        'sayman-orders',
+                        visibleCols.map((c) => c.label),
+                        items.map((o) =>
+                          visibleCols.map((col) => {
+                            if (col.key === 'reference') return o.reference;
+                            if (col.key === 'state') return o.state;
+                            if (col.key === 'createdAt') return date(o.createdAt);
+                            if (col.key === 'expiresAt')
+                              return o.expiresAt ? date(o.expiresAt) : '';
+                            if (col.key === 'itemCount') return o.itemCount;
+                            if (col.key === 'payableTotalRial') return o.payableTotalRial;
+                            const field = dynamic.tableFields.find(
+                              (f) => `dyn_${f.fieldKey}` === col.key,
+                            );
+                            return field
+                              ? formatDynamicFieldDisplay(
+                                  field,
+                                  dynamic.valuesByRecord[o.id]?.[field.fieldKey],
+                                )
+                              : '';
+                          }),
+                        ),
+                      );
+                    }
+                  : undefined
+              }
               currentLayout={{
                 visibleColumns: orderColumns.map((c) => c.key).filter((k) => !hiddenColumns.has(k)),
               }}

@@ -1,9 +1,20 @@
 import { AdminTable } from '../../components/tables/admin-table';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { SlidersHorizontal } from 'lucide-react';
 import { ZodError } from 'zod';
 import { api, ApiError, save } from '../../api/api';
 import { Busy, ErrorBox, Field } from '../../components/ui';
+import {
+  DynamicFieldCell,
+  formatDynamicFieldDisplay,
+} from '../../components/forms/dynamic-fields-form';
+import {
+  GridLayoutBar,
+  type GridLayoutColumnOption,
+} from '../../components/tables/grid-layout-bar';
+import { useDynamicEntityWorkspace } from '../../hooks/use-dynamic-entity-workspace';
+import { downloadCsv } from '../../utils/dynamic-csv';
 import {
   emptySerialFilters,
   modeLabels,
@@ -132,6 +143,50 @@ export function SerialInventoryPanel({
     needsFresh ||
     page.isFetching ||
     page.isError;
+  const [hiddenColumns, setHiddenColumns] = useState<Set<string>>(() => new Set());
+  const serialItems = page.data?.items ?? [];
+  const getSerialUnitId = useCallback((item: SerialItemV2) => item.unit.id, []);
+  const dynamic = useDynamicEntityWorkspace('serial_inventory', serialItems, getSerialUnitId, {
+    writable,
+  });
+  const serialColumns = useMemo<GridLayoutColumnOption[]>(
+    () => [
+      { key: 'identifier', label: 'شناسهٔ دستگاه' },
+      { key: 'state', label: 'وضعیت فیزیکی' },
+      { key: 'claim', label: 'سهم محفوظ' },
+      { key: 'orderWarranty', label: 'سفارش / پایان گارانتی' },
+      ...dynamic.tableFields.map((f) => ({ key: `dyn_${f.fieldKey}`, label: f.labelFa })),
+    ],
+    [dynamic.tableFields],
+  );
+  const showCol = (key: string) => !hiddenColumns.has(key);
+  const toggleCol = (key: string) =>
+    setHiddenColumns((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  const visibleSerialColCount = serialColumns.filter((c) => showCol(c.key)).length;
+  const exportSerialCsv = () => {
+    const visibleCols = serialColumns.filter((c) => showCol(c.key));
+    const headers = visibleCols.map((c) => c.label);
+    const rows = serialItems.map((item) => {
+      const u = item.unit;
+      return visibleCols.map((col) => {
+        if (col.key === 'identifier')
+          return [u.serial, u.imei1, u.imei2, u.id].filter(Boolean).join(' / ');
+        if (col.key === 'state') return stateLabels[u.state];
+        if (col.key === 'claim') return item.hasActiveClaim ? 'دارای سهم محفوظ' : 'بدون سهم محفوظ';
+        if (col.key === 'orderWarranty') return u.orderId ?? 'بدون اتصال به سفارش';
+        const field = dynamic.tableFields.find((f) => `dyn_${f.fieldKey}` === col.key);
+        return field
+          ? formatDynamicFieldDisplay(field, dynamic.valuesByRecord[u.id]?.[field.fieldKey])
+          : '';
+      });
+    });
+    downloadCsv(`sayman-serials-${sku}`, headers, rows);
+  };
   function send(value: SerialAttempt) {
     if (!writable || mutation.isPending) return;
     setAttempt(value);
@@ -441,6 +496,37 @@ export function SerialInventoryPanel({
               </form>
             )}
             <div
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                marginBottom: '0.5rem',
+                flexWrap: 'wrap',
+              }}
+            >
+              <GridLayoutBar
+                gridKey="serial-inventory"
+                canShare={writable}
+                columns={serialColumns}
+                hiddenColumns={hiddenColumns}
+                onToggleColumn={toggleCol}
+                onResetColumns={() => setHiddenColumns(new Set())}
+                onExportCsv={serialItems.length ? exportSerialCsv : undefined}
+                currentLayout={{
+                  visibleColumns: serialColumns
+                    .map((c) => c.key)
+                    .filter((k) => !hiddenColumns.has(k)),
+                }}
+                onApplyLayout={(layout) => {
+                  if (layout.visibleColumns) {
+                    const visible = new Set(layout.visibleColumns);
+                    setHiddenColumns(
+                      new Set(serialColumns.map((c) => c.key).filter((k) => !visible.has(k))),
+                    );
+                  }
+                }}
+              />
+            </div>
+            <div
               className="table-wrap"
               tabIndex={0}
               role="region"
@@ -449,10 +535,17 @@ export function SerialInventoryPanel({
               <AdminTable>
                 <thead>
                   <tr>
-                    <th>شناسهٔ دستگاه</th>
-                    <th>وضعیت فیزیکی</th>
-                    <th>سهم محفوظ</th>
-                    <th>سفارش / پایان گارانتی</th>
+                    {showCol('identifier') && <th>شناسهٔ دستگاه</th>}
+                    {showCol('state') && <th>وضعیت فیزیکی</th>}
+                    {showCol('claim') && <th>سهم محفوظ</th>}
+                    {showCol('orderWarranty') && <th>سفارش / پایان گارانتی</th>}
+                    {dynamic.tableFields
+                      .filter((f) => showCol(`dyn_${f.fieldKey}`))
+                      .map((field) => (
+                        <th key={field.id} data-sortable={false}>
+                          {field.labelFa}
+                        </th>
+                      ))}
                     <th>عملیات</th>
                   </tr>
                 </thead>
@@ -461,42 +554,71 @@ export function SerialInventoryPanel({
                     const unit = item.unit;
                     return (
                       <tr key={unit.id}>
-                        <td>
-                          {unit.serial && (
-                            <>
-                              <small>Serial</small>
-                              <bdi>{unit.serial}</bdi>
-                            </>
-                          )}
-                          {unit.imei1 && (
-                            <>
-                              <small>IMEI 1</small>
-                              <bdi>{unit.imei1}</bdi>
-                            </>
-                          )}
-                          {unit.imei2 && (
-                            <>
-                              <small>IMEI 2</small>
-                              <bdi>{unit.imei2}</bdi>
-                            </>
-                          )}
-                          <small>
-                            <bdi>{unit.id}</bdi>
-                          </small>
-                        </td>
-                        <td>{stateLabels[unit.state]}</td>
-                        <td>{item.hasActiveClaim ? 'دارای سهم محفوظ' : 'بدون سهم محفوظ'}</td>
-                        <td>
-                          <bdi>{unit.orderId ?? 'بدون اتصال به سفارش'}</bdi>
-                          <small>
-                            {unit.warrantyUntil === null
-                              ? 'پایان گارانتی تعیین نشده'
-                              : date(unit.warrantyUntil)}
-                          </small>
-                        </td>
+                        {showCol('identifier') && (
+                          <td>
+                            {unit.serial && (
+                              <>
+                                <small>Serial</small>
+                                <bdi>{unit.serial}</bdi>
+                              </>
+                            )}
+                            {unit.imei1 && (
+                              <>
+                                <small>IMEI 1</small>
+                                <bdi>{unit.imei1}</bdi>
+                              </>
+                            )}
+                            {unit.imei2 && (
+                              <>
+                                <small>IMEI 2</small>
+                                <bdi>{unit.imei2}</bdi>
+                              </>
+                            )}
+                            <small>
+                              <bdi>{unit.id}</bdi>
+                            </small>
+                          </td>
+                        )}
+                        {showCol('state') && <td>{stateLabels[unit.state]}</td>}
+                        {showCol('claim') && (
+                          <td>{item.hasActiveClaim ? 'دارای سهم محفوظ' : 'بدون سهم محفوظ'}</td>
+                        )}
+                        {showCol('orderWarranty') && (
+                          <td>
+                            <bdi>{unit.orderId ?? 'بدون اتصال به سفارش'}</bdi>
+                            <small>
+                              {unit.warrantyUntil === null
+                                ? 'پایان گارانتی تعیین نشده'
+                                : date(unit.warrantyUntil)}
+                            </small>
+                          </td>
+                        )}
+                        {dynamic.tableFields
+                          .filter((f) => showCol(`dyn_${f.fieldKey}`))
+                          .map((field) => (
+                            <td key={field.id}>
+                              <DynamicFieldCell
+                                field={field}
+                                value={dynamic.valuesByRecord[unit.id]?.[field.fieldKey]}
+                              />
+                            </td>
+                          ))}
                         <td>
                           <div className="row-buttons">
                             <button onClick={() => setHistory(unit)}>تاریخچهٔ واحد</button>
+                            {(writable || dynamic.hasDynamicFields) && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  dynamic.openDynamicDrawer(
+                                    item,
+                                    unit.serial ?? unit.imei1 ?? unit.id,
+                                  )
+                                }
+                              >
+                                <SlidersHorizontal size={14} aria-hidden="true" /> فیلدهای پویا
+                              </button>
+                            )}
                             {writable && unit.state === 'available' && (
                               <button
                                 disabled={blocked || !canRetireSerialV2(stock, item)}
@@ -516,13 +638,14 @@ export function SerialInventoryPanel({
                   })}
                   {page.data.items.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="empty">
+                      <td colSpan={visibleSerialColCount + 1} className="empty">
                         واحدی با این فیلتر پیدا نشد.
                       </td>
                     </tr>
                   )}
                 </tbody>
               </AdminTable>
+              {dynamic.drawerElement}
             </div>
             <div className="pagination">
               <button

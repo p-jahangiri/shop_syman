@@ -5,6 +5,7 @@ import {
   parseFieldValidation,
 } from '../src/api/contracts/dynamic-workspace-model.ts';
 import { suggestFieldKey } from '../src/features/dynamic-studio/dynamic-field-templates.ts';
+import { buildCsvContent } from '../src/utils/dynamic-csv.ts';
 import { filteredNavigationGroups } from '../src/layout/admin-navigation.ts';
 
 test('parseFieldOptions and parseFieldValidation fail safe on invalid JSON', () => {
@@ -64,4 +65,12 @@ test('suggestFieldKey produces valid lowercase snake_case keys from Persian and 
   assert.equal(suggestFieldKey('Shelf Code 2'), 'shelf_code_2');
   assert.equal(suggestFieldKey('123'), 'f_123');
   assert.equal(suggestFieldKey('   '), 'custom_field');
+});
+
+test('buildCsvContent emits UTF-8 BOM, escapes quotes, and neutralizes spreadsheet formula injection', () => {
+  const csv = buildCsvContent(['کد', 'نام', 'یادداشت'], [['=CMD()', 'گوشی "پرو"', '+1234']]);
+  assert.ok(csv.startsWith('\uFEFF'));
+  assert.ok(csv.includes('"\'=CMD()"'));
+  assert.ok(csv.includes('"گوشی ""پرو"""'));
+  assert.ok(csv.includes('"\'+1234"'));
 });
