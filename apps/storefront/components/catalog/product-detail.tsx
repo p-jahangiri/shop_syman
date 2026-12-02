@@ -1,4 +1,5 @@
 'use client';
+import { recordCatalogInteraction } from '@/lib/catalog/catalog-interaction';
 import { UsedConditionReport } from '@sayman/web-shared/components/catalog/used-condition';
 import { ProductReviews } from './product-reviews';
 import { PhoneColorOptions, PhoneConfigurationOptions } from './phone-variant-picker';
@@ -46,6 +47,7 @@ import type { Product } from '@sayman/web-shared/lib/shared/types.ts';
 import { chequeQuote, discount } from '@sayman/web-shared/lib/shared/commerce.ts';
 import { useShop } from '../providers/shop-provider';
 import { RecentlyViewed } from './recently-viewed';
+import { SkuStockAlertButton } from './sku-stock-alert-button';
 import { Button, Modal, groupNavigation } from '../shared/ui';
 import './product-detail-presentation.css';
 
@@ -142,6 +144,9 @@ export function ProductDetail({
     isPreview,
     dataSource,
   } = useStorefront();
+  useEffect(() => {
+    if (dataSource === 'api') recordCatalogInteraction('view', product.id);
+  }, [dataSource, product.id]);
   const fixturePreview = isPreview && dataSource !== 'api';
   const [variantId, setVariantId] = useState(
       product.variants.find((v) => v.id === initialVariantId)?.id ??
@@ -205,27 +210,13 @@ export function ProductDetail({
       'نمونهٔ آموزشی؛ قرارداد گارانتی واقعی نیست.',
       'Development example; no real warranty contract.',
     ].includes(warranty);
-  // 4-tier return policy resolution: Product -> Brand -> Category -> Store Default
-  const brandGuidance = (site as unknown as Record<string, unknown>).brandReturnGuidance as
-    | Array<{ brandId: string; brandSlug?: string; text: string }>
-    | undefined;
-  const brandReturnText = brandGuidance?.find(
-    (b) => b.brandId === product.brand || b.brandSlug === product.brand,
-  )?.text;
-  const categoryReturnText = site.categoryReturnGuidance?.find(
-    (item) => item.categoryId === product.category,
-  )?.text;
-  const storeDefaultReturnText =
-    ((site as unknown as Record<string, unknown>).defaultReturnGuidance as string | undefined) ||
-    ((site as unknown as Record<string, unknown>).returnPolicy as string | undefined) ||
-    (fa
-      ? '۷ روز مهلت بازگشت در صورت عدم تطابق کالا یا وجود عیب فنی طبق شرایط گارانتی و فروشگاه سایمان.'
-      : '7-day return guarantee in case of non-conformity or technical fault.');
   const returnGuidance =
     product.returnPolicy?.trim() ||
-    brandReturnText?.trim() ||
-    categoryReturnText?.trim() ||
-    storeDefaultReturnText?.trim();
+    product.brandReturnPolicy?.trim() ||
+    site.categoryReturnGuidance
+      ?.find((item) => item.categoryId === product.category)
+      ?.text?.trim() ||
+    site.defaultReturnGuidance?.trim();
   const insurance = productInsurance(product, variant);
   const methods = availablePurchaseMethods(product, variant, purchaseMethods);
   const availableAlternative =
@@ -289,12 +280,15 @@ export function ProductDetail({
       }
       const lower = (key + ' ' + label).toLowerCase();
       if (/باتری|شارژ|battery|charge/i.test(lower)) return 'باتری و شارژدهی';
-      if (/نمایش|صفحه|رزولوشن|display|screen|resolution|amoled|oled|hz/i.test(lower)) return 'صفحه‌نمایش';
-      if (/پردازنده|چیپست|گرافیک|cpu|gpu|chipset|processor/i.test(lower)) return 'پردازنده و سخت‌افزار';
+      if (/نمایش|صفحه|رزولوشن|display|screen|resolution|amoled|oled|hz/i.test(lower))
+        return 'صفحه‌نمایش';
+      if (/پردازنده|چیپست|گرافیک|cpu|gpu|chipset|processor/i.test(lower))
+        return 'پردازنده و سخت‌افزار';
       if (/حافظه|رم|ram|storage|rom/i.test(lower)) return 'حافظه و رم';
       if (/دوربین|سلفی|camera|selfie|مگاپیکسل|mp/i.test(lower)) return 'دوربین';
       if (/وزن|ابعاد|بدنه|سیم|جنس|weight|dimension|sim|build/i.test(lower)) return 'طراحی و بدنه';
-      if (/شبکه|بلوتوث|وای|wifi|bluetooth|5g|4g|nfc|gps|پورت/i.test(lower)) return 'ارتباطات و اتصالات';
+      if (/شبکه|بلوتوث|وای|wifi|bluetooth|5g|4g|nfc|gps|پورت/i.test(lower))
+        return 'ارتباطات و اتصالات';
       return 'مشخصات کلی';
     }
 
@@ -704,9 +698,12 @@ export function ProductDetail({
                 <Plus size={18} />
               </Button>
             ) : (
-              <Button className="full" disabled>
-                {stockLabel}
-              </Button>
+              <>
+                <Button className="full" disabled>
+                  {stockLabel}
+                </Button>
+                {!fixturePreview && <SkuStockAlertButton variantId={variant.id} />}
+              </>
             ),
           )}
           {availableAlternative && (
@@ -858,7 +855,23 @@ export function ProductDetail({
                   <div className="spec-groups">
                     {groupedSpecs.map((group) => (
                       <div key={group.title} className="spec-group">
-                        <h3 className="spec-group-title">{group.title}</h3>
+                        <h3 className="spec-group-title">
+                          {fa
+                            ? group.title
+                            : ((
+                                {
+                                  'مشخصات کلی': 'General',
+                                  'صفحه\u200cنمایش': 'Display',
+                                  'پردازنده و سخت\u200cافزار': 'Processor and hardware',
+                                  'حافظه و رم': 'Memory and storage',
+                                  دوربین: 'Camera',
+                                  'باتری و شارژدهی': 'Battery and charging',
+                                  'ارتباطات و اتصالات': 'Connectivity',
+                                  'طراحی و بدنه': 'Design and build',
+                                  'سایر مشخصات': 'Other specifications',
+                                } as Record<string, string>
+                              )[group.title] ?? group.title)}
+                        </h3>
                         <div className="spec-table">
                           {group.items.map(([key, value]) => (
                             <div key={key}>

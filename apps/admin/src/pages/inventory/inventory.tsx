@@ -10,7 +10,11 @@ import MenuItem from '@mui/material/MenuItem';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
-import { ClipboardList, History, RefreshCw, ScanLine, SlidersHorizontal } from 'lucide-react';
+import { Bell, ClipboardList, History, RefreshCw, ScanLine, SlidersHorizontal } from 'lucide-react';
+import {
+  dispatchAdminSkuAlerts,
+  fetchAdminSkuAlertCounts,
+} from '../../api/contracts/inventory/stock-alerts-contract';
 import { GridLayoutBar } from '../../components/tables/grid-layout-bar';
 import { formatDynamicFieldDisplay } from '../../components/forms/dynamic-fields-form';
 import { useDynamicEntityWorkspace } from '../../hooks/use-dynamic-entity-workspace';
@@ -301,9 +305,86 @@ export function InventoryPage({ writable }: { writable: boolean }) {
     : rawItems;
   const getStockRowId = useCallback((row: InventoryRow) => row.variantId, []);
   const dynamic = useDynamicEntityWorkspace('inventory', displayItems, getStockRowId);
+  const visibleVariantIdsKey = useMemo(
+    () =>
+      groupByProduct
+        ? ''
+        : displayItems
+            .map((row) => row.variantId)
+            .filter(Boolean)
+            .join(','),
+    [displayItems, groupByProduct],
+  );
+  const alertCountsQuery = useQuery({
+    queryKey: ['admin-sku-alert-counts', visibleVariantIdsKey],
+    enabled: Boolean(visibleVariantIdsKey),
+    queryFn: () => fetchAdminSkuAlertCounts(visibleVariantIdsKey.split(',')),
+    staleTime: 30_000,
+  });
+  const [dispatchingVariantId, setDispatchingVariantId] = useState<string | null>(null);
+  const [alertNotice, setAlertNotice] = useState<string>('');
+  const handleDispatchAlert = useCallback(
+    async (variantId: string, sku: string) => {
+      setDispatchingVariantId(variantId);
+      setAlertNotice('');
+      try {
+        const res = await dispatchAdminSkuAlerts(variantId);
+        setAlertNotice(
+          res.dispatchedCount > 0
+            ? `${res.dispatchedCount.toLocaleString('fa-IR')} اعلان موجودی برای ${sku} ارسال شد.`
+            : `اعلان فعالی برای ارسال در ${sku} وجود نداشت.`,
+        );
+        void alertCountsQuery.refetch();
+      } catch {
+        setAlertNotice('ارسال اعلان موجودی ناموفق بود.');
+      } finally {
+        setDispatchingVariantId(null);
+      }
+    },
+    [alertCountsQuery],
+  );
+  const alertDemandColumn = useMemo<WorkspaceColumn<InventoryRow, string>>(
+    () => ({
+      key: 'alertDemand',
+      label: 'تقاضای اعلان',
+      type: 'custom',
+      sortable: false,
+      filter: 'none',
+      formatter: (row) => {
+        if (groupByProduct) return '—';
+        const count = alertCountsQuery.data?.[row.variantId] ?? 0;
+        if (count <= 0) return '—';
+        return (
+          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+            <Chip
+              size="small"
+              color="info"
+              variant="outlined"
+              icon={<Bell size={13} />}
+              label={`${count.toLocaleString('fa-IR')} منتظر`}
+            />
+            {writable && row.available > 0 ? (
+              <Button
+                size="small"
+                variant="contained"
+                disabled={dispatchingVariantId === row.variantId}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void handleDispatchAlert(row.variantId, row.sku);
+                }}
+              >
+                {dispatchingVariantId === row.variantId ? '...' : 'ارسال'}
+              </Button>
+            ) : null}
+          </Stack>
+        );
+      },
+    }),
+    [alertCountsQuery.data, dispatchingVariantId, groupByProduct, handleDispatchAlert, writable],
+  );
   const allStockColumns = useMemo<readonly WorkspaceColumn<InventoryRow, string>[]>(
-    () => [...stockColumns, ...dynamic.dynamicColumns],
-    [dynamic.dynamicColumns],
+    () => [...stockColumns, alertDemandColumn, ...dynamic.dynamicColumns],
+    [alertDemandColumn, dynamic.dynamicColumns],
   );
 
   return (
@@ -368,6 +449,11 @@ export function InventoryPage({ writable }: { writable: boolean }) {
             ))}
           </Stack>
         )}
+        {alertNotice ? (
+          <Alert severity="info" sx={{ mb: 1.5 }} onClose={() => setAlertNotice('')}>
+            {alertNotice}
+          </Alert>
+        ) : null}
         {dynamic.filterBarElement}
         <WorkspaceDataTable<InventoryRow, string>
           label="جدول موجودی انبار"
