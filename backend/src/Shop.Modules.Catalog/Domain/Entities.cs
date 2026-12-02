@@ -31,6 +31,8 @@ public sealed class CategoryTranslation
 }
 public sealed class Brand : CatalogEntity
 {
+    public string ReturnPolicyFa { get; set; } = "";
+    public string ReturnPolicyEn { get; set; } = "";
     public string Name { get; set; } = "";
     public string SearchName { get; set; } = "";
     public string Slug { get; set; } = "";
@@ -78,6 +80,10 @@ public sealed class CategoryAttribute
 }
 public sealed class Product : CatalogEntity
 {
+    public string ReturnPolicyFa { get; set; } = "";
+    public string ReturnPolicyEn { get; set; } = "";
+    public string InsuranceFa { get; set; } = "";
+    public string InsuranceEn { get; set; } = "";
     public string SellerId { get; set; } = "sayman";
     public string CategoryId { get; set; } = "";
     public string BrandId { get; set; } = "";
@@ -87,6 +93,7 @@ public sealed class Product : CatalogEntity
     public bool Featured { get; set; }
     public DateTimeOffset? PublishAt { get; set; }
     public DateTimeOffset? ArchivedAt { get; set; }
+    public string? DynamicFieldsJson { get; set; }
     public List<ProductTranslation> Translations { get; set; } = [];
     public List<ProductVariant> Variants { get; set; } = [];
     public List<ProductAttributeValue> Attributes { get; set; } = [];
@@ -105,11 +112,14 @@ public sealed class ProductTranslation
 }
 public sealed class ProductVariant : CatalogEntity
 {
+    public string InsuranceFa { get; set; } = "";
+    public string InsuranceEn { get; set; } = "";
     public string ProductId { get; set; } = "";
     [System.Text.Json.Serialization.JsonIgnore]
     public string? UsedInspectionId { get; set; }
     public string Sku { get; set; } = "";
     public string SearchSku { get; set; } = "";
+    public string? DynamicFieldsJson { get; set; }
     public string? Barcode { get; set; }
     public long PriceRial { get; set; }
     public long? CompareAtPriceRial { get; set; }

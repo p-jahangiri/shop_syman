@@ -14,6 +14,7 @@ public sealed class StockItem
     public int SourcingReserved { get; set; }
     public byte[] Version { get; set; } = [];
     public string TrackingMode { get; set; } = "none";
+    public string? DynamicFieldsJson { get; set; }
 }
 public sealed class StockMovement
 {

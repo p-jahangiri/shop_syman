@@ -34,15 +34,38 @@ public sealed partial class CmsDbContext(DbContextOptions<CmsDbContext> options)
         b.HasDefaultSchema("cms");
         ConfigurePages(b);ConfigureBlogPosts(b);
         CmsRedirectModel.Configure(b);
+        ConfigureDynamicWorkspace(b);
         b.Entity<ContentDocument>(e => { e.HasKey(x => new { x.Key, x.Locale }); e.Property(x => x.Key).HasMaxLength(80); e.Property(x => x.Locale).HasMaxLength(2); e.Property(x => x.UpdatedBy).HasMaxLength(64); e.Property(x => x.Version).IsRowVersion(); });
         b.Entity<ContentRevision>(e => { e.HasKey(x => x.Id); e.Property(x => x.Key).HasMaxLength(80); e.Property(x => x.Locale).HasMaxLength(2); e.Property(x => x.PublishedBy).HasMaxLength(64); e.HasIndex(x => new { x.Key, x.Locale, x.Revision }).IsUnique(); });
     }
 }
 public record ContentInput(JsonObject Content, string? Version);
+public record UsedVisibilityInput(bool Enabled, string Version);
 public sealed class ContentService(CmsDbContext db, IPublicImageReferences images, ICustomerLoginContinuity loginContinuity, bool development = false) : ISiteContentReader
 {
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
 
+    public async Task<object> ReadUsedVisibilityAsync(CancellationToken ct) {
+        var document = await db.Documents.AsNoTracking().SingleAsync(x => x.Key == "site" && x.Locale == "fa", ct);
+        return new { Version = Convert.ToBase64String(document.Version), Enabled = SiteAppearanceRules.ShowUsedProducts(JsonNode.Parse(document.PublishedJson ?? throw new BusinessException("content_unpublished", "Publish the storefront settings first."))!.AsObject()) };
+    }
+    public async Task SetUsedVisibilityAsync(UsedVisibilityInput input, string actor, CancellationToken ct) {
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
+        var document = await db.Documents.SingleAsync(x => x.Key == "site" && x.Locale == "fa", ct);
+        if (input.Version != Convert.ToBase64String(document.Version)) throw new BusinessException("version_conflict", "Content changed. Reload first.");
+        string Change(string json) {
+            var site = JsonNode.Parse(json)!.AsObject();
+            if (site["appearance"] is not JsonObject) site["appearance"] = new JsonObject();
+            site["appearance"]!["showUsedProducts"] = input.Enabled;
+            SiteAppearanceRules.Validate(site);
+            return site.ToJsonString();
+        }
+        document.DraftJson = Change(document.DraftJson);
+        document.PublishedJson = Change(document.PublishedJson ?? throw new BusinessException("content_unpublished", "Publish the storefront settings first."));
+        document.Revision++; document.UpdatedBy = actor; document.UpdatedAt = DateTimeOffset.UtcNow;
+        db.Revisions.Add(new() { Key = "site", Locale = "fa", Revision = document.Revision, Json = document.PublishedJson, PublishedBy = actor });
+        await db.SaveChangesAsync(ct); if (transaction is not null) await transaction.CommitAsync(ct);
+    }
     public async Task<WarrantyTemplateLibrary> ReadWarrantyTemplatesAsync(CancellationToken ct)
     {
         var document = await db.Documents.AsNoTracking()
@@ -164,6 +187,7 @@ public sealed class ContentService(CmsDbContext db, IPublicImageReferences image
         if (hero["image"] is not null) ValidateImage(hero["image"]);
         if (value["logoUrl"] is not null) ValidateImage(value["logoUrl"]);
         if (value["font"] is not null && value["font"]!.ToString() is not ("vazirmatn" or "noto-arabic" or "system")) throw new BusinessException("invalid_branding", "Select a supported local font.");
+        if (value["defaultReturnGuidance"] is not null && (value["defaultReturnGuidance"] is not JsonValue note || !note.TryGetValue<string>(out var textNote) || textNote.Length > 2000 || textNote != textNote.Trim() || textNote.Any(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t')))) throw new BusinessException("invalid_content", "Return guidance must be bounded, trimmed text.");
         SiteAppearanceRules.Validate(value);
         SiteDesignRules.Validate(locale, value);
         StoreIdentityRules.Validate(value);

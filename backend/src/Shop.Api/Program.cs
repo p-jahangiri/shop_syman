@@ -202,8 +202,10 @@ builder.Services.AddScoped<IPublicImageReferences,CatalogPublicImageReferences>(
 builder.Services.AddScoped<ICustomerLoginContinuity,CustomerLoginContinuity>();
 builder.Services.AddSingleton<OfficialNewsFeed>();
 builder.Services.AddScoped<ProductAnswersService>();
+builder.Services.AddScoped<DynamicWorkspaceService>();
 builder.Services.AddScoped<ContentService>(s => new(s.GetRequiredService<CmsDbContext>(), s.GetRequiredService<IPublicImageReferences>(), s.GetRequiredService<ICustomerLoginContinuity>(), builder.Environment.IsDevelopment())); builder.Services.AddScoped<ISiteContentReader>(s => s.GetRequiredService<ContentService>());
 builder.Services.AddScoped<ICatalogService, CatalogService>();
+builder.Services.AddScoped<CatalogAnalytics>();
 builder.Services.AddScoped<IAdminPriceHistory, AdminPriceHistory>();
 builder.Services.AddScoped<IAccountingCatalogLinks>(s=>(IAccountingCatalogLinks)s.GetRequiredService<ICatalogService>());
 builder.Services.AddScoped<IAccountingImports>(s=>new AccountingImportService(s.GetRequiredService<CatalogDbContext>(),s.GetRequiredService<TimeProvider>(),builder.Environment.IsDevelopment()));
@@ -604,17 +606,28 @@ admin.MapCustomerDirectory(adminOrigins);
 admin.MapAdminStock();
 admin.MapAdminSerials();
 admin.MapAdminProducts();
+admin.MapGet("/catalog/return-defaults/{locale}", async (string locale, ContentService content, CancellationToken ct) => {
+    if (locale is not ("fa" or "en")) return Results.BadRequest();
+    var site = await content.ReadAsync("site", locale, ct); var categories = await content.ReadAsync(CategoryReturnGuidance.DocumentKey, locale, ct);
+    return Results.Ok(new { DefaultText = site["defaultReturnGuidance"]?.GetValue<string>() ?? "", Items = categories["items"]?.DeepClone() ?? new System.Text.Json.Nodes.JsonArray() });
+}).RequireAuthorization("catalog.read");
+admin.MapGet("/catalog/analytics", async (CatalogAnalytics analytics, CancellationToken ct) => Results.Ok(await analytics.ReadAsync(ct))).RequireAuthorization("catalog.read");
+admin.MapGet("/catalog/top-sales", async (CatalogAnalytics analytics, CancellationToken ct) => Results.Ok(await analytics.SalesAsync(ct))).RequireAuthorization("sales.read");
 admin.MapGet("/catalog/warranty-templates", async (ContentService content, CancellationToken ct) =>
     Results.Ok(await content.ReadWarrantyTemplatesAsync(ct))).RequireAuthorization("catalog.read");
-admin.MapPut("/catalog/warranty-templates", async (WarrantyTemplateLibrary input, ClaimsPrincipal user, ContentService content, CancellationToken ct) =>
+admin.MapPut("/catalog/warranty-templates", async (WarrantyTemplateLibrary input, ClaimsPrincipal user, ContentService content, ICatalogService catalog, CancellationToken ct) =>
 {
+    if (input.Items is not { Length: <= 32 } || input.Items.Any(item => item is null || item.CategoryIds is not { Length: <= 32 })) throw new BusinessException("invalid_warranty_templates", "Invalid template categories.");
+    if (!await catalog.CategoriesExistAsync(input.Items.SelectMany(item => item.CategoryIds).Distinct().ToArray(), ct)) throw new BusinessException("invalid_warranty_templates", "A selected category no longer exists.");
     await content.SaveWarrantyTemplatesAsync(input, UserId(user), ct);
     return Results.NoContent();
 }).RequireAuthorization("catalog.write");
 admin.MapGet("/catalog/insurance-templates", async (ContentService content, CancellationToken ct) =>
     Results.Ok(await content.ReadInsuranceTemplatesAsync(ct))).RequireAuthorization("catalog.read");
-admin.MapPut("/catalog/insurance-templates", async (InsuranceTemplateLibrary input, ClaimsPrincipal user, ContentService content, CancellationToken ct) =>
+admin.MapPut("/catalog/insurance-templates", async (InsuranceTemplateLibrary input, ClaimsPrincipal user, ContentService content, ICatalogService catalog, CancellationToken ct) =>
 {
+    if (input.Items is not { Length: <= 32 } || input.Items.Any(item => item is null || item.CategoryIds is not { Length: <= 32 })) throw new BusinessException("invalid_insurance_templates", "Invalid template categories.");
+    if (!await catalog.CategoriesExistAsync(input.Items.SelectMany(item => item.CategoryIds).Distinct().ToArray(), ct)) throw new BusinessException("invalid_insurance_templates", "A selected category no longer exists.");
     await content.SaveInsuranceTemplatesAsync(input, UserId(user), ct);
     return Results.NoContent();
 }).RequireAuthorization("catalog.write");
@@ -641,6 +654,7 @@ admin.MapDelete("/attributes/{id}", async (string id,string version,ICatalogServ
 admin.MapPost("/products", async (ProductInput input, ClaimsPrincipal user, ICatalogService service, CancellationToken ct) => Results.Ok(new { Id = await service.SaveProductAsync(null, input, UserId(user), ct) })).RequireAuthorization("catalog.write");
 admin.MapPut("/products/{id}", async (string id, ProductInput input, ClaimsPrincipal user, ICatalogService service, CancellationToken ct) => Results.Ok(new { Id = await service.SaveProductAsync(id, input, UserId(user), ct) })).RequireAuthorization("catalog.write");
 admin.MapGet("/inventory", async (bool? includeMovements, InventoryService service, CancellationToken ct) => Results.Ok(await service.ReadAsync(ct, includeMovements ?? true))).RequireAuthorization("inventory.read");
+admin.MapGet("/inventory/movements/totals", async (string? variantId, string? direction, DateTimeOffset? fromAt, DateTimeOffset? toAt, IStockMovementHistory service, CancellationToken ct) => Results.Ok(await service.TotalsAsync(StockMovementFilter.Create(variantId, direction, fromAt, toAt), ct))).RequireAuthorization("inventory.read");
 admin.MapGet("/inventory/movements", async (string? variantId, string? direction, DateTimeOffset? fromAt, DateTimeOffset? toAt, string? cursor, IStockMovementHistory service, CancellationToken ct) => {
     var filter = StockMovementFilter.Create(variantId, direction, fromAt, toAt);
     // Reject malformed or mismatched cursors even when a reader is replaced in an isolated test.
@@ -691,11 +705,14 @@ app.MapHub<PrivateRealtimeHub>("/api/admin/realtime",ConfigurePrivateHub).Requir
 admin.MapGet("/orders/{ownerId}/{id}", async (string ownerId, string id, OrderService service, CancellationToken ct) => Results.Ok(await service.ReadAsync(ownerId, id, ct))).RequireAuthorization("sales.write");
 admin.MapPost("/orders/{id}/cancel", async (string id, AdminCancelOrderInput input, ClaimsPrincipal user, OrderService service, CancellationToken ct) => Results.Ok(await service.CancelAsync(input.OwnerId, id, input.Version, UserId(user), ct))).RequireAuthorization("sales.write");
 admin.MapProductHelpAdmin(adminOrigins);
+admin.MapGet("/content/used-visibility", async (ContentService service, CancellationToken ct) => Results.Ok(await service.ReadUsedVisibilityAsync(ct))).RequireAuthorization("cms.read");
+admin.MapPut("/content/used-visibility", async (UsedVisibilityInput input, ClaimsPrincipal user, ContentService service, CancellationToken ct) => { await service.SetUsedVisibilityAsync(input, UserId(user), ct); return Results.NoContent(); }).RequireAuthorization("cms.write");
 admin.MapGet("/content", async (ContentService service, CancellationToken ct) => Results.Ok(await service.AdminAsync(ct))).RequireAuthorization("cms.read");
 admin.MapPut("/content/{key}/{locale}", async (string key, string locale, ContentInput input, ClaimsPrincipal user, ContentService service, CancellationToken ct) => { await service.SaveAsync(key, locale, input, UserId(user), ct); return Results.NoContent(); }).RequireAuthorization("cms.write");
 admin.MapPost("/content/{key}/{locale}/publish", async (string key, string locale, PublishInput input, ClaimsPrincipal user, ContentService service, CancellationToken ct) => { await service.PublishAsync(key, locale, input.Version, UserId(user), input.RestoreRevisionId, ct, input.Section); return Results.NoContent(); }).RequireAuthorization("cms.write");
 admin.MapGet("/audit", async (IdentityDbContext db, CancellationToken ct) => Results.Ok(await db.Audit.AsNoTracking().OrderByDescending(x => x.Id).Take(200).ToListAsync(ct))).RequireAuthorization("audit.read");
 admin.MapAdminAudit();
+admin.MapAdminDynamicWorkspace();
 admin.AddEndpointFilter<AdminAuditFilter>();
 await app.RunAsync();
 

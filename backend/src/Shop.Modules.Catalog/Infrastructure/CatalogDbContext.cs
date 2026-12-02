@@ -42,6 +42,12 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.HasDefaultSchema("catalog");
+        foreach (var property in new[] { "ReturnPolicyFa", "ReturnPolicyEn", "InsuranceFa", "InsuranceEn" }) b.Entity<Product>().Property<string>(property).HasMaxLength(2000);
+        foreach (var property in new[] { "InsuranceFa", "InsuranceEn" }) b.Entity<ProductVariant>().Property<string>(property).HasMaxLength(2000);
+        foreach (var property in new[] { "ReturnPolicyFa", "ReturnPolicyEn" }) b.Entity<Brand>().Property<string>(property).HasMaxLength(2000);
+        b.Entity<CatalogInteraction>(e => { e.ToTable("Interactions"); e.HasKey(x => x.Id); e.Property(x => x.Id).HasMaxLength(32); e.Property(x => x.Kind).HasMaxLength(8); e.Property(x => x.ProductId).HasMaxLength(64); e.Property(x => x.Query).HasMaxLength(200); e.HasIndex(x => new { x.Kind, x.At, x.ProductId }); });
+        b.Entity<VariantDiscountV1>(e => { e.HasNoKey(); e.ToView("VariantDiscountsV1", "catalog"); e.Property(x => x.VariantId).HasMaxLength(64); e.Property(x => x.Ratio).HasColumnType("decimal(38,18)"); });
+        b.Entity<ProductSalesV1>(e => { e.HasNoKey(); e.ToView("ProductSalesV1", "sales"); e.Property(x => x.Name).HasMaxLength(250); e.Property(x => x.ProductId).HasMaxLength(64); e.Property(x => x.RevenueRial).HasColumnType("decimal(38,0)"); });
         UsedItemModel.Configure(b);
         ProductWorkspaceModel.Configure(b);
         PublicVideoModel.Configure(b);
@@ -83,12 +89,14 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             e.HasMany(x => x.PurchaseMethods).WithOne().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany(x => x.CreditPlans).WithOne().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
             e.Property(x => x.Status).HasMaxLength(20); e.Property(x => x.SellerId).HasMaxLength(64);
+            e.Property(x => x.DynamicFieldsJson).HasColumnType("nvarchar(max)");
             e.ToTable(t => { t.HasCheckConstraint("CK_Product_Status", "[Status] IN ('Draft','Published','Hidden')"); t.HasCheckConstraint("CK_Product_ArchivedVisibility", "[ArchivedAt] IS NULL OR [Status] = 'Hidden'"); });
         });
         b.Entity<ProductTranslation>(e => { e.HasKey(x => new { x.ProductId, x.Locale }); e.Property(x => x.Locale).HasMaxLength(2); e.Property(x => x.Name).HasMaxLength(250); e.HasIndex(x => x.Name); e.Property(x => x.SearchName).HasMaxLength(500); e.HasIndex(x => x.SearchName); });
         b.Entity<ProductVariant>(e => {
             e.Property(x => x.SearchSku).HasMaxLength(500); e.HasIndex(x => x.SearchSku);
             e.HasIndex(x => x.Sku).IsUnique(); e.Property(x => x.Sku).HasMaxLength(80); e.Property(x => x.PriceRial).HasColumnType("bigint"); e.Property(x => x.CompareAtPriceRial).HasColumnType("bigint");
+            e.Property(x => x.DynamicFieldsJson).HasColumnType("nvarchar(max)");
             e.HasMany(x => x.Attributes).WithOne().HasForeignKey(x => x.VariantId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany(x => x.PurchaseMethods).WithOne().HasForeignKey(x => x.VariantId).OnDelete(DeleteBehavior.Cascade);
             e.ToTable(t => { t.HasCheckConstraint("CK_Variant_Price", "[PriceRial] >= 0"); t.HasCheckConstraint("CK_Variant_CompareAt", "[CompareAtPriceRial] IS NULL OR [CompareAtPriceRial] >= [PriceRial]"); });
@@ -115,7 +123,7 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
 
         foreach (var entity in b.Model.GetEntityTypes().ToList())
         {
-            foreach (var property in entity.GetProperties().Where(p => p.ClrType == typeof(string) && p.GetMaxLength() is null && p.Name != "FacetSearch"))
+            foreach (var property in entity.GetProperties().Where(p => p.ClrType == typeof(string) && p.GetMaxLength() is null && p.Name is not ("FacetSearch" or "DynamicFieldsJson")))
                 property.SetMaxLength(property.Name.EndsWith("Id", StringComparison.Ordinal) || property.Name == "Id" ? 64 : property.Name.Contains("Description", StringComparison.Ordinal) ? 8000 : 2000);
             if (typeof(CatalogEntity).IsAssignableFrom(entity.ClrType))
             {
