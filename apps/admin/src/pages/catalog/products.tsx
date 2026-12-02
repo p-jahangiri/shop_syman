@@ -607,11 +607,12 @@ export function ProductsPage({
           ))}
         </Tabs>
       </Box>
+      {dynamic.filterBarElement}
       <WorkspaceDataTable<WorkspaceProductRow, string>
         label="جدول کالاها"
         itemLabel="کالا"
         columns={allCatalogColumns}
-        items={items}
+        items={dynamic.filteredRows}
         getRowId={rowId}
         total={total}
         page={filters.page}

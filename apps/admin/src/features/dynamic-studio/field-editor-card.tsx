@@ -372,6 +372,15 @@ export function FieldEditorCard({
           <FormControlLabel
             control={
               <Switch
+                checked={draft.filterable}
+                onChange={(e) => onChange({ ...draft, filterable: e.target.checked })}
+              />
+            }
+            label="قابل فیلتر در جدول"
+          />
+          <FormControlLabel
+            control={
+              <Switch
                 checked={draft.required}
                 onChange={(e) => onChange({ ...draft, required: e.target.checked })}
               />

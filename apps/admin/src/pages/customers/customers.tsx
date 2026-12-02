@@ -222,6 +222,7 @@ export function CustomersPage({ viewerId }: { viewerId: string }) {
         </form>
       </div>
 
+      {dynamic.filterBarElement}
       <div className="customer-directory-summary">
         <p role="status">
           {list.data
@@ -291,7 +292,7 @@ export function CustomersPage({ viewerId }: { viewerId: string }) {
               </tr>
             </thead>
             <tbody role="rowgroup">
-              {list.data.items.map(({ account, orders, support }) => {
+              {dynamic.filteredRows.map(({ account, orders, support }) => {
                 const name = account.displayName || account.userName;
                 return (
                   <tr key={account.id} role="row">

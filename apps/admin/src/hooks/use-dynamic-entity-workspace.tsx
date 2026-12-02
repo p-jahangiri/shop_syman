@@ -23,6 +23,12 @@ import {
   validateDynamicValues,
 } from '../components/forms/dynamic-fields-form';
 import type { WorkspaceColumn } from '../components/tables/workspace-data-table';
+import { DynamicFilterBar } from '../components/tables/dynamic-filter-bar';
+import {
+  countActiveDynamicFilters,
+  matchesDynamicFilters,
+  type DynamicFilterState,
+} from '../utils/dynamic-filter';
 
 function parseDefaultValue(json: string | null | undefined): unknown {
   if (!json) return undefined;
@@ -48,6 +54,7 @@ export function useDynamicEntityWorkspace<Row>(
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState('');
+  const [dynamicFilters, setDynamicFilters] = useState<DynamicFilterState>({});
 
   const loadFields = useCallback(async () => {
     try {
@@ -287,12 +294,43 @@ export function useDynamicEntityWorkspace<Row>(
     </>
   );
 
+  const filterableFields = useMemo(
+    () =>
+      fields.filter((f) => f.isActive && f.filterable).sort((a, b) => a.sortOrder - b.sortOrder),
+    [fields],
+  );
+
+  const filteredRows = useMemo(() => {
+    if (!filterableFields.length || countActiveDynamicFilters(dynamicFilters) === 0) {
+      return rows;
+    }
+    return rows.filter((row) =>
+      matchesDynamicFilters(filterableFields, valuesByRecord[getRowId(row)], dynamicFilters),
+    );
+  }, [rows, filterableFields, valuesByRecord, getRowId, dynamicFilters]);
+
+  const filterBarElement =
+    filterableFields.length > 0 ? (
+      <DynamicFilterBar
+        fields={filterableFields}
+        filters={dynamicFilters}
+        onChange={setDynamicFilters}
+        filteredCount={filteredRows.length}
+        totalCount={rows.length}
+      />
+    ) : null;
+
   return {
     fields,
     tableFields,
+    filterableFields,
     hasDynamicFields: fields.length > 0,
     valuesByRecord,
     dynamicColumns,
+    dynamicFilters,
+    setDynamicFilters,
+    filteredRows,
+    filterBarElement,
     openDynamicDrawer,
     drawerElement,
     reloadFields: loadFields,

@@ -329,12 +329,13 @@ export default function OrdersPage({
             </button>
           )}
         </div>
+        {dynamic.filterBarElement}
         <ErrorBox error={orders.error} />
         {orders.isPending ? (
           <Busy />
         ) : (
           <>
-            {!!items.length && (
+            {!!(dynamic.filteredRows ?? items).length && (
               <AdminTable aria-label="فهرست سفارش‌ها" searchable={false}>
                 <thead>
                   <tr>
@@ -355,7 +356,7 @@ export default function OrdersPage({
                   </tr>
                 </thead>
                 <tbody>
-                  {items.map((o) => {
+                  {(dynamic.filteredRows ?? items).map((o) => {
                     const current = o.state;
                     return (
                       <tr key={o.id}>

@@ -5,12 +5,18 @@ import {
   DYNAMIC_FIELD_TYPE_LABELS,
   parseFieldOptions,
   parseFieldValidation,
+  type DynamicFieldDefinition,
 } from '../src/api/contracts/dynamic-workspace-model.ts';
 import {
   DYNAMIC_FIELD_PRESETS,
   suggestFieldKey,
 } from '../src/features/dynamic-studio/dynamic-field-templates.ts';
 import { buildCsvContent } from '../src/utils/dynamic-csv.ts';
+import {
+  countActiveDynamicFilters,
+  matchesDynamicFilters,
+  normalizeFilterText,
+} from '../src/utils/dynamic-filter.ts';
 
 test('dynamic workspace exposes all 9 entities and 18 field types with Persian labels', () => {
   const entities = Object.keys(DYNAMIC_ENTITY_LABELS);
@@ -97,4 +103,62 @@ test('all built-in dynamic field presets have valid keys and supported field typ
     assert.ok(!seen.has(pair), `duplicate preset key ${pair}`);
     seen.add(pair);
   }
+});
+
+test('matchesDynamicFilters filters boolean, select, tags, rating, and Persian digits accurately', () => {
+  const makeField = (
+    fieldKey: string,
+    fieldType: DynamicFieldDefinition['fieldType'],
+  ): DynamicFieldDefinition => ({
+    id: fieldKey,
+    entityKey: 'inventory',
+    fieldKey,
+    labelFa: fieldKey,
+    labelEn: fieldKey,
+    descriptionFa: '',
+    fieldType,
+    optionsJson: '[]',
+    validationJson: '{}',
+    defaultValueJson: null,
+    sectionKey: 'general',
+    showInTable: true,
+    showInForm: true,
+    filterable: true,
+    sortable: false,
+    readOnly: false,
+    requiredPermission: null,
+    sortOrder: 10,
+    isActive: true,
+    updatedBy: 'test',
+    updatedAt: '2026-12-02T00:00:00Z',
+    version: '1',
+  });
+
+  const fields = [
+    makeField('shelf', 'text'),
+    makeField('fragile', 'boolean'),
+    makeField('grade', 'select'),
+    makeField('tags', 'tags'),
+    makeField('score', 'rating'),
+  ];
+
+  const rowValues = {
+    shelf: 'قفسه A-12',
+    fragile: true,
+    grade: 'vip',
+    tags: ['فوری', 'تهران'],
+    score: 5,
+  };
+
+  assert.equal(normalizeFilterText('۱۲۳ ي ك'), '123 ی ک');
+  assert.equal(countActiveDynamicFilters({ shelf: '۱۲', fragile: '' }), 1);
+  assert.equal(matchesDynamicFilters(fields, rowValues, { shelf: '۱۲' }), true);
+  assert.equal(matchesDynamicFilters(fields, rowValues, { fragile: 'true' }), true);
+  assert.equal(matchesDynamicFilters(fields, rowValues, { fragile: 'false' }), false);
+  assert.equal(matchesDynamicFilters(fields, rowValues, { grade: 'vip' }), true);
+  assert.equal(matchesDynamicFilters(fields, rowValues, { grade: 'normal' }), false);
+  assert.equal(matchesDynamicFilters(fields, rowValues, { tags: 'تهر' }), true);
+  assert.equal(matchesDynamicFilters(fields, rowValues, { score: '5' }), true);
+  assert.equal(matchesDynamicFilters(fields, rowValues, { score: '4' }), false);
+  assert.equal(matchesDynamicFilters(fields, undefined, { shelf: 'A' }), false);
 });

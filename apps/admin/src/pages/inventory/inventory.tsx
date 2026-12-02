@@ -368,11 +368,12 @@ export function InventoryPage({ writable }: { writable: boolean }) {
             ))}
           </Stack>
         )}
+        {dynamic.filterBarElement}
         <WorkspaceDataTable<InventoryRow, string>
           label="جدول موجودی انبار"
           itemLabel="تنوع"
           columns={allStockColumns}
-          items={displayItems}
+          items={dynamic.filteredRows}
           getRowId={getStockRowId}
           total={total ?? 0}
           page={filters.page}
