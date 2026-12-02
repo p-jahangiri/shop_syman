@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
@@ -10,7 +10,9 @@ import MenuItem from '@mui/material/MenuItem';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
-import { ClipboardList, History, RefreshCw, ScanLine } from 'lucide-react';
+import { ClipboardList, History, RefreshCw, ScanLine, SlidersHorizontal } from 'lucide-react';
+import { GridLayoutBar } from '../../components/tables/grid-layout-bar';
+import { useDynamicEntityWorkspace } from '../../hooks/use-dynamic-entity-workspace';
 import { api, ApiError, save } from '../../api/api';
 import { Busy, ErrorBox, Modal } from '../../components/ui';
 import { InventoryHistory } from './inventory-history';
@@ -219,7 +221,7 @@ export function InventoryPage({ writable }: { writable: boolean }) {
   const [search, setSearch] = useState('');
   const [groupByProduct, setGroupByProduct] = useState(false);
   const [filters, setFilters] = useState(emptyInventoryWorkspace);
-  const [hidden, setHidden] = useState<Set<StockColumn>>(() => new Set());
+  const [hidden, setHidden] = useState<Set<string>>(() => new Set());
   const [selected, setSelected] = useState<InventoryRow | null>(null);
   const [history, setHistory] = useState<{ row: InventoryRow | null; key: number }>({
     row: null,
@@ -285,30 +287,22 @@ export function InventoryPage({ writable }: { writable: boolean }) {
   const rawItems = query.data?.items ?? [];
   const variantMap = new Map<string, InventoryRow[]>();
   for (const item of rawItems) {
-    const key = item.nameFa || item.nameEn || item.sku;
+    const key = item.productId;
     const list = variantMap.get(key) ?? [];
     list.push(item);
     variantMap.set(key, list);
   }
   const displayItems = groupByProduct
-    ? Array.from(variantMap.entries()).map(([name, variants]) => {
-        const first = variants[0];
-        const totalOnHand = variants.reduce((s, v) => s + v.onHand, 0);
-        const totalAvailable = variants.reduce((s, v) => s + v.available, 0);
-        const totalReserved = variants.reduce((s, v) => s + v.reserved, 0);
-        const totalSourcing = variants.reduce((s, v) => s + v.sourcingReserved, 0);
-        return {
-          ...first,
-          variantId: variants.length > 1 ? `grp:${first.variantId}` : first.variantId,
-          sku: variants.length > 1 ? `${variants.length} تنوع` : first.sku,
-          onHand: totalOnHand,
-          available: totalAvailable,
-          reserved: totalReserved,
-          sourcingReserved: totalSourcing,
-          isActive: variants.some((v) => v.isActive),
-        };
-      })
+    ? [...rawItems].sort(
+        (a, b) => a.productId.localeCompare(b.productId) || a.sku.localeCompare(b.sku),
+      )
     : rawItems;
+  const getStockRowId = useCallback((row: InventoryRow) => row.variantId, []);
+  const dynamic = useDynamicEntityWorkspace('inventory', displayItems, getStockRowId);
+  const allStockColumns = useMemo<readonly WorkspaceColumn<InventoryRow, string>[]>(
+    () => [...stockColumns, ...dynamic.dynamicColumns],
+    [dynamic.dynamicColumns],
+  );
 
   return (
     <>
@@ -357,12 +351,27 @@ export function InventoryPage({ writable }: { writable: boolean }) {
             );
           })}
         </Stack>
-        <WorkspaceDataTable
+        {groupByProduct && (
+          <Stack spacing={1} sx={{ mb: 2 }}>
+            <Alert severity="info">
+              تنوع‌های همین صفحه بر اساس شناسهٔ کالا کنار هم قرار می‌گیرند. اصلاح و تاریخچه برای هر
+              SKU جداست.
+            </Alert>
+            {[...variantMap].map(([id, variants]) => (
+              <Alert key={id} icon={false} severity="info">
+                {variants[0].nameFa || variants[0].nameEn} · {number.format(variants.length)} تنوع
+                در این صفحه · موجودی آزاد{' '}
+                {number.format(variants.reduce((sum, row) => sum + row.available, 0))}
+              </Alert>
+            ))}
+          </Stack>
+        )}
+        <WorkspaceDataTable<InventoryRow, string>
           label="جدول موجودی انبار"
-          itemLabel={groupByProduct ? 'کالا' : 'تنوع'}
-          columns={stockColumns}
+          itemLabel="تنوع"
+          columns={allStockColumns}
           items={displayItems}
-          getRowId={(row) => row.variantId}
+          getRowId={getStockRowId}
           total={total ?? 0}
           page={filters.page}
           pageSize={filters.pageSize}
@@ -389,27 +398,53 @@ export function InventoryPage({ writable }: { writable: boolean }) {
             )
           }
           onClearFilters={() => update({ active: 'all', minAvailable: null, maxAvailable: null })}
-          renderFilter={(column, close) => (
-            <StockFilter
-              key={column.key}
-              column={column.key}
-              filters={filters}
-              onApply={(patch) => {
-                update(patch);
-                close();
-              }}
-            />
-          )}
+          renderFilter={(column, close) =>
+            stockColumns.some((c) => c.key === column.key) ? (
+              <StockFilter
+                key={column.key}
+                column={column.key as StockColumn}
+                filters={filters}
+                onApply={(patch) => {
+                  update(patch);
+                  close();
+                }}
+              />
+            ) : null
+          }
           hiddenColumns={hidden}
           onHiddenColumnsChange={setHidden}
           toolbarActions={
-            <Button
-              startIcon={<RefreshCw size={17} />}
-              disabled={query.isFetching}
-              onClick={() => void query.refetch()}
-            >
-              تازه‌سازی
-            </Button>
+            <>
+              <GridLayoutBar
+                gridKey="inventory"
+                canShare={writable}
+                currentLayout={{
+                  visibleColumns: allStockColumns
+                    .map((c) => c.key)
+                    .filter((key) => !hidden.has(key)),
+                  sort: { key: filters.sort, direction: filters.direction },
+                  pageSize: filters.pageSize,
+                }}
+                onApplyLayout={(layout) => {
+                  if (layout.visibleColumns) {
+                    const visible = new Set(layout.visibleColumns);
+                    setHidden(
+                      new Set(allStockColumns.map((c) => c.key).filter((key) => !visible.has(key))),
+                    );
+                  }
+                  if (layout.pageSize === 25 || layout.pageSize === 50) {
+                    update({ pageSize: layout.pageSize });
+                  }
+                }}
+              />
+              <Button
+                startIcon={<RefreshCw size={17} />}
+                disabled={query.isFetching}
+                onClick={() => void query.refetch()}
+              >
+                تازه‌سازی
+              </Button>
+            </>
           }
           renderRowActions={
             writable
@@ -440,8 +475,19 @@ export function InventoryPage({ writable }: { writable: boolean }) {
                 setSerialPending(false);
               },
             },
+            ...(writable || dynamic.hasDynamicFields
+              ? [
+                  {
+                    key: 'dynamic',
+                    label: 'فیلدهای پویا',
+                    icon: <SlidersHorizontal size={17} />,
+                    onClick: () => dynamic.openDynamicDrawer(row, row.nameFa || row.sku),
+                  },
+                ]
+              : []),
           ]}
         />
+        {dynamic.drawerElement}
       </section>
       <InventoryHistory
         key={history.key}
@@ -616,8 +662,12 @@ function StockForm({
                 color: 'var(--foreground)',
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <strong style={{ fontSize: '1.05rem' }}>{row.nameFa || row.nameEn || row.sku}</strong>
+              <div
+                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+              >
+                <strong style={{ fontSize: '1.05rem' }}>
+                  {row.nameFa || row.nameEn || row.sku}
+                </strong>
                 <Chip
                   size="small"
                   label={row.isActive ? 'تنوع فعال' : 'تنوع غیرفعال'}
@@ -698,7 +748,11 @@ function StockForm({
                 size="small"
                 sx={{ minWidth: 44, height: 48, fontWeight: 700 }}
                 onClick={() => {
-                  const cur = parseInt(input.trim() || (mode === 'count' ? String(stock.data.onHand) : '0'), 10) || 0;
+                  const cur =
+                    parseInt(
+                      input.trim() || (mode === 'count' ? String(stock.data.onHand) : '0'),
+                      10,
+                    ) || 0;
                   if (mode === 'count') {
                     if (cur > 0) setInput(String(cur - 1));
                   } else {
@@ -711,7 +765,13 @@ function StockForm({
               </Button>
               <TextField
                 sx={{ flex: 1 }}
-                label={mode === 'count' ? 'تعداد فیزیکی شمارش‌شده' : deltaSign === 'minus' ? 'تعداد کاهش از انبار' : 'تعداد افزایش به انبار'}
+                label={
+                  mode === 'count'
+                    ? 'تعداد فیزیکی شمارش‌شده'
+                    : deltaSign === 'minus'
+                      ? 'تعداد کاهش از انبار'
+                      : 'تعداد افزایش به انبار'
+                }
                 value={input}
                 required
                 disabled={Boolean(attempt)}
@@ -736,7 +796,11 @@ function StockForm({
                 size="small"
                 sx={{ minWidth: 44, height: 48, fontWeight: 700 }}
                 onClick={() => {
-                  const cur = parseInt(input.trim() || (mode === 'count' ? String(stock.data.onHand) : '0'), 10) || 0;
+                  const cur =
+                    parseInt(
+                      input.trim() || (mode === 'count' ? String(stock.data.onHand) : '0'),
+                      10,
+                    ) || 0;
                   setInput(String(cur + 1));
                 }}
                 title="افزایش یک واحد"
@@ -752,7 +816,11 @@ function StockForm({
                   variant="text"
                   sx={{ fontSize: 12, px: 1 }}
                   onClick={() => {
-                    const cur = parseInt(input.trim() || (mode === 'count' ? String(stock.data.onHand) : '0'), 10) || 0;
+                    const cur =
+                      parseInt(
+                        input.trim() || (mode === 'count' ? String(stock.data.onHand) : '0'),
+                        10,
+                      ) || 0;
                     setInput(String(cur + step));
                   }}
                 >
@@ -762,7 +830,12 @@ function StockForm({
             </Stack>
 
             {mode === 'delta' && (
-              <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                useFlexGap
+                sx={{ flexWrap: 'wrap', alignItems: 'center' }}
+              >
                 <span style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>انتخاب سریع:</span>
                 {[1, 5, 10, 20].map((step) => (
                   <Chip

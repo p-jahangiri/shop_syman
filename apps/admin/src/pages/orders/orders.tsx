@@ -15,8 +15,10 @@ import {
   unitemizedTaxLabel,
   unitemizedTaxNotice,
 } from '@sayman/web-shared/lib/checkout/checkout-shipping.ts';
-import { useEffect, useRef, useState } from 'react';
-import { Clock3, Package, RotateCw, Search, Settings2, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Clock3, Package, RotateCw, Search, Settings2, SlidersHorizontal, X } from 'lucide-react';
+import { DynamicFieldCell } from '../../components/forms/dynamic-fields-form';
+import { useDynamicEntityWorkspace } from '../../hooks/use-dynamic-entity-workspace';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -143,6 +145,15 @@ export default function OrdersPage({
   const items = Array.from(
     new Map((orders.data?.pages.flatMap((p) => p.items) ?? []).map((o) => [o.id, o])).values(),
   );
+  const getOrderId = useCallback((o: Summary) => o.id, []);
+  const dynamic = useDynamicEntityWorkspace('order', items, getOrderId);
+  const dynamicTableFields = useMemo(
+    () =>
+      dynamic.fields
+        .filter((f) => f.isActive && f.showInTable)
+        .sort((a, b) => a.sortOrder - b.sortOrder),
+    [dynamic.fields],
+  );
   const settingsSaved = Boolean(settings.data?.version);
   const hasFilters = Boolean(state || reference);
   function resetFilters() {
@@ -255,7 +266,12 @@ export default function OrdersPage({
                     <th>مهلت پرداخت</th>
                     <th>تعداد</th>
                     <th>مبلغ نهایی</th>
-                    {writable && <th>عملیات</th>}
+                    {dynamicTableFields.map((field) => (
+                      <th key={field.id} data-sortable={false}>
+                        {field.labelFa}
+                      </th>
+                    ))}
+                    {(writable || dynamic.hasDynamicFields) && <th>عملیات</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -283,16 +299,37 @@ export default function OrdersPage({
                         </td>
                         <td>{o.itemCount.toLocaleString('fa-IR')}</td>
                         <td data-sort-value={o.payableTotalRial}>{amount(o.payableTotalRial)}</td>
-                        {writable && (
+                        {dynamicTableFields.map((field) => (
+                          <td key={field.id}>
+                            <DynamicFieldCell
+                              field={field}
+                              value={dynamic.valuesByRecord[o.id]?.[field.fieldKey]}
+                            />
+                          </td>
+                        ))}
+                        {(writable || dynamic.hasDynamicFields) && (
                           <td>
-                            <button
-                              onClick={() => {
-                                setNow(Date.now());
-                                setSelected(o);
-                              }}
-                            >
-                              باز کردن سفارش
-                            </button>
+                            <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                              {writable && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setNow(Date.now());
+                                    setSelected(o);
+                                  }}
+                                >
+                                  باز کردن سفارش
+                                </button>
+                              )}
+                              {(writable || dynamic.hasDynamicFields) && (
+                                <button
+                                  type="button"
+                                  onClick={() => dynamic.openDynamicDrawer(o, o.reference)}
+                                >
+                                  <SlidersHorizontal size={14} aria-hidden="true" /> فیلدهای پویا
+                                </button>
+                              )}
+                            </div>
                           </td>
                         )}
                       </tr>
@@ -301,6 +338,7 @@ export default function OrdersPage({
                 </tbody>
               </AdminTable>
             )}
+            {dynamic.drawerElement}
             {!items.length && !orders.error && (
               <div className="sales-empty">
                 <Package aria-hidden="true" />

@@ -1,0 +1,107 @@
+import Box from '@mui/material/Box';
+import Card from '@mui/material/Card';
+import CardContent from '@mui/material/CardContent';
+import Chip from '@mui/material/Chip';
+import FormControl from '@mui/material/FormControl';
+import IconButton from '@mui/material/IconButton';
+import InputLabel from '@mui/material/InputLabel';
+import MenuItem from '@mui/material/MenuItem';
+import Select from '@mui/material/Select';
+import Stack from '@mui/material/Stack';
+import Table from '@mui/material/Table';
+import TableBody from '@mui/material/TableBody';
+import TableCell from '@mui/material/TableCell';
+import TableHead from '@mui/material/TableHead';
+import TableRow from '@mui/material/TableRow';
+import { Trash2 } from 'lucide-react';
+import type { AdminGridLayoutRecord } from '../../api/contracts/dynamic-workspace';
+
+const GRID_KEY_OPTIONS = [
+  { key: 'inventory', label: 'جدول موجودی و انبار' },
+  { key: 'products', label: 'جدول کالاها و تنوع‌ها' },
+  { key: 'orders', label: 'جدول سفارش‌ها' },
+  { key: 'customers', label: 'جدول مشتریان' },
+  { key: 'returns', label: 'جدول مرجوعی‌ها' },
+];
+
+export function DynamicLayoutsTab({
+  selectedGridKey,
+  layouts,
+  loading,
+  onSelectGridKey,
+  onDeleteLayout,
+}: {
+  selectedGridKey: string;
+  layouts: AdminGridLayoutRecord[];
+  loading: boolean;
+  onSelectGridKey: (gridKey: string) => void;
+  onDeleteLayout: (id: string) => Promise<void>;
+}) {
+  return (
+    <Card variant="outlined">
+      <CardContent>
+        <Stack direction="row" spacing={2} sx={{ alignItems: 'center', mb: 2 }}>
+          <FormControl size="small" sx={{ minWidth: 260 }}>
+            <InputLabel>انتخاب جدول</InputLabel>
+            <Select
+              label="انتخاب جدول"
+              value={selectedGridKey}
+              onChange={(e) => onSelectGridKey(e.target.value)}
+            >
+              {GRID_KEY_OPTIONS.map((item) => (
+                <MenuItem key={item.key} value={item.key}>
+                  {item.label}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+        </Stack>
+        <Box sx={{ overflowX: 'auto' }}>
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>نام نما</TableCell>
+                <TableCell>دامنه</TableCell>
+                <TableCell>پیش‌فرض</TableCell>
+                <TableCell>تعداد ستون فعال</TableCell>
+                <TableCell align="left">عملیات</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {layouts.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={5} align="center" sx={{ py: 3, color: 'text.secondary' }}>
+                    {loading
+                      ? 'در حال بارگذاری...'
+                      : 'هنوز نمای ذخیره‌شده‌ای برای این جدول ثبت نشده است. از دکمهٔ «نماهای ذخیره» بالای همان جدول می‌توانید نما ذخیره کنید.'}
+                  </TableCell>
+                </TableRow>
+              ) : (
+                layouts.map((layout) => (
+                  <TableRow key={layout.id} hover>
+                    <TableCell>{layout.layoutName}</TableCell>
+                    <TableCell>
+                      <Chip size="small" label={layout.isShared ? 'اشتراکی (تیم)' : 'شخصی'} />
+                    </TableCell>
+                    <TableCell>{layout.isDefault ? 'بله' : 'خیر'}</TableCell>
+                    <TableCell>{layout.layout.visibleColumns?.length ?? 'همه'}</TableCell>
+                    <TableCell align="left">
+                      <IconButton
+                        size="small"
+                        color="error"
+                        aria-label={`حذف نمای ${layout.layoutName}`}
+                        onClick={() => void onDeleteLayout(layout.id)}
+                      >
+                        <Trash2 size={15} />
+                      </IconButton>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </Box>
+      </CardContent>
+    </Card>
+  );
+}

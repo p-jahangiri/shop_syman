@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   ChevronLeft,
@@ -8,9 +8,12 @@ import {
   Search,
   SearchX,
   ShoppingBag,
+  SlidersHorizontal,
   UsersRound,
   X,
 } from 'lucide-react';
+import { DynamicFieldCell } from '../../components/forms/dynamic-fields-form';
+import { useDynamicEntityWorkspace } from '../../hooks/use-dynamic-entity-workspace';
 import { api } from '../../api/api';
 import { Busy, ErrorBox, Field, Modal } from '../../components/ui';
 import {
@@ -82,6 +85,19 @@ export function CustomersPage({ viewerId }: { viewerId: string }) {
   const showingPreviousSearch = !!query && !validSearch;
   const openProfile = (id: string, section: 'overview' | 'orders' | 'tickets') =>
     setSelected({ id, section });
+  const customerItems = list.data?.items ?? [];
+  const getCustomerId = useCallback(
+    (entry: (typeof customerItems)[number]) => entry.account.id,
+    [],
+  );
+  const dynamic = useDynamicEntityWorkspace('customer', customerItems, getCustomerId);
+  const dynamicTableFields = useMemo(
+    () =>
+      dynamic.fields
+        .filter((f) => f.isActive && f.showInTable)
+        .sort((a, b) => a.sortOrder - b.sortOrder),
+    [dynamic.fields],
+  );
 
   return (
     <section className="panel customer-directory">
@@ -217,6 +233,11 @@ export function CustomersPage({ viewerId }: { viewerId: string }) {
                 <th role="columnheader" scope="col">
                   عضویت
                 </th>
+                {dynamicTableFields.map((field) => (
+                  <th key={field.id} role="columnheader" scope="col">
+                    {field.labelFa}
+                  </th>
+                ))}
                 <th role="columnheader" scope="col">
                   پرونده
                 </th>
@@ -286,16 +307,37 @@ export function CustomersPage({ viewerId }: { viewerId: string }) {
                         {joinDate.format(new Date(account.createdAt))}
                       </time>
                     </td>
+                    {dynamicTableFields.map((field) => (
+                      <td key={field.id} role="cell">
+                        <DynamicFieldCell
+                          field={field}
+                          value={dynamic.valuesByRecord[account.id]?.[field.fieldKey]}
+                        />
+                      </td>
+                    ))}
                     <td role="cell" className="customer-directory-cell-action">
-                      <button
-                        type="button"
-                        className="customer-directory-button"
-                        aria-label={`مشاهدهٔ پروندهٔ ${name}`}
-                        onClick={() => openProfile(account.id, 'overview')}
-                      >
-                        پرونده
-                        <ChevronLeft size={16} aria-hidden="true" />
-                      </button>
+                      <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="customer-directory-button"
+                          aria-label={`مشاهدهٔ پروندهٔ ${name}`}
+                          onClick={() => openProfile(account.id, 'overview')}
+                        >
+                          پرونده
+                          <ChevronLeft size={16} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          className="customer-directory-button"
+                          aria-label={`فیلدهای پویای ${name}`}
+                          onClick={() =>
+                            dynamic.openDynamicDrawer({ account, orders, support }, name)
+                          }
+                        >
+                          <SlidersHorizontal size={14} aria-hidden="true" />
+                          فیلدهای پویا
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -303,6 +345,7 @@ export function CustomersPage({ viewerId }: { viewerId: string }) {
             </tbody>
           </table>
           {/* eslint-enable jsx-a11y/no-redundant-roles, jsx-a11y/no-interactive-element-to-noninteractive-role */}
+          {dynamic.drawerElement}
         </div>
       ) : (
         <div className="customer-directory-empty">

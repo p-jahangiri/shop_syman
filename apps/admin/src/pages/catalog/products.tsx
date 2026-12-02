@@ -15,7 +15,6 @@ import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
 import {
-  Archive,
   ArchiveRestore,
   Banknote,
   Copy,
@@ -26,9 +25,12 @@ import {
   RefreshCw,
   Rows3,
   Settings2,
+  SlidersHorizontal,
   Warehouse,
   Trash2,
 } from 'lucide-react';
+import { GridLayoutBar } from '../../components/tables/grid-layout-bar';
+import { useDynamicEntityWorkspace } from '../../hooks/use-dynamic-entity-workspace';
 import { api } from '../../api/api';
 import { PriceHistory } from './price-history';
 import { ProductColumnFilter } from '../../features/catalog/product-column-filter';
@@ -340,6 +342,7 @@ export function ProductsPage({
   plans,
   writable,
   viewerId,
+  contentWritable = false,
   onInventory,
 }: {
   data: Catalog;
@@ -347,6 +350,7 @@ export function ProductsPage({
   plans: ChequePlan[];
   writable: boolean;
   viewerId: string;
+  contentWritable?: boolean;
   onInventory?: () => void;
 }) {
   const [search, setSearch] = useState('');
@@ -424,6 +428,11 @@ export function ProductsPage({
     retry: false,
   });
   const items = query.isPlaceholderData ? [] : (query.data?.items ?? []);
+  const dynamic = useDynamicEntityWorkspace('product', items, rowId);
+  const allCatalogColumns = useMemo<readonly WorkspaceColumn<WorkspaceProductRow, string>[]>(
+    () => [...catalogColumns, ...dynamic.dynamicColumns],
+    [dynamic.dynamicColumns],
+  );
   const total = Math.min(Number.MAX_SAFE_INTEGER, Number(query.data?.totalCount ?? 0));
   const openHistory = (row: WorkspaceProductRow) =>
     setHistory({ id: row.id, name: nameOfRow(row) });
@@ -598,10 +607,10 @@ export function ProductsPage({
           ))}
         </Tabs>
       </Box>
-      <WorkspaceDataTable<WorkspaceProductRow, CatalogColumn>
+      <WorkspaceDataTable<WorkspaceProductRow, string>
         label="جدول کالاها"
         itemLabel="کالا"
-        columns={catalogColumns}
+        columns={allCatalogColumns}
         items={items}
         getRowId={rowId}
         total={total}
@@ -622,19 +631,22 @@ export function ProductsPage({
         searchError={searchError}
         sort={{ key: filters.sort, direction: filters.direction }}
         onSortChange={({ key, direction }) => {
-          if (key !== 'actions') filter({ sort: key, direction });
+          if (key !== 'actions' && productColumns.includes(key as ProductColumn))
+            filter({ sort: key as ProductColumn, direction });
         }}
         filterChips={filterChips}
         onRemoveFilter={(key) => {
-          if (key !== 'actions') filter(resetProductColumn[key]);
+          if (key !== 'actions' && productColumns.includes(key as ProductColumn))
+            filter(resetProductColumn[key as ProductColumn]);
         }}
         onClearFilters={() => filter(Object.assign({}, ...Object.values(resetProductColumn)))}
         renderFilter={(column, close) =>
-          column.key !== 'actions' && (
+          column.key !== 'actions' &&
+          productColumns.includes(column.key as ProductColumn) && (
             <ProductColumnFilter
               key={column.key}
               embedded
-              column={column.key}
+              column={column.key as ProductColumn}
               filters={filters}
               data={data}
               onApply={(patch) => {
@@ -642,7 +654,11 @@ export function ProductsPage({
                 close();
               }}
               onSort={(direction) => {
-                if (column.key !== 'actions') filter({ sort: column.key, direction });
+                if (
+                  column.key !== 'actions' &&
+                  productColumns.includes(column.key as ProductColumn)
+                )
+                  filter({ sort: column.key as ProductColumn, direction });
                 close();
               }}
               onClose={close}
@@ -663,10 +679,37 @@ export function ProductsPage({
             خروجی CSV انتخاب‌شده‌ها
           </Button>
         )}
-        hiddenColumns={view.hidden}
-        onHiddenColumnsChange={(hidden) => setView((old) => ({ ...old, hidden }))}
+        hiddenColumns={view.hidden as Set<string>}
+        onHiddenColumnsChange={(hidden) =>
+          setView((old) => ({ ...old, hidden: hidden as Set<CatalogColumn> }))
+        }
         toolbarActions={
           <>
+            <GridLayoutBar
+              gridKey="products"
+              canShare={writable}
+              currentLayout={{
+                visibleColumns: allCatalogColumns
+                  .map((c) => c.key)
+                  .filter((key) => !(view.hidden as Set<string>).has(key)),
+                sort: { key: filters.sort, direction: filters.direction },
+                pageSize: filters.pageSize,
+              }}
+              onApplyLayout={(layout) => {
+                if (layout.visibleColumns) {
+                  const visible = new Set(layout.visibleColumns);
+                  setView((old) => ({
+                    ...old,
+                    hidden: new Set(
+                      allCatalogColumns.map((c) => c.key).filter((key) => !visible.has(key)),
+                    ) as Set<CatalogColumn>,
+                  }));
+                }
+                if (layout.pageSize === 25 || layout.pageSize === 50 || layout.pageSize === 100) {
+                  filter({ pageSize: layout.pageSize });
+                }
+              }}
+            />
             <Button
               size="small"
               startIcon={<Rows3 size={16} />}
@@ -717,6 +760,16 @@ export function ProductsPage({
             icon: <History size={17} />,
             onClick: () => openHistory(row),
           },
+          ...(writable || dynamic.hasDynamicFields
+            ? [
+                {
+                  key: 'dynamic',
+                  label: 'فیلدهای پویا',
+                  icon: <SlidersHorizontal size={17} />,
+                  onClick: () => dynamic.openDynamicDrawer(row, nameOfRow(row)),
+                },
+              ]
+            : []),
           ...(writable
             ? [
                 {
@@ -738,6 +791,7 @@ export function ProductsPage({
             : []),
         ]}
       />
+      {dynamic.drawerElement}
       <Suspense
         fallback={
           <Dialog open maxWidth="sm" aria-label="باز کردن ویرایشگر کالا">
@@ -758,6 +812,7 @@ export function ProductsPage({
             methods={methods}
             plans={plans}
             viewerId={viewerId}
+            contentWritable={contentWritable}
             onClose={() => setEditing(null)}
             onSaved={(id) => {
               if (editing.kind === 'copy') setCopiedProductId(id);
@@ -838,6 +893,7 @@ function WorkspaceEditor({
   methods: PurchaseMethod[];
   plans: ChequePlan[];
   viewerId: string;
+  contentWritable?: boolean;
   onClose: () => void;
   onSaved: (productId: string) => void;
 }) {

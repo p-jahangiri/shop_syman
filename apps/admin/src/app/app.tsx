@@ -67,6 +67,7 @@ import {
   interruptStockCommand,
 } from '../state/accounting/accounting-stock-journal';
 import { api, save, setToken, setAccessRenewal } from '../api/api';
+import { readDynamicMenuConfig } from '../api/contracts/dynamic-workspace';
 import type { Session, Catalog, PurchaseMethod, ChequePlan, Content } from '../types/types';
 import { Busy, ErrorBox, PageBoundary } from '../components/ui';
 import { Login } from '../pages/auth/login';
@@ -101,6 +102,11 @@ const SecurityPage = lazy(() =>
 const SmsSettingsPage = lazy(() =>
   import('../pages/settings/sms-workspace').then((module) => ({
     default: module.SmsWorkspacePage,
+  })),
+);
+const DynamicStudioPage = lazy(() =>
+  import('../pages/settings/dynamic-studio').then((module) => ({
+    default: module.DynamicStudioPage,
   })),
 );
 const ProductsPage = lazy(() =>
@@ -497,7 +503,15 @@ export function App() {
       enabled &&
       can('catalog.read') &&
       (viewingCmsSettings ||
-        ['products', 'categories', 'attributes', 'brands', 'finance', 'warranties', 'insurance'].includes(visiblePage)),
+        [
+          'products',
+          'categories',
+          'attributes',
+          'brands',
+          'finance',
+          'warranties',
+          'insurance',
+        ].includes(visiblePage)),
   });
   const methods = useQuery({
     queryKey: ['admin', 'methods'],
@@ -513,6 +527,12 @@ export function App() {
     queryKey: ['admin', 'content'],
     queryFn: () => api<Content>('/admin/content'),
     enabled: enabled && can('cms.read') && viewingCmsSettings,
+  });
+  const dynamicMenu = useQuery({
+    queryKey: ['admin', 'dynamic', 'menu'],
+    queryFn: readDynamicMenuConfig,
+    enabled,
+    staleTime: 60_000,
   });
   async function logout() {
     setFinderOwner(null);
@@ -686,6 +706,7 @@ export function App() {
       <AdminNavigation
         selected={visiblePage}
         permissions={permissions}
+        menuConfig={dynamicMenu.data?.config}
         open={menu}
         compact={compact}
         onClose={() => setMenu(false)}
@@ -820,6 +841,7 @@ export function App() {
                 />
               ) : visiblePage === 'used-items' ? (
                 <UsedItemsPage
+                  appearanceWritable={can('cms.read') && can('cms.write')}
                   writable={can('catalog.write') && can('inventory.write')}
                   viewerId={session.user.id}
                   onProducts={() => setPage('products')}
@@ -843,6 +865,7 @@ export function App() {
                   <ErrorBox error={catalog.error} />
                 ) : (
                   <ProductsPage
+                    contentWritable={can('cms.read') && can('cms.write')}
                     data={catalog.data!}
                     methods={methods.data ?? []}
                     plans={plans.data ?? []}
@@ -933,6 +956,8 @@ export function App() {
                 <CustomersPage viewerId={session.user.id} />
               ) : visiblePage === 'staff' ? (
                 <StaffPage viewerId={session.user.id} writable={can('staff.write')} />
+              ) : visiblePage === 'dynamic-studio' ? (
+                <DynamicStudioPage onMenuSaved={() => void dynamicMenu.refetch()} />
               ) : visiblePage === 'sms' ? (
                 <SmsSettingsPage
                   viewerId={session.user.id}

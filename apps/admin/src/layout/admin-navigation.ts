@@ -23,7 +23,9 @@ import {
   MessagesSquare,
   PackageCheck,
   Star,
+  SlidersHorizontal,
 } from 'lucide-react';
+import type { DynamicMenuConfigData } from '../api/contracts/dynamic-workspace';
 export type Page =
   | 'credit-schedules'
   | 'credit-requirements'
@@ -51,7 +53,8 @@ export type Page =
   | 'customers'
   | 'staff'
   | 'warranties'
-  | 'insurance';
+  | 'insurance'
+  | 'dynamic-studio';
 export const navigation: {
   id: Page;
   label: string;
@@ -113,6 +116,12 @@ export const navigation: {
   { id: 'sms', label: 'پیامک و کد ورود', icon: MessageSquare, permission: 'staff.write' },
   { id: 'security', label: 'امنیت حساب', icon: ShieldCheck },
   { id: 'audit', label: 'رویدادهای مدیریتی', icon: ClipboardList, permission: 'audit.read' },
+  {
+    id: 'dynamic-studio',
+    label: 'ساختار و فیلدهای پویا',
+    icon: SlidersHorizontal,
+    permission: 'cms.write',
+  },
 ];
 
 export const navigationGroups = [
@@ -153,7 +162,7 @@ export const navigationGroups = [
   {
     id: 'management',
     label: 'مدیریت و تنظیمات',
-    pages: ['content', 'staff', 'sms', 'audit', 'security'],
+    pages: ['dynamic-studio', 'content', 'staff', 'sms', 'audit', 'security'],
   },
 ] as const satisfies readonly { id: string; label: string; pages: readonly Page[] }[];
 
@@ -173,16 +182,61 @@ const navigationAliases: Partial<Record<Page, string>> = {
   staff: 'همکار نقش مجوز کارکنان',
   security: 'رمز احراز دومرحله‌ای MFA',
   audit: 'گزارش تاریخچه فعالیت',
+  'dynamic-studio': 'فیلد پویا جدول ستون فرم منو داینامیک JSON',
 };
 
-export function filteredNavigationGroups(permissions: readonly string[], query: string) {
+export function filteredNavigationGroups(
+  permissions: readonly string[],
+  query: string,
+  menuConfig?: DynamicMenuConfigData | null,
+) {
   const terms = normalizeNavigationQuery(query).split(' ').filter(Boolean);
   const allowed = navigation.filter((item) => canAccessAdminPage(item, permissions));
+  const allowedById = new Map(allowed.map((item) => [item.id, item]));
+
+  if (menuConfig?.groups?.length) {
+    const seen = new Set<string>();
+    const dynamicGroups = menuConfig.groups.map((group) => ({
+      id: group.id,
+      label: group.label,
+      pages: group.pages.map((p) => p.id as Page),
+      items: group.pages.flatMap((override) => {
+        seen.add(override.id);
+        if (override.hidden && override.id !== 'dynamic-studio') return [];
+        const base = allowedById.get(override.id as Page);
+        if (!base) return [];
+        const item = override.label?.trim() ? { ...base, label: override.label.trim() } : base;
+        const searchable = normalizeNavigationQuery(
+          [item.label, group.label, navigationAliases[item.id]].filter(Boolean).join(' '),
+        );
+        return terms.every((term) => searchable.includes(term)) ? [item] : [];
+      }),
+    }));
+    const unplaced = allowed.filter((item) => !seen.has(item.id));
+    if (unplaced.length) {
+      const matched = unplaced.filter((item) => {
+        const searchable = normalizeNavigationQuery(
+          [item.label, navigationAliases[item.id]].filter(Boolean).join(' '),
+        );
+        return terms.every((term) => searchable.includes(term));
+      });
+      if (matched.length) {
+        dynamicGroups.push({
+          id: 'other',
+          label: 'سایر بخش‌ها',
+          pages: matched.map((m) => m.id),
+          items: matched,
+        });
+      }
+    }
+    return dynamicGroups.filter((group) => group.items.length);
+  }
+
   return navigationGroups
     .map((group) => ({
       ...group,
       items: group.pages.flatMap((id) => {
-        const item = allowed.find((candidate) => candidate.id === id);
+        const item = allowedById.get(id);
         if (!item) return [];
         const searchable = normalizeNavigationQuery(
           [item.label, group.label, navigationAliases[item.id]].filter(Boolean).join(' '),

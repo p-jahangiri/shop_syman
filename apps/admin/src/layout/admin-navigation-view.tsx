@@ -2,11 +2,13 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronLeft, LogOut, Search, ShieldCheck, X } from 'lucide-react';
 import Tooltip from '@mui/material/Tooltip';
 import { filteredNavigationGroups, type Page } from './admin-navigation';
+import type { DynamicMenuConfigData } from '../api/contracts/dynamic-workspace';
 import { AdminBrandIdentity } from './admin-brand';
 
 type Props = {
   selected: Page;
   permissions: readonly string[];
+  menuConfig?: DynamicMenuConfigData | null;
   open: boolean;
   compact: boolean;
   onClose: () => void;
@@ -73,6 +75,7 @@ function MobileNavigation(props: Props) {
 function NavigationContent({
   selected,
   permissions,
+  menuConfig,
   displayName,
   onNavigate,
   onLogout,
@@ -83,7 +86,7 @@ function NavigationContent({
   const [query, setQuery] = useState('');
   const searchId = useId();
   const rail = compact && !mobile;
-  const groups = filteredNavigationGroups(permissions, rail ? '' : query);
+  const groups = filteredNavigationGroups(permissions, rail ? '' : query, menuConfig);
   return (
     <div className="admin-navigation-content">
       <div className="admin-brand-row">
