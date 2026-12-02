@@ -29,6 +29,20 @@ test('actual inspection editor locks save/edit/retry while uploading and preserv
     {
       '../../components/filters/admin-filters': { AdminFilterForm: 'AdminFilterForm' },
       '../../components/tables/admin-table': { AdminTable: 'AdminTable' },
+      '../../components/forms/dynamic-fields-form': { DynamicFieldCell: 'DynamicFieldCell' },
+      '../../components/tables/grid-layout-bar': { GridLayoutBar: 'GridLayoutBar' },
+      '../../hooks/use-dynamic-entity-workspace': {
+        useDynamicEntityWorkspace: () => ({
+          fields: [],
+          tableFields: [],
+          hasDynamicFields: false,
+          valuesByRecord: {},
+          dynamicColumns: [],
+          openDynamicDrawer() {},
+          drawerElement: null,
+          reloadFields: async () => {},
+        }),
+      },
       '@tanstack/react-query': {},
       '../../utils/persian-date-contract': dates,
       '../../components/forms/persian-date-field': { PersianDateField: 'PersianDateField' },

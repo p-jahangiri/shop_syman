@@ -1,7 +1,13 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ClipboardList, RotateCcw, RotateCw, Settings2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { ClipboardList, RotateCcw, RotateCw, Settings2, SlidersHorizontal } from 'lucide-react';
 import { api } from '../../api/api';
 import { AdminTable } from '../../components/tables/admin-table';
+import { DynamicFieldCell } from '../../components/forms/dynamic-fields-form';
+import {
+  GridLayoutBar,
+  type GridLayoutColumnOption,
+} from '../../components/tables/grid-layout-bar';
+import { useDynamicEntityWorkspace } from '../../hooks/use-dynamic-entity-workspace';
 import { Busy, ErrorBox, Field, Check } from '../../components/ui';
 import { adminViewRevision } from '../../auth/admin-view-authority';
 import { adminRmaJournal, rmaCommand } from '@sayman/web-shared/lib/orders/rma-journal.ts';
@@ -64,6 +70,31 @@ export default function ReturnsPage({
     [policyAttempt, setPolicyAttempt] = useState(0),
     [view, setView] = useState<'queue' | 'policy'>('queue'),
     [editing, setEditing] = useState(false);
+  const [hiddenColumns, setHiddenColumns] = useState<Set<string>>(() => new Set());
+  const rmaItems = page?.items ?? [];
+  const getReturnId = useCallback((c: (typeof rmaItems)[number]) => c.id, []);
+  const dynamic = useDynamicEntityWorkspace('return_request', rmaItems, getReturnId, { writable });
+  const returnColumns = useMemo<GridLayoutColumnOption[]>(
+    () => [
+      { key: 'reference', label: 'شناسهٔ پیگیری' },
+      { key: 'ownerId', label: 'مشتری' },
+      { key: 'orderId', label: 'سفارش' },
+      { key: 'kind', label: 'نوع' },
+      { key: 'state', label: 'وضعیت' },
+      { key: 'itemCount', label: 'تعداد' },
+      { key: 'changedAt', label: 'آخرین تغییر' },
+      ...dynamic.tableFields.map((f) => ({ key: `dyn_${f.fieldKey}`, label: f.labelFa })),
+    ],
+    [dynamic.tableFields],
+  );
+  const showCol = (key: string) => !hiddenColumns.has(key);
+  const toggleCol = (key: string) =>
+    setHiddenColumns((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   const generation = useRef(0),
     policyGeneration = useRef(0),
     detailHeading = useRef<HTMLHeadingElement>(null),
@@ -303,9 +334,32 @@ export default function ReturnsPage({
             <h2>صف درخواست‌ها</h2>
             <p>فیلتر وضعیت روی همهٔ درخواست‌ها اعمال می‌شود.</p>
           </div>
-          <button type="button" disabled={queueLoading || working} onClick={refreshQueue}>
-            <RotateCw size={16} aria-hidden="true" /> تازه‌سازی درخواست‌ها
-          </button>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+            <GridLayoutBar
+              gridKey="returns"
+              canShare={writable}
+              columns={returnColumns}
+              hiddenColumns={hiddenColumns}
+              onToggleColumn={toggleCol}
+              onResetColumns={() => setHiddenColumns(new Set())}
+              currentLayout={{
+                visibleColumns: returnColumns
+                  .map((c) => c.key)
+                  .filter((k) => !hiddenColumns.has(k)),
+              }}
+              onApplyLayout={(layout) => {
+                if (layout.visibleColumns) {
+                  const visible = new Set(layout.visibleColumns);
+                  setHiddenColumns(
+                    new Set(returnColumns.map((c) => c.key).filter((k) => !visible.has(k))),
+                  );
+                }
+              }}
+            />
+            <button type="button" disabled={queueLoading || working} onClick={refreshQueue}>
+              <RotateCw size={16} aria-hidden="true" /> تازه‌سازی درخواست‌ها
+            </button>
+          </div>
         </div>
         <ErrorBox error={queueError} />
         {queueLoading && <Busy />}
@@ -330,53 +384,91 @@ export default function ReturnsPage({
               <AdminTable pageable aria-label="درخواست‌های مرجوعی و مشکلات دیجیتال">
                 <thead>
                   <tr>
-                    <th>شناسهٔ پیگیری</th>
-                    <th>مشتری</th>
-                    <th>سفارش</th>
-                    <th>نوع</th>
-                    <th>وضعیت</th>
-                    <th>تعداد</th>
-                    <th>آخرین تغییر</th>
+                    {showCol('reference') && <th>شناسهٔ پیگیری</th>}
+                    {showCol('ownerId') && <th>مشتری</th>}
+                    {showCol('orderId') && <th>سفارش</th>}
+                    {showCol('kind') && <th>نوع</th>}
+                    {showCol('state') && <th>وضعیت</th>}
+                    {showCol('itemCount') && <th>تعداد</th>}
+                    {showCol('changedAt') && <th>آخرین تغییر</th>}
+                    {dynamic.tableFields
+                      .filter((f) => showCol(`dyn_${f.fieldKey}`))
+                      .map((field) => (
+                        <th key={field.id} data-sortable={false}>
+                          {field.labelFa}
+                        </th>
+                      ))}
                     <th>عملیات</th>
                   </tr>
                 </thead>
                 <tbody>
                   {page.items.map((c) => (
                     <tr key={c.id}>
-                      <td>{c.reference}</td>
+                      {showCol('reference') && <td>{c.reference}</td>}
+                      {showCol('ownerId') && (
+                        <td>
+                          <code>{c.ownerId}</code>
+                        </td>
+                      )}
+                      {showCol('orderId') && (
+                        <td>
+                          <code>{c.orderId}</code>
+                        </td>
+                      )}
+                      {showCol('kind') && (
+                        <td>{c.kind === 'physicalReturn' ? 'مرجوعی فیزیکی' : 'مشکل دیجیتال'}</td>
+                      )}
+                      {showCol('state') && (
+                        <td>
+                          <span
+                            className="sales-state"
+                            data-tone={c.outcome === 'declined' ? 'negative' : caseTone[c.state]}
+                          >
+                            {returnStateNames[c.state][0]}
+                          </span>
+                          {c.outcome &&
+                            ` · ${c.outcome === 'followUp' ? 'نیازمند پیگیری' : 'رد درخواست'}`}
+                        </td>
+                      )}
+                      {showCol('itemCount') && <td>{c.itemCount.toLocaleString('fa-IR')}</td>}
+                      {showCol('changedAt') && (
+                        <td data-sort-value={c.changedAt}>{date(c.changedAt)}</td>
+                      )}
+                      {dynamic.tableFields
+                        .filter((f) => showCol(`dyn_${f.fieldKey}`))
+                        .map((field) => (
+                          <td key={field.id}>
+                            <DynamicFieldCell
+                              field={field}
+                              value={dynamic.valuesByRecord[c.id]?.[field.fieldKey]}
+                            />
+                          </td>
+                        ))}
                       <td>
-                        <code>{c.ownerId}</code>
-                      </td>
-                      <td>
-                        <code>{c.orderId}</code>
-                      </td>
-                      <td>{c.kind === 'physicalReturn' ? 'مرجوعی فیزیکی' : 'مشکل دیجیتال'}</td>
-                      <td>
-                        <span
-                          className="sales-state"
-                          data-tone={c.outcome === 'declined' ? 'negative' : caseTone[c.state]}
-                        >
-                          {returnStateNames[c.state][0]}
-                        </span>
-                        {c.outcome &&
-                          ` · ${c.outcome === 'followUp' ? 'نیازمند پیگیری' : 'رد درخواست'}`}
-                      </td>
-                      <td>{c.itemCount.toLocaleString('fa-IR')}</td>
-                      <td data-sort-value={c.changedAt}>{date(c.changedAt)}</td>
-                      <td>
-                        <button
-                          type="button"
-                          disabled={working || !writable}
-                          onClick={() => void show(c.ownerId!, c.id)}
-                        >
-                          جزئیات و بررسی
-                        </button>
+                        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            disabled={working || !writable}
+                            onClick={() => void show(c.ownerId!, c.id)}
+                          >
+                            جزئیات و بررسی
+                          </button>
+                          {(writable || dynamic.hasDynamicFields) && (
+                            <button
+                              type="button"
+                              onClick={() => dynamic.openDynamicDrawer(c, c.reference)}
+                            >
+                              <SlidersHorizontal size={14} aria-hidden="true" /> فیلدهای پویا
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </AdminTable>
             )}
+            {dynamic.drawerElement}
             {!page.items.length && (
               <div className="sales-empty">
                 <ClipboardList aria-hidden="true" />

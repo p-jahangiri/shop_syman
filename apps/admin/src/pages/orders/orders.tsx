@@ -18,6 +18,10 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Clock3, Package, RotateCw, Search, Settings2, SlidersHorizontal, X } from 'lucide-react';
 import { DynamicFieldCell } from '../../components/forms/dynamic-fields-form';
+import {
+  GridLayoutBar,
+  type GridLayoutColumnOption,
+} from '../../components/tables/grid-layout-bar';
 import { useDynamicEntityWorkspace } from '../../hooks/use-dynamic-entity-workspace';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
@@ -146,14 +150,28 @@ export default function OrdersPage({
     new Map((orders.data?.pages.flatMap((p) => p.items) ?? []).map((o) => [o.id, o])).values(),
   );
   const getOrderId = useCallback((o: Summary) => o.id, []);
-  const dynamic = useDynamicEntityWorkspace('order', items, getOrderId);
-  const dynamicTableFields = useMemo(
-    () =>
-      dynamic.fields
-        .filter((f) => f.isActive && f.showInTable)
-        .sort((a, b) => a.sortOrder - b.sortOrder),
-    [dynamic.fields],
+  const dynamic = useDynamicEntityWorkspace('order', items, getOrderId, { writable });
+  const [hiddenColumns, setHiddenColumns] = useState<Set<string>>(() => new Set());
+  const orderColumns = useMemo<GridLayoutColumnOption[]>(
+    () => [
+      { key: 'reference', label: 'شماره' },
+      { key: 'state', label: 'وضعیت' },
+      { key: 'createdAt', label: 'تاریخ ثبت' },
+      { key: 'expiresAt', label: 'مهلت پرداخت' },
+      { key: 'itemCount', label: 'تعداد' },
+      { key: 'payableTotalRial', label: 'مبلغ نهایی' },
+      ...dynamic.tableFields.map((f) => ({ key: `dyn_${f.fieldKey}`, label: f.labelFa })),
+    ],
+    [dynamic.tableFields],
   );
+  const showCol = (key: string) => !hiddenColumns.has(key);
+  const toggleCol = (key: string) =>
+    setHiddenColumns((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   const settingsSaved = Boolean(settings.data?.version);
   const hasFilters = Boolean(state || reference);
   function resetFilters() {
@@ -170,9 +188,34 @@ export default function OrdersPage({
             <h2>فهرست سفارش‌ها</h2>
             <p>شمارهٔ کامل سفارش را جست‌وجو کنید یا وضعیت را برای همهٔ سفارش‌ها تغییر دهید.</p>
           </div>
-          <button type="button" disabled={orders.isFetching} onClick={() => void orders.refetch()}>
-            <RotateCw size={16} aria-hidden="true" /> تازه‌سازی
-          </button>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+            <GridLayoutBar
+              gridKey="orders"
+              canShare={writable}
+              columns={orderColumns}
+              hiddenColumns={hiddenColumns}
+              onToggleColumn={toggleCol}
+              onResetColumns={() => setHiddenColumns(new Set())}
+              currentLayout={{
+                visibleColumns: orderColumns.map((c) => c.key).filter((k) => !hiddenColumns.has(k)),
+              }}
+              onApplyLayout={(layout) => {
+                if (layout.visibleColumns) {
+                  const visible = new Set(layout.visibleColumns);
+                  setHiddenColumns(
+                    new Set(orderColumns.map((c) => c.key).filter((k) => !visible.has(k))),
+                  );
+                }
+              }}
+            />
+            <button
+              type="button"
+              disabled={orders.isFetching}
+              onClick={() => void orders.refetch()}
+            >
+              <RotateCw size={16} aria-hidden="true" /> تازه‌سازی
+            </button>
+          </div>
         </header>
         <form
           className="sales-queue-filters sales-search"
@@ -260,17 +303,19 @@ export default function OrdersPage({
               <AdminTable aria-label="فهرست سفارش‌ها" searchable={false}>
                 <thead>
                   <tr>
-                    <th>شماره</th>
-                    <th>وضعیت</th>
-                    <th>تاریخ ثبت</th>
-                    <th>مهلت پرداخت</th>
-                    <th>تعداد</th>
-                    <th>مبلغ نهایی</th>
-                    {dynamicTableFields.map((field) => (
-                      <th key={field.id} data-sortable={false}>
-                        {field.labelFa}
-                      </th>
-                    ))}
+                    {showCol('reference') && <th>شماره</th>}
+                    {showCol('state') && <th>وضعیت</th>}
+                    {showCol('createdAt') && <th>تاریخ ثبت</th>}
+                    {showCol('expiresAt') && <th>مهلت پرداخت</th>}
+                    {showCol('itemCount') && <th>تعداد</th>}
+                    {showCol('payableTotalRial') && <th>مبلغ نهایی</th>}
+                    {dynamic.tableFields
+                      .filter((f) => showCol(`dyn_${f.fieldKey}`))
+                      .map((field) => (
+                        <th key={field.id} data-sortable={false}>
+                          {field.labelFa}
+                        </th>
+                      ))}
                     {(writable || dynamic.hasDynamicFields) && <th>عملیات</th>}
                   </tr>
                 </thead>
@@ -279,34 +324,46 @@ export default function OrdersPage({
                     const current = o.state;
                     return (
                       <tr key={o.id}>
-                        <td>
-                          <bdi>{o.reference}</bdi>
-                        </td>
-                        <td>
-                          <OrderStateBadge state={current} />
-                        </td>
-                        <td data-sort-value={o.createdAt}>{date(o.createdAt)}</td>
-                        <td
-                          data-sort-value={
-                            current === 'AwaitingPayment' || current === 'Expired'
-                              ? o.expiresAt
-                              : ''
-                          }
-                        >
-                          {current === 'AwaitingPayment' || current === 'Expired'
-                            ? date(o.expiresAt)
-                            : '—'}
-                        </td>
-                        <td>{o.itemCount.toLocaleString('fa-IR')}</td>
-                        <td data-sort-value={o.payableTotalRial}>{amount(o.payableTotalRial)}</td>
-                        {dynamicTableFields.map((field) => (
-                          <td key={field.id}>
-                            <DynamicFieldCell
-                              field={field}
-                              value={dynamic.valuesByRecord[o.id]?.[field.fieldKey]}
-                            />
+                        {showCol('reference') && (
+                          <td>
+                            <bdi>{o.reference}</bdi>
                           </td>
-                        ))}
+                        )}
+                        {showCol('state') && (
+                          <td>
+                            <OrderStateBadge state={current} />
+                          </td>
+                        )}
+                        {showCol('createdAt') && (
+                          <td data-sort-value={o.createdAt}>{date(o.createdAt)}</td>
+                        )}
+                        {showCol('expiresAt') && (
+                          <td
+                            data-sort-value={
+                              current === 'AwaitingPayment' || current === 'Expired'
+                                ? o.expiresAt
+                                : ''
+                            }
+                          >
+                            {current === 'AwaitingPayment' || current === 'Expired'
+                              ? date(o.expiresAt)
+                              : '—'}
+                          </td>
+                        )}
+                        {showCol('itemCount') && <td>{o.itemCount.toLocaleString('fa-IR')}</td>}
+                        {showCol('payableTotalRial') && (
+                          <td data-sort-value={o.payableTotalRial}>{amount(o.payableTotalRial)}</td>
+                        )}
+                        {dynamic.tableFields
+                          .filter((f) => showCol(`dyn_${f.fieldKey}`))
+                          .map((field) => (
+                            <td key={field.id}>
+                              <DynamicFieldCell
+                                field={field}
+                                value={dynamic.valuesByRecord[o.id]?.[field.fieldKey]}
+                              />
+                            </td>
+                          ))}
                         {(writable || dynamic.hasDynamicFields) && (
                           <td>
                             <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>

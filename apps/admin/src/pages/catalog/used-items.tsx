@@ -1,11 +1,17 @@
 import { dateFieldValue } from '../../utils/persian-date-contract';
 import { PersianDateField } from '../../components/forms/persian-date-field';
 import { AdminFilterForm } from '../../components/filters/admin-filters';
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, save, ApiError } from '../../api/api';
 import { Busy, ErrorBox, Field } from '../../components/ui';
 import { AdminTable } from '../../components/tables/admin-table';
+import { DynamicFieldCell } from '../../components/forms/dynamic-fields-form';
+import {
+  GridLayoutBar,
+  type GridLayoutColumnOption,
+} from '../../components/tables/grid-layout-bar';
+import { useDynamicEntityWorkspace } from '../../hooks/use-dynamic-entity-workspace';
 import { ImageEditor } from '../../features/media/media';
 import { useCmsImageUploads } from '../../features/content/cms-image-uploads';
 import {
@@ -26,7 +32,7 @@ import Dialog from '@mui/material/Dialog';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import IconButton from '@mui/material/IconButton';
-import { X } from 'lucide-react';
+import { SlidersHorizontal, X } from 'lucide-react';
 type Command = { id: string; input: ReturnType<typeof usedInput.parse> };
 const names = {
   unknown: 'نامشخص',
@@ -57,8 +63,10 @@ export function UsedItemsPage({
   viewerId,
   onProducts,
   onInventory,
+  appearanceWritable = false,
 }: {
   writable: boolean;
+  appearanceWritable?: boolean;
   viewerId: string;
   onProducts: () => void;
   onInventory?: () => void;
@@ -71,36 +79,27 @@ export function UsedItemsPage({
     [saved, setSaved] = useState(false);
   const client = useQueryClient();
   const siteQuery = useQuery({
-    queryKey: ['admin', 'content', 'site', 'fa'],
-    queryFn: async () =>
-      api<{ key: string; locale: string; draftJson: string; publishedJson: string; version: string }>(
-        '/admin/content/site/fa',
-      ),
+    queryKey: ['admin', 'used-visibility'],
+    enabled: appearanceWritable,
+    queryFn: ({ signal }) =>
+      api<{ version: string; enabled: boolean }>('/admin/content/used-visibility', { signal }),
   });
-  const siteDraft = useMemo(() => {
-    if (!siteQuery.data?.draftJson) return null;
-    try {
-      return JSON.parse(siteQuery.data.draftJson);
-    } catch {
-      return null;
-    }
-  }, [siteQuery.data]);
-  const showUsedInStore = siteDraft?.appearance?.showUsedProducts !== false;
+  const showUsedInStore = siteQuery.data?.enabled;
   const [togglePending, setTogglePending] = useState(false);
+  const [visibilityError, setVisibilityError] = useState<unknown>();
+  const [hiddenColumns, setHiddenColumns] = useState<Set<string>>(() => new Set());
   async function toggleStoreVisibility() {
-    if (!siteQuery.data || !siteDraft || togglePending || !writable) return;
+    if (!siteQuery.data || togglePending || !appearanceWritable) return;
     setTogglePending(true);
+    setVisibilityError(undefined);
     try {
-      const nextAppearance = { ...(siteDraft.appearance ?? {}), showUsedProducts: !showUsedInStore };
-      const nextContent = { ...siteDraft, appearance: nextAppearance };
-      await api('/admin/content/site/fa', {
+      await api('/admin/content/used-visibility', {
         method: 'PUT',
-        body: JSON.stringify({ content: nextContent, version: siteQuery.data.version }),
+        body: JSON.stringify({ enabled: !siteQuery.data.enabled, version: siteQuery.data.version }),
       });
-      await api('/admin/content/publish/site/fa', { method: 'POST' }).catch(() => {});
       await client.invalidateQueries({ queryKey: ['admin'] });
-    } catch {
-      /* preserved */
+    } catch (error) {
+      setVisibilityError(error);
     } finally {
       setTogglePending(false);
     }
@@ -129,6 +128,26 @@ export function UsedItemsPage({
       return value;
     },
   });
+  const usedItems = list.data?.items ?? [];
+  const getUsedId = useCallback((item: (typeof usedItems)[number]) => item.variantId, []);
+  const dynamic = useDynamicEntityWorkspace('used_item', usedItems, getUsedId, { writable });
+  const usedColumns = useMemo<GridLayoutColumnOption[]>(
+    () => [
+      { key: 'variant', label: 'تنوع' },
+      { key: 'sku', label: 'SKU' },
+      ...dynamic.tableFields.map((f) => ({ key: `dyn_${f.fieldKey}`, label: f.labelFa })),
+    ],
+    [dynamic.tableFields],
+  );
+  const showCol = (key: string) => !hiddenColumns.has(key);
+  const toggleCol = (key: string) =>
+    setHiddenColumns((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  const visibleUsedColumnCount = usedColumns.filter((c) => showCol(c.key)).length;
   return (
     <section className="panel used-workspace">
       <div className="section-heading">
@@ -147,41 +166,48 @@ export function UsedItemsPage({
           )}
         </div>
       </div>
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '12px 16px',
-          background: showUsedInStore ? 'rgba(76, 175, 80, 0.08)' : 'rgba(244, 67, 54, 0.08)',
-          border: `1px solid ${showUsedInStore ? 'rgba(76, 175, 80, 0.3)' : 'rgba(244, 67, 54, 0.3)'}`,
-          borderRadius: '8px',
-          margin: '12px 0',
-          flexWrap: 'wrap',
-          gap: '10px',
-        }}
-      >
-        <div>
-          <strong>نمایش کالاهای کارکرده در فروشگاه: </strong>
-          <span>
-            {showUsedInStore
-              ? 'فعال (کالاهای کارکرده در فروشگاه و فیلترهای سایت نمایش داده می‌شوند)'
-              : 'مخفی (کالاهای کارکرده از فروشگاه برداشته شده و در دسترس مشتریان نیست)'}
-          </span>
-        </div>
-        <button
-          type="button"
-          className={showUsedInStore ? undefined : 'primary'}
-          disabled={togglePending || !writable || siteQuery.isPending}
-          onClick={toggleStoreVisibility}
+      {appearanceWritable && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '12px 16px',
+            background: 'var(--surface-soft)',
+            border: '1px solid var(--border)',
+            borderRadius: '8px',
+            margin: '12px 0',
+            flexWrap: 'wrap',
+            gap: '10px',
+          }}
         >
-          {togglePending
-            ? 'در حال تغییر…'
-            : showUsedInStore
-              ? 'مخفی کردن از فروشگاه'
-              : 'فعال‌سازی نمایش در فروشگاه'}
-        </button>
-      </div>
+          <div>
+            <strong>نمایش کالاهای کارکرده در فروشگاه: </strong>
+            <span>
+              {showUsedInStore === undefined
+                ? 'در حال دریافت وضعیت منتشرشده…'
+                : showUsedInStore
+                  ? 'فعال (کالاهای کارکرده در فروشگاه و فیلترهای سایت نمایش داده می‌شوند)'
+                  : 'مخفی (کالاهای کارکرده از فروشگاه برداشته شده و در دسترس مشتریان نیست)'}
+            </span>
+          </div>
+          <button
+            type="button"
+            className={showUsedInStore ? undefined : 'primary'}
+            disabled={
+              togglePending || !appearanceWritable || !siteQuery.data || siteQuery.isFetching
+            }
+            onClick={toggleStoreVisibility}
+          >
+            {togglePending
+              ? 'در حال تغییر…'
+              : showUsedInStore
+                ? 'مخفی کردن از فروشگاه'
+                : 'فعال‌سازی نمایش در فروشگاه'}
+          </button>
+        </div>
+      )}
+      <ErrorBox error={visibilityError || siteQuery.error} />
       <details className="notice">
         <summary>راهنمای ثبت تا فروش</summary>
         <ol>
@@ -236,6 +262,25 @@ export function UsedItemsPage({
             <button type="button" onClick={() => void list.refetch()} disabled={list.isFetching}>
               تازه‌سازی
             </button>
+            <GridLayoutBar
+              gridKey="used-items"
+              canShare={writable}
+              columns={usedColumns}
+              hiddenColumns={hiddenColumns}
+              onToggleColumn={toggleCol}
+              onResetColumns={() => setHiddenColumns(new Set())}
+              currentLayout={{
+                visibleColumns: usedColumns.map((c) => c.key).filter((k) => !hiddenColumns.has(k)),
+              }}
+              onApplyLayout={(layout) => {
+                if (layout.visibleColumns) {
+                  const visible = new Set(layout.visibleColumns);
+                  setHiddenColumns(
+                    new Set(usedColumns.map((c) => c.key).filter((k) => !visible.has(k))),
+                  );
+                }
+              }}
+            />
           </>
         }
         applied={query ? ['جست‌وجو: ' + query] : []}
@@ -255,42 +300,79 @@ export function UsedItemsPage({
               <AdminTable>
                 <thead>
                   <tr>
-                    <th scope="col">تنوع</th>
-                    <th scope="col">SKU</th>
+                    {showCol('variant') && <th scope="col">تنوع</th>}
+                    {showCol('sku') && <th scope="col">SKU</th>}
+                    {dynamic.tableFields
+                      .filter((f) => showCol(`dyn_${f.fieldKey}`))
+                      .map((field) => (
+                        <th key={field.id} scope="col" data-sortable={false}>
+                          {field.labelFa}
+                        </th>
+                      ))}
                     <th scope="col">عملیات</th>
                   </tr>
                 </thead>
                 <tbody>
                   {list.data.items.map((item) => (
                     <tr key={item.variantId}>
+                      {showCol('variant') && (
+                        <td>
+                          <strong>{item.productNameFa ?? item.labelFa}</strong>
+                          {item.productNameFa && <small>{item.labelFa}</small>}
+                        </td>
+                      )}
+                      {showCol('sku') && (
+                        <td>
+                          <bdi>{item.sku}</bdi>
+                        </td>
+                      )}
+                      {dynamic.tableFields
+                        .filter((f) => showCol(`dyn_${f.fieldKey}`))
+                        .map((field) => (
+                          <td key={field.id}>
+                            <DynamicFieldCell
+                              field={field}
+                              value={dynamic.valuesByRecord[item.variantId]?.[field.fieldKey]}
+                            />
+                          </td>
+                        ))}
                       <td>
-                        <strong>{item.productNameFa ?? item.labelFa}</strong>
-                        {item.productNameFa && <small>{item.labelFa}</small>}
-                      </td>
-                      <td>
-                        <bdi>{item.sku}</bdi>
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          aria-pressed={selected === item.variantId}
-                          onClick={() => {
-                            setSelected(item.variantId);
-                            setSaved(false);
-                          }}
-                        >
-                          {reported ? 'باز کردن گزارش' : 'شروع بازرسی'}
-                        </button>
+                        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            aria-pressed={selected === item.variantId}
+                            onClick={() => {
+                              setSelected(item.variantId);
+                              setSaved(false);
+                            }}
+                          >
+                            {reported ? 'باز کردن گزارش' : 'شروع بازرسی'}
+                          </button>
+                          {(writable || dynamic.hasDynamicFields) && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                dynamic.openDynamicDrawer(
+                                  item,
+                                  item.productNameFa ?? item.labelFa ?? item.sku,
+                                )
+                              }
+                            >
+                              <SlidersHorizontal size={14} aria-hidden="true" /> فیلدهای پویا
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
                   {!list.data.items.length && (
                     <tr>
-                      <td colSpan={3}>دستگاهی با این وضعیت پیدا نشد.</td>
+                      <td colSpan={visibleUsedColumnCount + 1}>دستگاهی با این وضعیت پیدا نشد.</td>
                     </tr>
                   )}
                 </tbody>
               </AdminTable>
+              {dynamic.drawerElement}
             </div>
           )}
           {list.data?.hasMore && (
@@ -316,7 +398,10 @@ export function UsedItemsPage({
           aria-labelledby="used-inspection-title"
           onClose={() => setSelected('')}
         >
-          <DialogTitle id="used-inspection-title" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <DialogTitle
+            id="used-inspection-title"
+            sx={{ display: 'flex', alignItems: 'center', gap: 1 }}
+          >
             گزارش سلامت دستگاه
             <span style={{ flex: 1 }} />
             <IconButton aria-label="بستن گزارش" onClick={() => setSelected('')}>
@@ -371,7 +456,7 @@ function InspectionEditor({
   const [submitted, setSubmitted] = useState(false);
   const [customKey, setCustomKey] = useState('');
   const [customVal, setCustomVal] = useState('');
-  const [videoUrl, setVideoUrl] = useState('');
+  const [videoUrl, setVideoUrl] = useState(facts.videoUrl ?? '');
 
   const updatePercent = (val: string) => {
     setPercent(val);
@@ -384,20 +469,14 @@ function InspectionEditor({
   const addFactToNotes = (title: string, val: string) => {
     if (!title.trim() || !val.trim()) return;
     const entry = `• ${title.trim()}: ${val.trim()}`;
+    if ((facts.notesFa + '\n' + entry).length > 2000) {
+      setError(new Error('یادداشت گزارش حداکثر ۲۰۰۰ نویسه است.'));
+      return;
+    }
     editFacts((old) => ({
       ...old,
       notesFa: old.notesFa ? `${old.notesFa}\n${entry}` : entry,
     }));
-  };
-
-  const addVideoToReport = () => {
-    if (!videoUrl.trim()) return;
-    const entry = `ویدیوی بررسی دستگاه: ${videoUrl.trim()}`;
-    editFacts((old) => ({
-      ...old,
-      notesFa: old.notesFa ? `${old.notesFa}\n${entry}` : entry,
-    }));
-    setVideoUrl('');
   };
 
   const batteryInvalid =
@@ -480,6 +559,7 @@ function InspectionEditor({
         variantVersion: detail.variantVersion,
         inspection: {
           ...facts,
+          ...(videoUrl.trim() ? { videoUrl: videoUrl.trim() } : { videoUrl: undefined }),
           ...(photos ? { photos } : {}),
           inspectionId: crypto.randomUUID().replaceAll('-', ''),
           inspectedAt: inspectedTime.toISOString(),
@@ -521,10 +601,9 @@ function InspectionEditor({
         <bdi>{detail.sku}</bdi>
       </h3>
       <p className="notice">
-        هر ثبت، یک نسخهٔ مستقل و غیرقابل‌ویرایش از گزارش همین SKU می‌سازد. برای افزودن مشخصات
-        سلامت اختصاصی (برای نمونه سلامت گرافیک، وضعیت Face ID یا شمار چرخهٔ باتری)، ویژگیِ نوع‌دار
-        را برای دستهٔ کالا تعریف کنید؛ مقدار آن روی همان SKU ثبت و کنار مشخصات کالا نمایش داده
-        می‌شود.
+        هر ثبت، یک نسخهٔ مستقل و غیرقابل‌ویرایش از گزارش همین SKU می‌سازد. برای افزودن مشخصات سلامت
+        اختصاصی (برای نمونه سلامت گرافیک، وضعیت Face ID یا شمار چرخهٔ باتری)، ویژگیِ نوع‌دار را برای
+        دستهٔ کالا تعریف کنید؛ مقدار آن روی همان SKU ثبت و کنار مشخصات کالا نمایش داده می‌شود.
       </p>
       <UsedConditionReport condition={detail.inspection ?? undefined} mediaPrefix="/api" />
       <ErrorBox error={error} />
@@ -623,10 +702,22 @@ function InspectionEditor({
           {select('repairState', 'سابقهٔ تعمیر', ['unknown', 'noKnownRepair', 'repaired'])}
         </div>
 
-        <div style={{ margin: '16px 0', padding: '14px', background: 'var(--surface-soft)', borderRadius: '8px', border: '1px solid var(--border)', color: 'var(--foreground)' }}>
-          <h4 style={{ margin: '0 0 8px 0', fontSize: '0.95rem' }}>بررسی‌های تکمیلی و فیلدهای سفارشی دستگاه</h4>
+        <div
+          style={{
+            margin: '16px 0',
+            padding: '14px',
+            background: 'var(--surface-soft)',
+            borderRadius: '8px',
+            border: '1px solid var(--border)',
+            color: 'var(--foreground)',
+          }}
+        >
+          <h4 style={{ margin: '0 0 8px 0', fontSize: '0.95rem' }}>
+            بررسی‌های تکمیلی و فیلدهای سفارشی دستگاه
+          </h4>
           <p style={{ margin: '0 0 10px 0', fontSize: '0.85rem', color: 'var(--muted)' }}>
-            روی هر مورد کلیک کنید یا فیلد دلخواه خود (سلامت گرافیک، Face ID و...) را با مقدار ثبت نمایید:
+            روی هر مورد کلیک کنید یا فیلد دلخواه خود (سلامت گرافیک، Face ID و...) را با مقدار ثبت
+            نمایید:
           </p>
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px' }}>
             {[
@@ -674,8 +765,19 @@ function InspectionEditor({
           </div>
         </div>
 
-        <div style={{ margin: '16px 0', padding: '14px', background: 'var(--surface-soft)', borderRadius: '8px', border: '1px solid var(--border)', color: 'var(--foreground)' }}>
-          <h4 style={{ margin: '0 0 8px 0', fontSize: '0.95rem' }}>ویدیوی بررسی و سلامت دستگاه (MP4 یا WebM)</h4>
+        <div
+          style={{
+            margin: '16px 0',
+            padding: '14px',
+            background: 'var(--surface-soft)',
+            borderRadius: '8px',
+            border: '1px solid var(--border)',
+            color: 'var(--foreground)',
+          }}
+        >
+          <h4 style={{ margin: '0 0 8px 0', fontSize: '0.95rem' }}>
+            ویدیوی بررسی و سلامت دستگاه (MP4 یا WebM)
+          </h4>
           <p style={{ margin: '0 0 10px 0', fontSize: '0.85rem', color: 'var(--muted)' }}>
             نشانی مستقیم فایل ویدیوی تست این دستگاه (یا ویدیو از بخش رسانه‌ها):
           </p>
@@ -684,15 +786,12 @@ function InspectionEditor({
               style={{ flex: 2, minWidth: '220px' }}
               dir="ltr"
               placeholder="مثال: https://.../video.mp4 یا /media/videos/..."
+              aria-label="نشانی ویدیوی بررسی دستگاه"
               value={videoUrl}
               onChange={(e) => setVideoUrl(e.target.value)}
             />
-            <button
-              type="button"
-              disabled={!videoUrl.trim()}
-              onClick={addVideoToReport}
-            >
-              ثبت ویدیو در گزارش
+            <button type="button" disabled={!videoUrl.trim()} onClick={() => setVideoUrl('')}>
+              پاک کردن ویدیو
             </button>
           </div>
         </div>
@@ -731,8 +830,8 @@ function InspectionEditor({
           نسخهٔ تازه، عکس‌های ثبت‌شده در سفارش یا گزارش قبلی را تغییر نمی‌دهد.
         </p>
         <p className="notice">
-          برای ویدیوی همین دستگاه، از ویرایش کالا و بخش «ویدیوهای محصول» استفاده کنید و ویدیو را
-          به همین SKU وصل کنید. فقط MP4 یا WebM آماده و بررسی‌شده نمایش عمومی می‌گیرد.
+          برای ویدیوی همین دستگاه، از ویرایش کالا و بخش «ویدیوهای محصول» استفاده کنید و ویدیو را به
+          همین SKU وصل کنید. فقط MP4 یا WebM آماده و بررسی‌شده نمایش عمومی می‌گیرد.
         </p>
         <ImageEditor
           label="عکس‌های عمومی همین دستگاه"

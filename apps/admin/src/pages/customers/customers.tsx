@@ -13,6 +13,10 @@ import {
   X,
 } from 'lucide-react';
 import { DynamicFieldCell } from '../../components/forms/dynamic-fields-form';
+import {
+  GridLayoutBar,
+  type GridLayoutColumnOption,
+} from '../../components/tables/grid-layout-bar';
 import { useDynamicEntityWorkspace } from '../../hooks/use-dynamic-entity-workspace';
 import { api } from '../../api/api';
 import { Busy, ErrorBox, Field, Modal } from '../../components/ui';
@@ -91,13 +95,26 @@ export function CustomersPage({ viewerId }: { viewerId: string }) {
     [],
   );
   const dynamic = useDynamicEntityWorkspace('customer', customerItems, getCustomerId);
-  const dynamicTableFields = useMemo(
-    () =>
-      dynamic.fields
-        .filter((f) => f.isActive && f.showInTable)
-        .sort((a, b) => a.sortOrder - b.sortOrder),
-    [dynamic.fields],
+  const [hiddenColumns, setHiddenColumns] = useState<Set<string>>(() => new Set());
+  const customerColumns = useMemo<GridLayoutColumnOption[]>(
+    () => [
+      { key: 'identity', label: 'مشتری' },
+      { key: 'status', label: 'وضعیت حساب' },
+      ...(list.data?.canReadOrders ? [{ key: 'orders', label: 'خرید و سفارش' }] : []),
+      ...(list.data?.canReadSupport ? [{ key: 'support', label: 'پشتیبانی' }] : []),
+      { key: 'createdAt', label: 'عضویت' },
+      ...dynamic.tableFields.map((f) => ({ key: `dyn_${f.fieldKey}`, label: f.labelFa })),
+    ],
+    [dynamic.tableFields, list.data?.canReadOrders, list.data?.canReadSupport],
   );
+  const showCol = (key: string) => !hiddenColumns.has(key);
+  const toggleCol = (key: string) =>
+    setHiddenColumns((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
 
   return (
     <section className="panel customer-directory">
@@ -111,15 +128,37 @@ export function CustomersPage({ viewerId }: { viewerId: string }) {
             <p>حساب مشتری را پیدا کنید و خریدها و درخواست‌های پشتیبانی او را ببینید.</p>
           </div>
         </div>
-        <button
-          type="button"
-          className="customer-directory-button"
-          onClick={() => void list.refetch()}
-          disabled={list.isFetching}
-        >
-          <RefreshCw size={16} aria-hidden="true" />
-          تازه‌سازی
-        </button>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          <GridLayoutBar
+            gridKey="customers"
+            columns={customerColumns}
+            hiddenColumns={hiddenColumns}
+            onToggleColumn={toggleCol}
+            onResetColumns={() => setHiddenColumns(new Set())}
+            currentLayout={{
+              visibleColumns: customerColumns
+                .map((c) => c.key)
+                .filter((k) => !hiddenColumns.has(k)),
+            }}
+            onApplyLayout={(layout) => {
+              if (layout.visibleColumns) {
+                const visible = new Set(layout.visibleColumns);
+                setHiddenColumns(
+                  new Set(customerColumns.map((c) => c.key).filter((k) => !visible.has(k))),
+                );
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="customer-directory-button"
+            onClick={() => void list.refetch()}
+            disabled={list.isFetching}
+          >
+            <RefreshCw size={16} aria-hidden="true" />
+            تازه‌سازی
+          </button>
+        </div>
       </header>
 
       <div className="customer-directory-controls">
@@ -214,30 +253,38 @@ export function CustomersPage({ viewerId }: { viewerId: string }) {
             <caption className="sr-only">فهرست حساب‌های مشتریان فروشگاه</caption>
             <thead role="rowgroup">
               <tr role="row">
-                <th role="columnheader" scope="col">
-                  مشتری
-                </th>
-                <th role="columnheader" scope="col">
-                  وضعیت حساب
-                </th>
-                {list.data.canReadOrders && (
+                {showCol('identity') && (
+                  <th role="columnheader" scope="col">
+                    مشتری
+                  </th>
+                )}
+                {showCol('status') && (
+                  <th role="columnheader" scope="col">
+                    وضعیت حساب
+                  </th>
+                )}
+                {list.data.canReadOrders && showCol('orders') && (
                   <th role="columnheader" scope="col">
                     خرید و سفارش
                   </th>
                 )}
-                {list.data.canReadSupport && (
+                {list.data.canReadSupport && showCol('support') && (
                   <th role="columnheader" scope="col">
                     پشتیبانی
                   </th>
                 )}
-                <th role="columnheader" scope="col">
-                  عضویت
-                </th>
-                {dynamicTableFields.map((field) => (
-                  <th key={field.id} role="columnheader" scope="col">
-                    {field.labelFa}
+                {showCol('createdAt') && (
+                  <th role="columnheader" scope="col">
+                    عضویت
                   </th>
-                ))}
+                )}
+                {dynamic.tableFields
+                  .filter((f) => showCol(`dyn_${f.fieldKey}`))
+                  .map((field) => (
+                    <th key={field.id} role="columnheader" scope="col">
+                      {field.labelFa}
+                    </th>
+                  ))}
                 <th role="columnheader" scope="col">
                   پرونده
                 </th>
@@ -248,26 +295,30 @@ export function CustomersPage({ viewerId }: { viewerId: string }) {
                 const name = account.displayName || account.userName;
                 return (
                   <tr key={account.id} role="row">
-                    <td role="cell" className="customer-directory-cell-identity">
-                      <div className="customer-directory-identity">
-                        <span className="customer-directory-avatar" aria-hidden="true">
-                          {Array.from(name.trim())[0] || <ContactRound size={20} />}
-                        </span>
-                        <div className="customer-directory-text">
-                          <strong dir="auto">{name}</strong>
-                          <small>
-                            <bdi>{account.userName}</bdi>
-                            {account.isStaff && <span>همکار</span>}
-                          </small>
+                    {showCol('identity') && (
+                      <td role="cell" className="customer-directory-cell-identity">
+                        <div className="customer-directory-identity">
+                          <span className="customer-directory-avatar" aria-hidden="true">
+                            {Array.from(name.trim())[0] || <ContactRound size={20} />}
+                          </span>
+                          <div className="customer-directory-text">
+                            <strong dir="auto">{name}</strong>
+                            <small>
+                              <bdi>{account.userName}</bdi>
+                              {account.isStaff && <span>همکار</span>}
+                            </small>
+                          </div>
                         </div>
-                      </div>
-                    </td>
-                    <td role="cell" className="customer-directory-cell-status">
-                      <span className="customer-directory-state" data-active={account.isActive}>
-                        {account.isActive ? 'فعال' : 'غیرفعال'}
-                      </span>
-                    </td>
-                    {orders && (
+                      </td>
+                    )}
+                    {showCol('status') && (
+                      <td role="cell" className="customer-directory-cell-status">
+                        <span className="customer-directory-state" data-active={account.isActive}>
+                          {account.isActive ? 'فعال' : 'غیرفعال'}
+                        </span>
+                      </td>
+                    )}
+                    {orders && showCol('orders') && (
                       <td role="cell" className="customer-directory-cell-orders">
                         <button
                           type="button"
@@ -283,7 +334,7 @@ export function CustomersPage({ viewerId }: { viewerId: string }) {
                         </button>
                       </td>
                     )}
-                    {support && (
+                    {support && showCol('support') && (
                       <td role="cell" className="customer-directory-cell-tickets">
                         <button
                           type="button"
@@ -301,20 +352,24 @@ export function CustomersPage({ viewerId }: { viewerId: string }) {
                         </button>
                       </td>
                     )}
-                    <td role="cell" className="customer-directory-cell-date">
-                      <span aria-hidden="true">عضویت</span>
-                      <time dateTime={account.createdAt}>
-                        {joinDate.format(new Date(account.createdAt))}
-                      </time>
-                    </td>
-                    {dynamicTableFields.map((field) => (
-                      <td key={field.id} role="cell">
-                        <DynamicFieldCell
-                          field={field}
-                          value={dynamic.valuesByRecord[account.id]?.[field.fieldKey]}
-                        />
+                    {showCol('createdAt') && (
+                      <td role="cell" className="customer-directory-cell-date">
+                        <span aria-hidden="true">عضویت</span>
+                        <time dateTime={account.createdAt}>
+                          {joinDate.format(new Date(account.createdAt))}
+                        </time>
                       </td>
-                    ))}
+                    )}
+                    {dynamic.tableFields
+                      .filter((f) => showCol(`dyn_${f.fieldKey}`))
+                      .map((field) => (
+                        <td key={field.id} role="cell">
+                          <DynamicFieldCell
+                            field={field}
+                            value={dynamic.valuesByRecord[account.id]?.[field.fieldKey]}
+                          />
+                        </td>
+                      ))}
                     <td role="cell" className="customer-directory-cell-action">
                       <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
                         <button

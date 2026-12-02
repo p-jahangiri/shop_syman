@@ -21,11 +21,22 @@ import {
 } from '../components/forms/dynamic-fields-form';
 import type { WorkspaceColumn } from '../components/tables/workspace-data-table';
 
+function parseDefaultValue(json: string | null | undefined): unknown {
+  if (!json) return undefined;
+  try {
+    return JSON.parse(json);
+  } catch {
+    return json;
+  }
+}
+
 export function useDynamicEntityWorkspace<Row>(
   entityKey: DynamicEntityKey,
   rows: readonly Row[],
   getRowId: (row: Row) => string,
+  options?: { writable?: boolean },
 ) {
+  const writable = options?.writable ?? true;
   const [fields, setFields] = useState<DynamicFieldDefinition[]>([]);
   const [valuesByRecord, setValuesByRecord] = useState<Record<string, Record<string, unknown>>>({});
   const [drawerTarget, setDrawerTarget] = useState<{ id: string; title: string } | null>(null);
@@ -64,42 +75,53 @@ export function useDynamicEntityWorkspace<Row>(
     };
   }, [entityKey, fields.length, rowIdsKey]);
 
+  const tableFields = useMemo(
+    () =>
+      fields.filter((f) => f.isActive && f.showInTable).sort((a, b) => a.sortOrder - b.sortOrder),
+    [fields],
+  );
+
   const dynamicColumns = useMemo<WorkspaceColumn<Row, string>[]>(() => {
-    return fields
-      .filter((f) => f.isActive && f.showInTable)
-      .sort((a, b) => a.sortOrder - b.sortOrder)
-      .map((field) => ({
-        key: `dyn_${field.fieldKey}`,
-        label: field.labelFa,
-        type:
-          field.fieldType === 'money_rial'
-            ? 'money'
-            : field.fieldType === 'number'
-              ? 'number'
-              : 'custom',
-        sortable: false,
-        filter: 'none',
-        mobilePriority: 'hidden',
-        formatter: (row: Row) => {
-          const id = getRowId(row);
-          const value = valuesByRecord[id]?.[field.fieldKey];
-          return <DynamicFieldCell field={field} value={value} />;
-        },
-        tooltip: (row: Row) => {
-          const id = getRowId(row);
-          return formatDynamicFieldDisplay(field, valuesByRecord[id]?.[field.fieldKey]);
-        },
-      }));
-  }, [fields, valuesByRecord, getRowId]);
+    return tableFields.map((field) => ({
+      key: `dyn_${field.fieldKey}`,
+      label: field.labelFa,
+      type:
+        field.fieldType === 'money_rial'
+          ? 'money'
+          : field.fieldType === 'number'
+            ? 'number'
+            : 'custom',
+      sortable: false,
+      filter: 'none',
+      mobilePriority: 'hidden',
+      formatter: (row: Row) => {
+        const id = getRowId(row);
+        const value = valuesByRecord[id]?.[field.fieldKey];
+        return <DynamicFieldCell field={field} value={value} />;
+      },
+      tooltip: (row: Row) => {
+        const id = getRowId(row);
+        return formatDynamicFieldDisplay(field, valuesByRecord[id]?.[field.fieldKey]);
+      },
+    }));
+  }, [tableFields, valuesByRecord, getRowId]);
 
   const openDynamicDrawer = useCallback(
     (row: Row, title: string) => {
       const id = getRowId(row);
+      const existing = valuesByRecord[id] ?? {};
+      const next: Record<string, unknown> = { ...existing };
+      for (const field of fields) {
+        if (next[field.fieldKey] === undefined && field.defaultValueJson) {
+          const defVal = parseDefaultValue(field.defaultValueJson);
+          if (defVal !== undefined) next[field.fieldKey] = defVal;
+        }
+      }
       setDrawerTarget({ id, title });
-      setDraftValues({ ...(valuesByRecord[id] ?? {}) });
+      setDraftValues(next);
       setError(null);
     },
-    [getRowId, valuesByRecord],
+    [fields, getRowId, valuesByRecord],
   );
 
   const closeDynamicDrawer = useCallback(() => {
@@ -108,7 +130,7 @@ export function useDynamicEntityWorkspace<Row>(
   }, []);
 
   const handleSaveDrawer = useCallback(async () => {
-    if (!drawerTarget) return;
+    if (!drawerTarget || !writable) return;
     setSaving(true);
     setError(null);
     try {
@@ -120,7 +142,7 @@ export function useDynamicEntityWorkspace<Row>(
     } finally {
       setSaving(false);
     }
-  }, [drawerTarget, entityKey, draftValues]);
+  }, [drawerTarget, entityKey, draftValues, writable]);
 
   const drawerElement = (
     <Drawer
@@ -144,11 +166,12 @@ export function useDynamicEntityWorkspace<Row>(
               ) : null}
             </Box>
           </Stack>
-          <IconButton size="small" onClick={closeDynamicDrawer}>
+          <IconButton size="small" aria-label="بستن کشوی فیلدهای پویا" onClick={closeDynamicDrawer}>
             <X size={18} />
           </IconButton>
         </Stack>
 
+        {!writable ? <Alert severity="info">دسترسی شما برای این بخش فقط‌خواندنی است.</Alert> : null}
         {error ? <Alert severity="error">{error}</Alert> : null}
 
         <Box sx={{ flex: 1, overflowY: 'auto', pt: 0.5 }}>
@@ -156,7 +179,7 @@ export function useDynamicEntityWorkspace<Row>(
             fields={fields}
             values={draftValues}
             onChange={setDraftValues}
-            disabled={saving}
+            disabled={saving || !writable}
           />
         </Box>
 
@@ -173,14 +196,16 @@ export function useDynamicEntityWorkspace<Row>(
           <Button variant="outlined" onClick={closeDynamicDrawer} disabled={saving}>
             بستن
           </Button>
-          <Button
-            variant="contained"
-            startIcon={<Save size={16} />}
-            disabled={saving || fields.length === 0}
-            onClick={handleSaveDrawer}
-          >
-            {saving ? 'در حال ذخیره...' : 'ذخیره فیلدهای پویا'}
-          </Button>
+          {writable ? (
+            <Button
+              variant="contained"
+              startIcon={<Save size={16} />}
+              disabled={saving || fields.length === 0}
+              onClick={handleSaveDrawer}
+            >
+              {saving ? 'در حال ذخیره...' : 'ذخیره فیلدهای پویا'}
+            </Button>
+          ) : null}
         </Stack>
       </Stack>
     </Drawer>
@@ -188,6 +213,7 @@ export function useDynamicEntityWorkspace<Row>(
 
   return {
     fields,
+    tableFields,
     hasDynamicFields: fields.length > 0,
     valuesByRecord,
     dynamicColumns,

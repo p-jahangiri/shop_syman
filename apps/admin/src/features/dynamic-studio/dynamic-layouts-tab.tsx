@@ -22,6 +22,7 @@ const GRID_KEY_OPTIONS = [
   { key: 'orders', label: 'جدول سفارش‌ها' },
   { key: 'customers', label: 'جدول مشتریان' },
   { key: 'returns', label: 'جدول مرجوعی‌ها' },
+  { key: 'used-items', label: 'جدول کالای کارکرده' },
 ];
 
 export function DynamicLayoutsTab({
