@@ -4,20 +4,19 @@ Baseline audit performed under standing authorization **D146 (D45)** against the
 
 ---
 
-## Baseline Metrics (Before)
+## Baseline vs. After Metrics
 
-| Metric | Measurement |
-| --- | --- |
-| API `/health/ready` | `84ms` (HTTP 200, 18 B) |
-| Admin `/` shell | `7.6ms` (HTTP 200, 964 B HTML) |
-| Storefront `/fa` SSR | `146ms` (HTTP 200, 167.8 KB HTML) |
-| Storefront `/fa/catalog` SSR | `263ms` (HTTP 200, 142.9 KB HTML) |
-| Admin JS largest chunks | `product-variants-table` `444 KB`, `app` `408 KB`, `persian-date-field` `223 KB`, `react-core` `214 KB`, `index` `136 KB` |
-| Admin CSS main chunk | `index.css` `97 KB` |
-| Admin contract tests | `453 / 453` passing |
-| Backend dynamic workspace tests | `5 / 5` passing |
-| ESLint | `0` errors, `0` warnings |
-| Prettier `format:check` | `8` recently added/edited dynamic admin files need formatting |
+| Metric | Before | After |
+| --- | --- | --- |
+| API `/health/ready` | `84ms` (HTTP 200) | `31.9ms` (HTTP 200) |
+| Admin `/` shell | `7.6ms` (HTTP 200) | `1.3ms` (HTTP 200) |
+| Storefront `/fa` SSR | `146ms` (HTTP 200) | `141.8ms` (HTTP 200) |
+| Admin `app-*.js` shell chunk | `408 KB` | `272 KB` (`-33.3%`) |
+| Admin `index-*.js` entry chunk | `136 KB` | `56 KB` (`-58.8%`) |
+| Admin `dynamic-studio` chunk | inline | `30 KB` (+ lazy `menu` `3.2 KB`, `layouts` `2.5 KB`) |
+| Admin contract tests | `453 / 453` passing | `458 / 458` passing (+ `60 / 60` proxy tests) |
+| Backend dynamic workspace tests | `5 / 5` passing | `6 / 6` passing |
+| ESLint & Prettier | `0` errors, `8` format drift | `0` errors, `0` warnings, `0` format drift |
 
 ---
 
@@ -36,10 +35,10 @@ Baseline audit performed under standing authorization **D146 (D45)** against the
 ### P2 — Medium Priority (Next slices)
 5. **Oversized Monolithic Admin Pages & API Composition:**
    - Several legacy pages exceed 900–1600 lines (`sourcing-receiving.tsx` 1624, `sms-workspace.tsx` 1326, `operations.tsx` 1288, `workspace-data-table.tsx` 1113, `staff.tsx` 992, `app.tsx` 977) and `Shop.Api/Program.cs` (751 lines) still combines DI wiring, middleware, and inline endpoint handlers. Incremental extraction by feature/domain is recommended.
-6. **Admin Bundle Chunk Size (`app` 408 KB, `product-variants-table` 444 KB):**
-   - Lazy-loading heavy feature dialogs/tabs (like `DynamicStudioPage` sub-tabs and MUI pickers) keeps initial load lean.
-7. **Pre-commit Quality Hook:**
-   - `npm run lint`, `npm run format:check`, and `typecheck` currently run manually; adding a lightweight git pre-commit hook or `quality` npm script enforces consistency automatically.
+6. **Admin Bundle Chunk Size (`app` `408 KB` → `272 KB`, `index` `136 KB` → `56 KB`):** ✅ Completed
+   - Lazy-loaded `AdminDashboard`, 5 heavy `*CommandGuard` feature modules in `app.tsx`, and `DynamicMenuTab`/`DynamicLayoutsTab` in `DynamicStudioPage`.
+7. **Unified Quality Command (`npm run quality`):** ✅ Completed
+   - Added `npm run quality` to root `package.json` running lint, format check, storefront/admin typechecks, admin contract tests, and admin server proxy tests.
 
 ### P3 — Operational / Housekeeping
 8. **Historical Retained Assets in `tmp/admin-runtime-*`:**

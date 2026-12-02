@@ -1,6 +1,5 @@
 import { adminRmaJournal } from '@sayman/web-shared/lib/orders/rma-journal.ts';
 import { RmaCommandGuard } from '@sayman/web-shared/components/orders/rma-command-guard';
-import { AdminDashboard } from '../pages/dashboard/admin-dashboard';
 import type { HolooSource } from '../api/contracts/accounting/accounting-reconciliation-contract';
 import type { CmsWorkspaceSection } from '../features/content/cms-workspace-sections';
 import { navigation, type Page } from '../layout/admin-navigation';
@@ -19,8 +18,6 @@ import {
 import { orderParcelJournal } from '../state/orders/order-parcel-journal';
 import { orderDigitalJournal } from '../state/orders/order-digital-journal';
 import { DigitalCommandGuard } from '../features/orders/order-digital-guard';
-import { ParcelCommandGuard } from '../features/orders/order-parcels';
-import { CmsBlogPostCommandGuard } from '../features/content/cms-blog-posts';
 import { adminCmsBlogPostJournal } from '../state/content/admin-cms-blog-post-journal';
 import { adminCreditReminderPolicyJournal } from '../state/finance/admin-credit-reminder-policy-journal';
 import { adminCreditReminderJournal } from '../state/finance/admin-credit-reminder-journal';
@@ -29,10 +26,8 @@ import { adminReviewHoldPolicyJournal } from '../state/finance/admin-review-hold
 import { adminChequeApprovalJournal } from '../state/finance/admin-cheque-approval-journal';
 import { adminCreditUpfrontJournal } from '../state/finance/admin-credit-upfront-journal';
 import { adminCmsRedirectJournal } from '../state/content/admin-cms-redirect-journal';
-import { CmsRedirectCommandGuard } from '../features/content/cms-redirects';
 import { connectAdminLogoutSync } from '../auth/admin-logout-sync';
 import { adminCmsPageJournal } from '../state/content/admin-cms-page-journal';
-import { CmsPageCommandGuard } from '../features/content/cms-pages';
 import { adminChequeLedgerJournal } from '../state/finance/admin-cheque-ledger-journal';
 import { CreditScheduleCommandGuard } from '../features/finance/credit-schedule-command-guard';
 import { adminCreditScheduleJournal } from '../state/finance/admin-credit-schedule-journal';
@@ -40,7 +35,6 @@ import { adminCreditScopeJournal } from '@sayman/web-shared/lib/credit/credit-pu
 import { adminCreditReviewJournal } from '@sayman/web-shared/lib/credit/credit-review-journal.ts';
 import { adminCreditRequirementsJournal } from '../state/finance/credit-requirements-journal';
 import { adminTicketJournal } from '../state/support/ticket-journal';
-import { ShipmentCommandGuard } from '../features/orders/order-shipment';
 import {
   clearShipmentJournal,
   interruptShipmentCommand,
@@ -80,6 +74,36 @@ import {
 } from '../auth/admin-auth-boundary';
 import { SessionUnavailable } from '../auth/session-access';
 import { allowedAdminPage } from '../auth/admin-page-access';
+const AdminDashboard = lazy(() =>
+  import('../pages/dashboard/admin-dashboard').then((module) => ({
+    default: module.AdminDashboard,
+  })),
+);
+const ParcelCommandGuard = lazy(() =>
+  import('../features/orders/order-parcels').then((module) => ({
+    default: module.ParcelCommandGuard,
+  })),
+);
+const ShipmentCommandGuard = lazy(() =>
+  import('../features/orders/order-shipment').then((module) => ({
+    default: module.ShipmentCommandGuard,
+  })),
+);
+const CmsBlogPostCommandGuard = lazy(() =>
+  import('../features/content/cms-blog-posts').then((module) => ({
+    default: module.CmsBlogPostCommandGuard,
+  })),
+);
+const CmsRedirectCommandGuard = lazy(() =>
+  import('../features/content/cms-redirects').then((module) => ({
+    default: module.CmsRedirectCommandGuard,
+  })),
+);
+const CmsPageCommandGuard = lazy(() =>
+  import('../features/content/cms-pages').then((module) => ({
+    default: module.CmsPageCommandGuard,
+  })),
+);
 const ReturnsPage = lazy(() => import('../pages/orders/returns'));
 const AuditPage = lazy(() => import('../pages/audit/audit'));
 const SourcingReceivingPage = lazy(() =>
@@ -670,36 +694,38 @@ export function App() {
   const current = navigation.find((n) => n.id === visiblePage)!;
   return (
     <div className={compact ? 'app admin-shell admin-shell-compact' : 'app admin-shell'}>
-      {can('cms.read') && (
-        <CmsRedirectCommandGuard viewerId={session.user.id} onOpen={() => openCms('redirects')} />
-      )}
-      {canReadEditorial && (
-        <CmsBlogPostCommandGuard viewerId={session.user.id} onOpen={() => openCms('articles')} />
-      )}
-      {canReadEditorial && (
-        <CmsPageCommandGuard viewerId={session.user.id} onOpen={() => openCms('pages')} />
-      )}
-      {visiblePage !== 'credit-schedules' && can('finance.read') && (
-        <CreditScheduleCommandGuard
-          viewerId={session.user.id}
-          onOpen={() => setPage('credit-schedules')}
+      <Suspense fallback={null}>
+        {can('cms.read') && (
+          <CmsRedirectCommandGuard viewerId={session.user.id} onOpen={() => openCms('redirects')} />
+        )}
+        {canReadEditorial && (
+          <CmsBlogPostCommandGuard viewerId={session.user.id} onOpen={() => openCms('articles')} />
+        )}
+        {canReadEditorial && (
+          <CmsPageCommandGuard viewerId={session.user.id} onOpen={() => openCms('pages')} />
+        )}
+        {visiblePage !== 'credit-schedules' && can('finance.read') && (
+          <CreditScheduleCommandGuard
+            viewerId={session.user.id}
+            onOpen={() => setPage('credit-schedules')}
+          />
+        )}
+        <RmaCommandGuard
+          journal={adminRmaJournal}
+          actor={session.user.id}
+          unverified={!can('sales.read')}
+          onOpen={can('sales.read') ? () => setPage('returns') : undefined}
         />
-      )}
-      <RmaCommandGuard
-        journal={adminRmaJournal}
-        actor={session.user.id}
-        unverified={!can('sales.read')}
-        onOpen={can('sales.read') ? () => setPage('returns') : undefined}
-      />
-      <ShipmentCommandGuard viewerId={session.user.id} />
-      <DigitalCommandGuard
-        viewerId={session.user.id}
-        onOpen={can('sales.read') && can('inventory.read') ? () => setPage('orders') : undefined}
-      />
-      <ParcelCommandGuard
-        viewerId={session.user.id}
-        writable={can('sales.write') && can('inventory.write')}
-      />
+        <ShipmentCommandGuard viewerId={session.user.id} />
+        <DigitalCommandGuard
+          viewerId={session.user.id}
+          onOpen={can('sales.read') && can('inventory.read') ? () => setPage('orders') : undefined}
+        />
+        <ParcelCommandGuard
+          viewerId={session.user.id}
+          writable={can('sales.write') && can('inventory.write')}
+        />
+      </Suspense>
       <a className="skip-link" href="#admin-main">
         رفتن به محتوای صفحه
       </a>

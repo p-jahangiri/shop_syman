@@ -20,7 +20,9 @@
     "lint": "node scripts/run-code-quality.mjs lint",
     "lint:fix": "node scripts/run-code-quality.mjs lint:fix",
     "format": "node scripts/run-code-quality.mjs format",
-    "format:check": "node scripts/run-code-quality.mjs format:check"
+    "format:check": "node scripts/run-code-quality.mjs format:check",
+    "check:code": "npm run lint && npm run format:check && npm run typecheck && npm run typecheck:admin",
+    "quality": "npm run check:code && npm run test:admin-contract && npm run test:admin-server"
   },
   "engines": {
     "node": ">=22.18.0"

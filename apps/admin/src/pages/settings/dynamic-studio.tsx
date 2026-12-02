@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -26,8 +26,16 @@ import TextField from '@mui/material/TextField';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { ArrowDown, ArrowUp, CheckCircle2, Plus, Power, Sparkles, Trash2 } from 'lucide-react';
-import { DynamicLayoutsTab } from '../../features/dynamic-studio/dynamic-layouts-tab';
-import { DynamicMenuTab } from '../../features/dynamic-studio/dynamic-menu-tab';
+const DynamicLayoutsTab = lazy(() =>
+  import('../../features/dynamic-studio/dynamic-layouts-tab').then((m) => ({
+    default: m.DynamicLayoutsTab,
+  })),
+);
+const DynamicMenuTab = lazy(() =>
+  import('../../features/dynamic-studio/dynamic-menu-tab').then((m) => ({
+    default: m.DynamicMenuTab,
+  })),
+);
 import {
   DYNAMIC_FIELD_PRESETS,
   type DynamicFieldPreset,
@@ -707,26 +715,32 @@ export function DynamicStudioPage({ onMenuSaved }: { onMenuSaved?: () => void })
       ) : null}
 
       {tab === 'menu' ? (
-        <DynamicMenuTab
-          menuGroups={menuGroups}
-          saving={saving}
-          onChange={setMenuGroups}
-          onReset={() => setMenuGroups(defaultMenuGroups())}
-          onSave={handleSaveMenu}
-        />
+        <Suspense fallback={<Typography variant="body2">در حال بارگذاری مدیریت منو...</Typography>}>
+          <DynamicMenuTab
+            menuGroups={menuGroups}
+            saving={saving}
+            onChange={setMenuGroups}
+            onReset={() => setMenuGroups(defaultMenuGroups())}
+            onSave={handleSaveMenu}
+          />
+        </Suspense>
       ) : null}
 
       {tab === 'layouts' ? (
-        <DynamicLayoutsTab
-          selectedGridKey={selectedGridKey}
-          layouts={layouts}
-          loading={loading}
-          onSelectGridKey={setSelectedGridKey}
-          onDeleteLayout={async (id) => {
-            await deleteGridLayout(selectedGridKey, id);
-            await loadLayouts(selectedGridKey);
-          }}
-        />
+        <Suspense
+          fallback={<Typography variant="body2">در حال بارگذاری نماهای ذخیره‌شده...</Typography>}
+        >
+          <DynamicLayoutsTab
+            selectedGridKey={selectedGridKey}
+            layouts={layouts}
+            loading={loading}
+            onSelectGridKey={setSelectedGridKey}
+            onDeleteLayout={async (id) => {
+              await deleteGridLayout(selectedGridKey, id);
+              await loadLayouts(selectedGridKey);
+            }}
+          />
+        </Suspense>
       ) : null}
 
       {/* Permanent Delete / Deactivate Confirmation Dialog */}
