@@ -597,6 +597,143 @@ namespace Shop.Api.Migrations.Notifications
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Shop.Modules.Notifications.SkuStockAlertSubscription", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("NotifiedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<long?>("NotifiedStockMovementId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("VariantId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerId", "VariantId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SkuStockAlerts_Owner_Variant_Active")
+                        .HasFilter("[State] = 'active'");
+
+                    b.HasIndex("VariantId", "State")
+                        .HasDatabaseName("IX_SkuStockAlerts_Variant_State");
+
+                    b.ToTable("SkuStockAlerts", "notifications", t =>
+                        {
+                            t.HasCheckConstraint("CK_SkuStockAlerts_State", "[State] IN ('active','notified','cancelled')");
+
+                            t.HasCheckConstraint("CK_SkuStockAlerts_Time", "DATEPART(TZOFFSET,[CreatedAt])=0 AND DATEPART(TZOFFSET,[UpdatedAt])=0 AND ([NotifiedAt] IS NULL OR DATEPART(TZOFFSET,[NotifiedAt])=0) AND ([CancelledAt] IS NULL OR DATEPART(TZOFFSET,[CancelledAt])=0)");
+                        });
+                });
+
+            modelBuilder.Entity("Shop.Modules.Notifications.SkuStockNotification", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("AvailableQuantity")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("ProductNameEn")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("ProductNameFa")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset?>("ReadAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<long>("Sequence")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Sequence"));
+
+                    b.Property<string>("Sku")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("SubscriptionId")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("VariantId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Sequence")
+                        .IsUnique();
+
+                    b.HasIndex("SubscriptionId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SkuStockNotifications_Subscription");
+
+                    b.HasIndex("OwnerId", "Sequence")
+                        .HasDatabaseName("IX_SkuStockNotifications_Owner_Seq");
+
+                    b.ToTable("SkuStockNotifications", "notifications", t =>
+                        {
+                            t.HasCheckConstraint("CK_SkuStockNotifications_Qty", "[AvailableQuantity] > 0");
+
+                            t.HasCheckConstraint("CK_SkuStockNotifications_Time", "DATEPART(TZOFFSET,[At])=0 AND ([ReadAt] IS NULL OR (DATEPART(TZOFFSET,[ReadAt])=0 AND [ReadAt]>=[At]))");
+                        });
+                });
+
             modelBuilder.Entity("Shop.Modules.Notifications.SmsTemplate", b =>
                 {
                     b.Navigation("Parameters");

@@ -203,6 +203,7 @@ builder.Services.AddScoped<ICustomerLoginContinuity,CustomerLoginContinuity>();
 builder.Services.AddSingleton<OfficialNewsFeed>();
 builder.Services.AddScoped<ProductAnswersService>();
 builder.Services.AddScoped<DynamicWorkspaceService>();
+builder.Services.AddScoped<SkuStockAlertService>();
 builder.Services.AddScoped<ContentService>(s => new(s.GetRequiredService<CmsDbContext>(), s.GetRequiredService<IPublicImageReferences>(), s.GetRequiredService<ICustomerLoginContinuity>(), builder.Environment.IsDevelopment())); builder.Services.AddScoped<ISiteContentReader>(s => s.GetRequiredService<ContentService>());
 builder.Services.AddScoped<ICatalogService, CatalogService>();
 builder.Services.AddScoped<CatalogAnalytics>();
@@ -699,6 +700,7 @@ app.MapCreditReminders(adminOrigins);
 app.MapCreditReminderPolicy(adminOrigins);
 app.MapChequeReviewHold(adminOrigins);
 app.MapPrivateNotifications(origins);
+app.MapSkuStockAlerts();
 void ConfigurePrivateHub(HttpConnectionDispatcherOptions options){options.Transports=HttpTransportType.LongPolling;options.MinimumProtocolVersion=1;options.LongPolling.PollTimeout=TimeSpan.FromSeconds(8);options.ApplicationMaxBufferSize=16384;options.TransportMaxBufferSize=16384;options.CloseOnAuthenticationExpiration=true;options.AllowStatefulReconnects=false;}
 app.MapHub<PrivateRealtimeHub>("/api/realtime",ConfigurePrivateHub).RequireAuthorization("customer").RequireRateLimiting("private_realtime");
 app.MapHub<PrivateRealtimeHub>("/api/admin/realtime",ConfigurePrivateHub).RequireAuthorization("staff_mfa","support.read").RequireRateLimiting("private_realtime");
@@ -713,6 +715,7 @@ admin.MapPost("/content/{key}/{locale}/publish", async (string key, string local
 admin.MapGet("/audit", async (IdentityDbContext db, CancellationToken ct) => Results.Ok(await db.Audit.AsNoTracking().OrderByDescending(x => x.Id).Take(200).ToListAsync(ct))).RequireAuthorization("audit.read");
 admin.MapAdminAudit();
 admin.MapAdminDynamicWorkspace();
+admin.MapAdminSkuStockAlerts();
 admin.AddEndpointFilter<AdminAuditFilter>();
 await app.RunAsync();
 

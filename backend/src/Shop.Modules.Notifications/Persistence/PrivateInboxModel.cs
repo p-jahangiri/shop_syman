@@ -21,6 +21,7 @@ public sealed partial class NotificationsDbContext(DbContextOptions<Notification
         CreditInboxModel.Configure(b);
         PhoneInboxModel.Configure(b);
         SmsWorkspaceModel.Configure(b);
+        SkuStockAlertModel.Configure(b);
         b.Entity<InboxNotification>(e=>{
             e.ToTable("Inbox",t=>{t.HasCheckConstraint("CK_Inbox_Kind","[Kind] IN ('support_reply','support_closed','support_reopened')");t.HasCheckConstraint("CK_Inbox_Source","[EventSequence]>0");t.HasCheckConstraint("CK_Inbox_Time","DATEPART(TZOFFSET,[At])=0 AND ([ReadAt] IS NULL OR (DATEPART(TZOFFSET,[ReadAt])=0 AND [ReadAt]>=[At]))");});
             e.HasKey(x=>x.Id);e.Property(x=>x.Id).HasMaxLength(32).IsUnicode(false);e.Property(x=>x.Sequence).UseIdentityColumn();e.HasIndex(x=>x.Sequence).IsUnique();e.Property(x=>x.OwnerId).HasMaxLength(64);e.Property(x=>x.TicketId).HasMaxLength(32).IsUnicode(false);e.Property(x=>x.Kind).HasMaxLength(24).IsUnicode(false);
