@@ -85,6 +85,7 @@ type BuilderSnapshot = {
   appearance: SiteAppearance;
   palette?: SitePalette;
   design?: SiteDesign;
+  font: 'vazirmatn' | 'noto-arabic' | 'system';
 };
 
 const VIEWPORT_WIDTHS = {
@@ -107,6 +108,7 @@ export function VisualStorefrontBuilder({
   initialAppearance,
   initialPalette,
   initialDesign,
+  initialFont = 'vazirmatn',
   onClose,
   onApply,
 }: {
@@ -118,6 +120,7 @@ export function VisualStorefrontBuilder({
   initialAppearance?: SiteAppearance;
   initialPalette?: SitePalette;
   initialDesign?: SiteDesign;
+  initialFont?: 'vazirmatn' | 'noto-arabic' | 'system';
   onClose: () => void;
   onApply: (next: {
     hero: SiteContent['hero'];
@@ -126,6 +129,7 @@ export function VisualStorefrontBuilder({
     appearance?: SiteAppearance;
     palette?: SitePalette;
     design?: SiteDesign;
+    font?: 'vazirmatn' | 'noto-arabic' | 'system';
   }) => void;
 }) {
   const [hero, setHero] = useState<SiteContent['hero']>(initialHero);
@@ -134,6 +138,7 @@ export function VisualStorefrontBuilder({
   const [appearance, setAppearance] = useState<SiteAppearance>(initialAppearance ?? {});
   const [palette, setPalette] = useState<SitePalette | undefined>(initialPalette);
   const [design, setDesign] = useState<SiteDesign | undefined>(initialDesign);
+  const [font, setFont] = useState<'vazirmatn' | 'noto-arabic' | 'system'>(initialFont);
   const [selectedId, setSelectedId] = useState<string>('hero');
   const [inspectorTab, setInspectorTab] = useState<'content' | 'style'>('content');
   const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
@@ -177,6 +182,7 @@ export function VisualStorefrontBuilder({
       setAppearance(initialAppearance ?? {});
       setPalette(initialPalette);
       setDesign(initialDesign);
+      setFont(initialFont);
       setFullscreenPreview(false);
       setSelectedId('hero');
       setHistory([]);
@@ -191,13 +197,14 @@ export function VisualStorefrontBuilder({
     initialAppearance,
     initialPalette,
     initialDesign,
+    initialFont,
   ]);
 
   const commitSnapshot = useCallback(
     (patch: Partial<BuilderSnapshot>) => {
       setHistory((prev) => [
         ...prev.slice(-19),
-        { hero, blocks, announcement, appearance, palette, design },
+        { hero, blocks, announcement, appearance, palette, design, font },
       ]);
       setFuture([]);
       if (patch.hero !== undefined) setHero(patch.hero);
@@ -206,8 +213,9 @@ export function VisualStorefrontBuilder({
       if (patch.appearance !== undefined) setAppearance(patch.appearance);
       if ('palette' in patch) setPalette(patch.palette);
       if ('design' in patch) setDesign(patch.design);
+      if (patch.font !== undefined) setFont(patch.font);
     },
-    [hero, blocks, announcement, appearance, palette, design],
+    [hero, blocks, announcement, appearance, palette, design, font],
   );
 
   const commitChange = useCallback(
@@ -237,6 +245,7 @@ export function VisualStorefrontBuilder({
       design: nextDesign,
       appearance: nextAppearance,
       blocks: syncedBlocks,
+      font: tpl.font,
       ...(presetPalette ? { palette: structuredClone(presetPalette) } : {}),
     });
     setTheme(templateId === 'technology' ? 'dark' : 'light');
@@ -262,7 +271,7 @@ export function VisualStorefrontBuilder({
       if (prev.length === 0) return prev;
       const previous = prev[prev.length - 1];
       setFuture((f) => [
-        { hero, blocks, announcement, appearance, palette, design },
+        { hero, blocks, announcement, appearance, palette, design, font },
         ...f.slice(0, 19),
       ]);
       setHero(previous.hero);
@@ -271,9 +280,10 @@ export function VisualStorefrontBuilder({
       setAppearance(previous.appearance);
       setPalette(previous.palette);
       setDesign(previous.design);
+      setFont(previous.font);
       return prev.slice(0, -1);
     });
-  }, [hero, blocks, announcement, appearance, palette, design]);
+  }, [hero, blocks, announcement, appearance, palette, design, font]);
 
   const redo = useCallback(() => {
     setFuture((prev) => {
@@ -281,7 +291,7 @@ export function VisualStorefrontBuilder({
       const next = prev[0];
       setHistory((h) => [
         ...h.slice(-19),
-        { hero, blocks, announcement, appearance, palette, design },
+        { hero, blocks, announcement, appearance, palette, design, font },
       ]);
       setHero(next.hero);
       setBlocks(next.blocks);
@@ -289,9 +299,10 @@ export function VisualStorefrontBuilder({
       setAppearance(next.appearance);
       setPalette(next.palette);
       setDesign(next.design);
+      setFont(next.font);
       return prev.slice(1);
     });
-  }, [hero, blocks, announcement, appearance, palette, design]);
+  }, [hero, blocks, announcement, appearance, palette, design, font]);
 
   useEffect(() => {
     if (!open) return;
@@ -320,6 +331,7 @@ export function VisualStorefrontBuilder({
         announcement,
         appearance,
         palette,
+        font,
         selectedId,
         theme,
         viewport,
@@ -334,6 +346,7 @@ export function VisualStorefrontBuilder({
     announcement,
     appearance,
     palette,
+    font,
     selectedId,
     theme,
     viewport,
@@ -570,6 +583,7 @@ export function VisualStorefrontBuilder({
                       announcement: preset.announcement,
                       design: nextDesign,
                       appearance: resolveAppearance(tpl.appearance),
+                      font: tpl.font,
                       ...(presetPalette ? { palette: structuredClone(presetPalette) } : {}),
                     });
                     setTheme(preset.theme);
@@ -746,7 +760,15 @@ export function VisualStorefrontBuilder({
               variant="contained"
               startIcon={<Check size={15} />}
               onClick={() => {
-                onApply({ hero, homeBlocks: blocks, announcement, appearance, palette, design });
+                onApply({
+                  hero,
+                  homeBlocks: blocks,
+                  announcement,
+                  appearance,
+                  palette,
+                  design,
+                  font,
+                });
                 onClose();
               }}
             >
@@ -1252,6 +1274,41 @@ export function VisualStorefrontBuilder({
                   >
                     <MenuItem value="rounded">گرد (مدرن)</MenuItem>
                     <MenuItem value="soft">نرم و زاویه‌دارتر</MenuItem>
+                  </Select>
+                </FormControl>
+                <FormControl size="small" fullWidth>
+                  <InputLabel>فونت فروشگاه</InputLabel>
+                  <Select
+                    label="فونت فروشگاه"
+                    value={font}
+                    onChange={(e) =>
+                      commitSnapshot({
+                        font: e.target.value as 'vazirmatn' | 'noto-arabic' | 'system',
+                      })
+                    }
+                  >
+                    <MenuItem value="vazirmatn">وزیرمتن (مدرن و خوانا — پیش‌فرض)</MenuItem>
+                    <MenuItem value="noto-arabic">نوتو سنس عربی (رسمی و مجله‌ای)</MenuItem>
+                    <MenuItem value="system">فونت سیستم (سریع و فنی)</MenuItem>
+                  </Select>
+                </FormControl>
+                <FormControl size="small" fullWidth>
+                  <InputLabel>سطح انیمیشن و جلوه‌های حرکتی</InputLabel>
+                  <Select
+                    label="سطح انیمیشن و جلوه‌های حرکتی"
+                    value={appearance.motion ?? 'full'}
+                    onChange={(e) =>
+                      commitSnapshot({
+                        appearance: {
+                          ...appearance,
+                          motion: e.target.value as SiteAppearance['motion'],
+                        },
+                      })
+                    }
+                  >
+                    <MenuItem value="full">کامل (شناوری بنر، درخشش و انیمیشن نرم)</MenuItem>
+                    <MenuItem value="subtle">ملایم (فقط حرکت‌های ظریف)</MenuItem>
+                    <MenuItem value="none">خاموش (بدون انیمیشن)</MenuItem>
                   </Select>
                 </FormControl>
                 <FormControl size="small" fullWidth>
@@ -1769,7 +1826,7 @@ export function VisualStorefrontBuilder({
         onClose={() => setDiffOpen(false)}
         onConfirmApply={() => {
           setDiffOpen(false);
-          onApply({ hero, homeBlocks: blocks, announcement, appearance, palette, design });
+          onApply({ hero, homeBlocks: blocks, announcement, appearance, palette, design, font });
           onClose();
         }}
       />

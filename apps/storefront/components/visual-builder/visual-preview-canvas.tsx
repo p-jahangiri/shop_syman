@@ -16,6 +16,7 @@ import {
   applyProductBlockRule,
   formatJalaliTehran,
 } from '@sayman/web-shared/lib/content/home-blocks-contract.ts';
+import './visual-preview-canvas.css';
 
 type SyncPayload = {
   type: 'sayman:vb:sync';
@@ -24,6 +25,7 @@ type SyncPayload = {
   announcement?: string;
   appearance?: SiteAppearance;
   palette?: SitePalette;
+  font?: 'vazirmatn' | 'noto-arabic' | 'system';
   selectedId?: string | null;
   theme?: 'light' | 'dark';
   viewport?: 'desktop' | 'tablet' | 'mobile';
@@ -75,6 +77,7 @@ export function VisualPreviewCanvas({
   const [announcement, setAnnouncement] = useState<string>('');
   const [appearance, setAppearance] = useState<SiteAppearance>({});
   const [palette, setPalette] = useState<SitePalette | undefined>(undefined);
+  const [font, setFont] = useState<'vazirmatn' | 'noto-arabic' | 'system'>('vazirmatn');
   const [selectedId, setSelectedId] = useState<string | null>('hero');
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
@@ -117,6 +120,9 @@ export function VisualPreviewCanvas({
       if (typeof data.announcement === 'string') setAnnouncement(data.announcement);
       if (data.appearance) setAppearance(data.appearance);
       if (data.palette !== undefined) setPalette(data.palette);
+      if (data.font === 'vazirmatn' || data.font === 'noto-arabic' || data.font === 'system') {
+        setFont(data.font);
+      }
       if (data.selectedId !== undefined) setSelectedId(data.selectedId);
       if (data.theme === 'light' || data.theme === 'dark') setTheme(data.theme);
       if (data.viewport === 'desktop' || data.viewport === 'tablet' || data.viewport === 'mobile') {
@@ -180,9 +186,16 @@ export function VisualPreviewCanvas({
   } as const;
   const isCompactHero = appearance.heroLayout === 'compact';
 
+  const uniqueBrands = Array.from(new Set(products.map((p) => p.brand).filter(Boolean))).slice(
+    0,
+    8,
+  );
+
   return (
     <div
-      className="storefront-design"
+      className="storefront-design vb-canvas-root"
+      data-vb-font={font}
+      data-vb-motion={appearance.motion ?? 'full'}
       dir={locale === 'fa' ? 'rtl' : 'ltr'}
       style={{
         minHeight: '100vh',
@@ -243,6 +256,7 @@ export function VisualPreviewCanvas({
       {/* Hero Section */}
       <section
         data-vb-id="hero"
+        className="vb-hero-card vb-animated-section"
         role="button"
         tabIndex={0}
         onClick={() => !previewOnly && notifySelect('hero')}
@@ -297,11 +311,7 @@ export function VisualPreviewCanvas({
           }}
         >
           <div>
-            {hero.eyebrow ? (
-              <div style={{ fontSize: '0.82rem', fontWeight: 700, opacity: 0.78, marginBottom: 6 }}>
-                {hero.eyebrow}
-              </div>
-            ) : null}
+            {hero.eyebrow ? <div className="vb-eyebrow-pill">{hero.eyebrow}</div> : null}
             <h1
               key={hero.title}
               contentEditable
@@ -315,37 +325,33 @@ export function VisualPreviewCanvas({
                 }
               }}
               style={{
-                fontSize: 'clamp(1.35rem, 3vw, 2.1rem)',
-                margin: '0 0 0.75rem',
-                lineHeight: 1.35,
+                fontSize: 'clamp(1.5rem, 3.2vw, 2.35rem)',
+                fontWeight: 850,
+                letterSpacing: '-0.02em',
+                margin: '0 0 0.85rem',
+                lineHeight: 1.38,
               }}
             >
               {hero.title || 'عنوان اصلی فروشگاه'}
             </h1>
-            <p style={{ margin: '0 0 1.25rem', opacity: 0.84, lineHeight: 1.7 }}>
+            <p style={{ margin: '0 0 1.4rem', opacity: 0.84, lineHeight: 1.85, maxWidth: 560 }}>
               {hero.description || 'توضیح کوتاه معرفی فروشگاه در اینجا نمایش داده می‌شود.'}
             </p>
             <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
               <span
+                className="vb-cta-primary"
                 style={{
-                  padding: '0.55rem 1.2rem',
-                  borderRadius: appearance.corners === 'soft' ? 6 : 12,
-                  background: primaryColor,
+                  borderRadius: appearance.corners === 'soft' ? 8 : 999,
                   color: theme === 'dark' ? '#0e1410' : '#fff',
-                  fontWeight: 600,
-                  fontSize: '0.9rem',
                 }}
               >
                 {hero.action || 'مشاهده محصولات'}
               </span>
               {hero.secondary ? (
                 <span
+                  className="vb-cta-secondary"
                   style={{
-                    padding: '0.55rem 1.2rem',
-                    borderRadius: 10,
-                    border: '1px solid currentColor',
-                    opacity: 0.85,
-                    fontSize: '0.9rem',
+                    borderRadius: appearance.corners === 'soft' ? 8 : 999,
                   }}
                 >
                   {hero.secondary}
@@ -356,13 +362,14 @@ export function VisualPreviewCanvas({
           {hero.image ? (
             <div style={{ textAlign: 'center' }}>
               <img
+                className="vb-hero-media-img"
                 src={hero.image}
                 alt={hero.title || 'Hero'}
                 style={{
                   maxWidth: '100%',
-                  maxHeight: 240,
+                  maxHeight: 260,
                   objectFit: 'contain',
-                  borderRadius: 14,
+                  borderRadius: 16,
                 }}
               />
             </div>
@@ -392,6 +399,7 @@ export function VisualPreviewCanvas({
           <section
             key={block.id}
             data-vb-id={block.id}
+            className="vb-animated-section"
             role="button"
             tabIndex={0}
             onClick={() => !previewOnly && notifySelect(block.id)}
@@ -591,17 +599,7 @@ export function VisualPreviewCanvas({
                 }}
               >
                 {categories.slice(0, 8).map((cat) => (
-                  <div
-                    key={cat.key}
-                    style={{
-                      padding: '0.85rem 0.65rem',
-                      borderRadius: 12,
-                      border: '1px solid rgba(128,128,128,0.2)',
-                      textAlign: 'center',
-                      fontWeight: 600,
-                      fontSize: '0.86rem',
-                    }}
-                  >
+                  <div key={cat.key} className="vb-category-tile">
                     {cat.name}
                   </div>
                 ))}
@@ -678,19 +676,35 @@ export function VisualPreviewCanvas({
                 <RichHomeBlock block={block} products={sliceProducts} locale={locale} preview />
               </div>
             ) : block.kind === 'cheque' ? (
-              <div
-                style={{
-                  padding: '1rem 1.25rem',
-                  borderRadius: 12,
-                  border: '1px dashed rgba(64,88,51,0.45)',
-                  fontSize: '0.9rem',
-                }}
-              >
-                معرفی شرایط و مزایای خرید چکی سایمان ({block.action || 'مشاهده شرایط'})
+              <div className="vb-cheque-card">
+                <div>
+                  <strong style={{ display: 'block', fontSize: '1.05rem', marginBottom: 6 }}>
+                    خرید چکی شفاف و مطمئن سایمان
+                  </strong>
+                  <p style={{ margin: 0, fontSize: '0.88rem', opacity: 0.84, lineHeight: 1.75 }}>
+                    پیش‌پرداخت منعطف، محاسبهٔ دقیق سررسیدها پیش از ثبت سفارش و تأیید آنلاین مدارک.
+                  </p>
+                </div>
+                <span
+                  className="vb-cta-primary"
+                  style={{
+                    borderRadius: appearance.corners === 'soft' ? 8 : 999,
+                    color: theme === 'dark' ? '#0e1410' : '#ffffff',
+                  }}
+                >
+                  {block.action || 'مشاهده شرایط چکی'}
+                </span>
               </div>
             ) : (
-              <div style={{ fontSize: '0.88rem', opacity: 0.78 }}>
-                نوار برندهای موجود در کاتالوگ فروشگاه
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem' }}>
+                {(uniqueBrands.length > 0
+                  ? uniqueBrands
+                  : ['Apple', 'Samsung', 'Xiaomi', 'Sony', 'ASUS', 'Lenovo']
+                ).map((brand) => (
+                  <span key={brand} className="vb-brand-pill">
+                    {brand}
+                  </span>
+                ))}
               </div>
             )}
           </section>

@@ -1394,8 +1394,9 @@ function ContentForm({
             initialAppearance={site.appearance}
             initialPalette={site.palette}
             initialDesign={site.design}
+            initialFont={site.font}
             onClose={() => setBuilderOpen(false)}
-            onApply={({ hero, homeBlocks, announcement, appearance, palette, design }) => {
+            onApply={({ hero, homeBlocks, announcement, appearance, palette, design, font }) => {
               set((previous) => {
                 const current = previous as SiteData;
                 return {
@@ -1408,6 +1409,7 @@ function ContentForm({
                     : {}),
                   ...(palette !== undefined ? { palette } : {}),
                   ...(design !== undefined ? { design } : {}),
+                  ...(font !== undefined ? { font } : {}),
                 };
               });
               setVisualBuilderApplied(true);

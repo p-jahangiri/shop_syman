@@ -19,7 +19,7 @@
   padding-inline: 1.5rem;
 }
 .vb-bg-accent {
-  background: rgba(64, 88, 51, 0.09);
+  background: color-mix(in srgb, var(--primary, #405833) 10%, transparent);
   padding-inline: 1.5rem;
 }
 .vb-bg-dark {
@@ -43,35 +43,57 @@
 }
 
 .rich-eyebrow {
-  display: inline-block;
-  font-size: 0.78rem;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.22rem 0.72rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
   font-weight: 700;
-  opacity: 0.78;
-  margin-bottom: 0.35rem;
+  background: color-mix(in srgb, var(--primary, #405833) 14%, transparent);
+  color: var(--primary, #405833);
+  margin-bottom: 0.5rem;
 }
 .rich-section-title {
-  margin: 0 0 1rem;
-  font-size: 1.3rem;
+  margin: 0 0 1.1rem;
+  font-size: clamp(1.18rem, 2.2vw, 1.45rem);
+  font-weight: 800;
+  letter-spacing: -0.015em;
 }
 .rich-cta-btn {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  padding: 0.6rem 1.25rem;
-  border-radius: 12px;
-  background: var(--primary, #405833);
+  padding: 0.65rem 1.35rem;
+  border-radius: var(--sf-radius-small, 12px);
+  background: linear-gradient(
+    135deg,
+    var(--primary, #405833) 0%,
+    color-mix(in srgb, var(--primary, #405833) 82%, #000) 100%
+  );
   color: #fff;
   font-weight: 700;
   font-size: 0.9rem;
   text-decoration: none;
-  margin-top: 0.75rem;
+  margin-top: 0.85rem;
+  box-shadow: 0 10px 22px -12px color-mix(in srgb, var(--primary, #405833) 70%, transparent);
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease;
+}
+.rich-cta-btn:hover {
+  transform: translateY(-2px);
 }
 
 /* Hero Slider */
 .rich-hero-slider {
-  padding: 2rem;
-  background: linear-gradient(135deg, rgba(64, 88, 51, 0.12), rgba(64, 88, 51, 0.03));
-  border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+  padding: 2.25rem;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--primary, #405833) 16%, transparent),
+    color-mix(in srgb, var(--primary, #405833) 4%, transparent)
+  );
+  border: 1px solid color-mix(in srgb, var(--primary, #405833) 18%, transparent);
+  box-shadow: 0 16px 38px -24px color-mix(in srgb, var(--primary, #405833) 35%, transparent);
 }
 .rich-hero-slide {
   display: grid;
@@ -190,16 +212,25 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 1.35rem;
+  padding: 1.45rem;
   border-radius: 18px;
   text-decoration: none;
   color: inherit;
   border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
   background: color-mix(in srgb, currentColor 4%, transparent);
+  transition:
+    transform 200ms ease,
+    border-color 200ms ease,
+    box-shadow 200ms ease;
 }
 .rich-bento-tile.is-lead {
   grid-column: span 2;
-  background: linear-gradient(135deg, rgba(64, 88, 51, 0.14), rgba(64, 88, 51, 0.04));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--primary, #405833) 18%, transparent),
+    color-mix(in srgb, var(--primary, #405833) 5%, transparent)
+  );
+  border-color: color-mix(in srgb, var(--primary, #405833) 24%, transparent);
 }
 @media (max-width: 768px) {
   .rich-bento-tile.is-lead {
@@ -231,15 +262,20 @@
   display: flex;
   align-items: flex-start;
   gap: 0.85rem;
-  padding: 1rem 1.1rem;
+  padding: 1.1rem 1.2rem;
   border-radius: 16px;
   border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+  background: color-mix(in srgb, currentColor 2.5%, transparent);
+  transition:
+    transform 200ms ease,
+    border-color 200ms ease,
+    box-shadow 200ms ease;
 }
 .rich-trust-icon {
-  width: 40px;
-  height: 40px;
+  width: 42px;
+  height: 42px;
   border-radius: 12px;
-  background: rgba(64, 88, 51, 0.12);
+  background: color-mix(in srgb, var(--primary, #405833) 15%, transparent);
   color: var(--primary, #405833);
   display: inline-flex;
   align-items: center;
