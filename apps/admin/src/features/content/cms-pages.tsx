@@ -33,6 +33,7 @@ import {
 import { CmsPageView } from '@sayman/web-shared/components/content/cms-page-view';
 import { Busy, Check, ErrorBox, Field, Modal } from '../../components/ui';
 import '@sayman/web-shared/components/content/cms-page.css';
+import type { VisualCmsPageBuilder as VisualCmsPageBuilderType } from '../storefront-builder/visual-cms-page-builder';
 const uuid = () => crypto.randomUUID().replaceAll('-', '');
 const storefrontOrigin = (import.meta.env.VITE_STOREFRONT_URL ?? 'http://127.0.0.1:3000').replace(
   /\/$/,
@@ -542,6 +543,10 @@ export function PageEditor({
     [demo, setDemo] = useState(false),
     [locale, setLocale] = useState<'fa' | 'en'>('fa'),
     [preview, setPreview] = useState(false),
+    [visualBuilderOpen, setVisualBuilderOpen] = useState(false),
+    [BuilderComponent, setBuilderComponent] = useState<typeof VisualCmsPageBuilderType | null>(
+      null,
+    ),
     [error, setError] = useState<unknown>();
   const uploads = useCmsImageUploads(onUploadBusy);
   const lang = content[locale],
@@ -643,6 +648,21 @@ export function PageEditor({
         </button>
         <button type="button" onClick={() => setPreview(!preview)}>
           {preview ? 'بستن پیش‌نمایش فرم' : 'پیش‌نمایش تغییرهای فرم'}
+        </button>
+        <button
+          type="button"
+          className="primary"
+          disabled={!writable || uploads.busy}
+          onClick={() => {
+            setVisualBuilderOpen(true);
+            if (!BuilderComponent) {
+              void import('../storefront-builder/visual-cms-page-builder').then((m) =>
+                setBuilderComponent(() => m.VisualCmsPageBuilder),
+              );
+            }
+          }}
+        >
+          صفحه‌ساز بصری زنده
         </button>
       </div>
       {preview && <PagePreview content={content} locale={locale} isDemo={detail?.isDemo ?? demo} />}
@@ -850,6 +870,21 @@ export function PageEditor({
           {detail ? 'ذخیرهٔ پیش‌نویس دو زبان' : 'ایجاد پیش‌نویس دو زبان'}
         </button>
       </fieldset>
+      {visualBuilderOpen ? (
+        BuilderComponent ? (
+          <BuilderComponent
+            open={visualBuilderOpen}
+            locale={locale}
+            entityLabel={entityLabel}
+            isDemo={detail?.isDemo ?? demo}
+            initialValue={lang}
+            onClose={() => setVisualBuilderOpen(false)}
+            onApply={(next) => setContent({ ...content, [locale]: next })}
+          />
+        ) : (
+          <Busy />
+        )
+      ) : null}
     </form>
   );
 }

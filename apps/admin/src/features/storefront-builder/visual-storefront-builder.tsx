@@ -45,6 +45,9 @@ import {
   Undo2,
   Upload,
   X,
+  GitCompareArrows,
+  QrCode,
+  Palette,
 } from 'lucide-react';
 import {
   evaluateHomeBlocksQuality,
@@ -57,10 +60,12 @@ import type {
   HomeBlock,
   HomeBlockProductRule,
   HomeBlockStyle,
+  SiteAppearance,
   SiteContent,
 } from '@sayman/web-shared/lib/shared/types.ts';
 import { BLOCK_GROUPS, BLOCK_LABELS, createNewBlock, PAGE_PRESETS } from './builder-presets';
 import { RichBlockInspector } from './rich-block-inspector';
+import { computeBuilderDiff, SharePreviewPopover, VisualDiffDialog } from './builder-diff-and-qr';
 
 type BuilderSnapshot = {
   hero: SiteContent['hero'];
@@ -83,6 +88,8 @@ export function VisualStorefrontBuilder({
   locale,
   initialHero,
   initialBlocks,
+  initialAnnouncement = '',
+  initialAppearance,
   onClose,
   onApply,
 }: {
@@ -90,11 +97,20 @@ export function VisualStorefrontBuilder({
   locale: 'fa' | 'en';
   initialHero: SiteContent['hero'];
   initialBlocks: HomeBlock[];
+  initialAnnouncement?: string;
+  initialAppearance?: SiteAppearance;
   onClose: () => void;
-  onApply: (next: { hero: SiteContent['hero']; homeBlocks: HomeBlock[] }) => void;
+  onApply: (next: {
+    hero: SiteContent['hero'];
+    homeBlocks: HomeBlock[];
+    announcement?: string;
+    appearance?: SiteAppearance;
+  }) => void;
 }) {
   const [hero, setHero] = useState<SiteContent['hero']>(initialHero);
   const [blocks, setBlocks] = useState<HomeBlock[]>(() => migrateHomeBlocks(initialBlocks));
+  const [announcement, setAnnouncement] = useState<string>(initialAnnouncement);
+  const [appearance, setAppearance] = useState<SiteAppearance>(initialAppearance ?? {});
   const [selectedId, setSelectedId] = useState<string>('hero');
   const [inspectorTab, setInspectorTab] = useState<'content' | 'style'>('content');
   const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
@@ -103,6 +119,8 @@ export function VisualStorefrontBuilder({
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [addMenuAnchor, setAddMenuAnchor] = useState<HTMLElement | null>(null);
   const [presetMenuAnchor, setPresetMenuAnchor] = useState<HTMLElement | null>(null);
+  const [shareAnchor, setShareAnchor] = useState<HTMLElement | null>(null);
+  const [diffOpen, setDiffOpen] = useState(false);
   const [showIssues, setShowIssues] = useState(false);
   const [importError, setImportError] = useState('');
   const importInputRef = useRef<HTMLInputElement | null>(null);
@@ -113,6 +131,7 @@ export function VisualStorefrontBuilder({
   const [previewStatus, setPreviewStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [previewKey, setPreviewKey] = useState(0);
   const previewUrl = `${STOREFRONT_ORIGIN}/${locale}/visual-preview`;
+  const storefrontUrl = `${STOREFRONT_ORIGIN}/${locale}`;
 
   useEffect(() => {
     if (!open || previewStatus !== 'loading') return;
@@ -129,10 +148,12 @@ export function VisualStorefrontBuilder({
     if (!open) return;
     setHero(initialHero);
     setBlocks(migrateHomeBlocks(initialBlocks));
+    setAnnouncement(initialAnnouncement);
+    setAppearance(initialAppearance ?? {});
     setSelectedId('hero');
     setHistory([]);
     setFuture([]);
-  }, [open, initialHero, initialBlocks]);
+  }, [open, initialHero, initialBlocks, initialAnnouncement, initialAppearance]);
 
   const commitChange = useCallback(
     (nextHero: SiteContent['hero'], nextBlocks: HomeBlock[]) => {
@@ -190,13 +211,15 @@ export function VisualStorefrontBuilder({
         type: 'sayman:vb:sync',
         hero,
         blocks,
+        announcement,
+        appearance,
         selectedId,
         theme,
         xray,
       },
       STOREFRONT_ORIGIN,
     );
-  }, [hero, blocks, selectedId, theme, xray]);
+  }, [hero, blocks, announcement, appearance, selectedId, theme, xray]);
 
   useEffect(() => {
     if (!open) return;
@@ -262,6 +285,12 @@ export function VisualStorefrontBuilder({
             id: string;
             action: 'up' | 'down' | 'duplicate' | 'toggle' | 'delete';
           }
+        | {
+            type: 'sayman:vb:inline-edit';
+            target: 'hero' | 'announcement';
+            field: string;
+            value: string;
+          }
         | null;
       if (!data || typeof data !== 'object') return;
       if (data.type === 'sayman:vb:ready') {
@@ -271,6 +300,14 @@ export function VisualStorefrontBuilder({
       }
       if (data.type === 'sayman:vb:select' && typeof data.id === 'string') {
         setSelectedId(data.id);
+        return;
+      }
+      if (data.type === 'sayman:vb:inline-edit' && typeof data.value === 'string') {
+        if (data.target === 'announcement') {
+          setAnnouncement(data.value);
+        } else if (data.target === 'hero' && data.field === 'title') {
+          commitChange({ ...hero, title: data.value }, blocks);
+        }
         return;
       }
       if (data.type === 'sayman:vb:action') {
@@ -285,9 +322,41 @@ export function VisualStorefrontBuilder({
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [open, blocks, syncIframe, moveBlock, duplicateBlock, toggleBlock, deleteBlock]);
+  }, [
+    open,
+    hero,
+    blocks,
+    syncIframe,
+    commitChange,
+    moveBlock,
+    duplicateBlock,
+    toggleBlock,
+    deleteBlock,
+  ]);
 
   const quality = useMemo(() => evaluateHomeBlocksQuality(blocks), [blocks]);
+  const diff = useMemo(
+    () =>
+      computeBuilderDiff(
+        {
+          hero: initialHero,
+          blocks: migrateHomeBlocks(initialBlocks),
+          announcement: initialAnnouncement,
+          appearance: initialAppearance,
+        },
+        { hero, blocks, announcement, appearance },
+      ),
+    [
+      initialHero,
+      initialBlocks,
+      initialAnnouncement,
+      initialAppearance,
+      hero,
+      blocks,
+      announcement,
+      appearance,
+    ],
+  );
   const selectedBlockIndex = blocks.findIndex((b) => b.id === selectedId);
   const selectedBlock = selectedBlockIndex >= 0 ? blocks[selectedBlockIndex] : null;
 
@@ -501,8 +570,21 @@ export function VisualStorefrontBuilder({
             </Tooltip>
           </Stack>
 
-          {/* Apply / Close */}
-          <Stack direction="row" spacing={1}>
+          {/* Apply / Diff / Share / Close */}
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <Tooltip title="پیش‌نمایش موبایل و کد QR">
+              <IconButton size="small" onClick={(e) => setShareAnchor(e.currentTarget)}>
+                <QrCode size={17} />
+              </IconButton>
+            </Tooltip>
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<GitCompareArrows size={15} />}
+              onClick={() => setDiffOpen(true)}
+            >
+              تغییرات ({diff.totalChanges.toLocaleString('fa-IR')})
+            </Button>
             <Button size="small" variant="outlined" startIcon={<X size={15} />} onClick={onClose}>
               بستن
             </Button>
@@ -511,7 +593,7 @@ export function VisualStorefrontBuilder({
               variant="contained"
               startIcon={<Check size={15} />}
               onClick={() => {
-                onApply({ hero, homeBlocks: blocks });
+                onApply({ hero, homeBlocks: blocks, announcement, appearance });
                 onClose();
               }}
             >
@@ -599,6 +681,28 @@ export function VisualStorefrontBuilder({
                 ])}
               </Menu>
             </Stack>
+
+            {/* Global Theme & Announcement Item */}
+            <Box
+              onClick={() => setSelectedId('global')}
+              sx={{
+                p: 1,
+                mb: 0.75,
+                borderRadius: 1.5,
+                cursor: 'pointer',
+                border: '1px solid',
+                borderColor: selectedId === 'global' ? 'primary.main' : 'divider',
+                bgcolor: selectedId === 'global' ? 'action.selected' : 'transparent',
+                fontWeight: 700,
+                fontSize: '0.85rem',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 0.75,
+              }}
+            >
+              <Palette size={15} />
+              ظاهر کلی و نوار اعلان
+            </Box>
 
             {/* Hero Fixed Item */}
             <Box
@@ -817,7 +921,73 @@ export function VisualStorefrontBuilder({
               overflowY: 'auto',
             }}
           >
-            {selectedId === 'hero' ? (
+            {selectedId === 'global' ? (
+              <Stack spacing={1.5}>
+                <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+                  ظاهر کلی و نوار اعلان فروشگاه
+                </Typography>
+                <TextField
+                  size="small"
+                  label="متن نوار اعلان بالای سایت"
+                  multiline
+                  minRows={2}
+                  value={announcement}
+                  onChange={(e) => setAnnouncement(e.target.value)}
+                  helperText="روی نوار اعلان در پیش‌نمایش هم می‌توانید مستقیم کلیک و ویرایش کنید."
+                />
+                <FormControl size="small" fullWidth>
+                  <InputLabel>سبک کارت محصول پیش‌فرض</InputLabel>
+                  <Select
+                    label="سبک کارت محصول پیش‌فرض"
+                    value={appearance.cards ?? 'classic'}
+                    onChange={(e) =>
+                      setAppearance((prev) => ({
+                        ...prev,
+                        cards: e.target.value as SiteAppearance['cards'],
+                      }))
+                    }
+                  >
+                    <MenuItem value="classic">کلاسیک</MenuItem>
+                    <MenuItem value="outline">قاب‌دار (Outline)</MenuItem>
+                    <MenuItem value="editorial">مجله‌ای (Editorial)</MenuItem>
+                    <MenuItem value="compact">فشرده (Compact)</MenuItem>
+                    <MenuItem value="minimal">مینیمال</MenuItem>
+                  </Select>
+                </FormControl>
+                <FormControl size="small" fullWidth>
+                  <InputLabel>گردی گوشه‌ها</InputLabel>
+                  <Select
+                    label="گردی گوشه‌ها"
+                    value={appearance.corners ?? 'rounded'}
+                    onChange={(e) =>
+                      setAppearance((prev) => ({
+                        ...prev,
+                        corners: e.target.value as SiteAppearance['corners'],
+                      }))
+                    }
+                  >
+                    <MenuItem value="rounded">گرد (مدرن)</MenuItem>
+                    <MenuItem value="soft">نرم و زاویه‌دارتر</MenuItem>
+                  </Select>
+                </FormControl>
+                <FormControl size="small" fullWidth>
+                  <InputLabel>تراکم چیدمان</InputLabel>
+                  <Select
+                    label="تراکم چیدمان"
+                    value={appearance.density ?? 'comfortable'}
+                    onChange={(e) =>
+                      setAppearance((prev) => ({
+                        ...prev,
+                        density: e.target.value as SiteAppearance['density'],
+                      }))
+                    }
+                  >
+                    <MenuItem value="comfortable">راحت و باز</MenuItem>
+                    <MenuItem value="compact">فشرده</MenuItem>
+                  </Select>
+                </FormControl>
+              </Stack>
+            ) : selectedId === 'hero' ? (
               <Stack spacing={1.5}>
                 <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
                   تنظیمات بنر اصلی (Hero)
@@ -1267,6 +1437,22 @@ export function VisualStorefrontBuilder({
           </Box>
         </Box>
       </Box>
+      <VisualDiffDialog
+        open={diffOpen}
+        diff={diff}
+        onClose={() => setDiffOpen(false)}
+        onConfirmApply={() => {
+          setDiffOpen(false);
+          onApply({ hero, homeBlocks: blocks, announcement, appearance });
+          onClose();
+        }}
+      />
+      <SharePreviewPopover
+        anchorEl={shareAnchor}
+        previewUrl={previewUrl}
+        storefrontUrl={storefrontUrl}
+        onClose={() => setShareAnchor(null)}
+      />
     </Dialog>
   );
 }

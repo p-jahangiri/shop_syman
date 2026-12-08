@@ -126,3 +126,35 @@ test('applyProductBlockRule enforces inventory intelligence and discount sorting
   const jalali = formatJalaliTehran('2026-12-21T18:30:00Z');
   assert.ok(jalali.length > 5, 'expected non-empty Persian Jalali date string');
 });
+
+test('computeBuilderDiff accurately detects added, removed, modified, reordered, and global edits', async () => {
+  const { computeBuilderDiff } =
+    await import('../src/features/storefront-builder/builder-diff-model.ts');
+  const baseHero = {
+    eyebrow: 'A',
+    title: 'Original',
+    description: 'Desc',
+    action: 'Shop',
+    secondary: 'Cheque',
+  };
+  const b1: HomeBlock = { id: 'b1', kind: 'categories', enabled: true, title: 'Cat' };
+  const b2: HomeBlock = { id: 'b2', kind: 'brands', enabled: true, title: 'Brands' };
+  const b3: HomeBlock = { id: 'b3', kind: 'trust_badges', enabled: true, title: 'Trust' };
+
+  const diff = computeBuilderDiff(
+    { hero: baseHero, blocks: [b1, b2], announcement: 'Old' },
+    {
+      hero: { ...baseHero, title: 'Updated' },
+      blocks: [b2, { ...b1, title: 'Cat Edited' }, b3],
+      announcement: 'New',
+    },
+  );
+
+  assert.equal(diff.heroChanged, true);
+  assert.equal(diff.announcementChanged, true);
+  assert.equal(diff.added.length, 1);
+  assert.equal(diff.removed.length, 0);
+  assert.equal(diff.modified.length, 1);
+  assert.equal(diff.reordered, true);
+  assert.equal(diff.totalChanges, 5);
+});

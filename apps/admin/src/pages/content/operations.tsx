@@ -15,7 +15,7 @@ import { SupportContentEditor } from '../../features/content/support-content-edi
 import { CategoryReturnEditor } from '../../features/content/category-return-editor';
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Pencil, RotateCcw, ArrowUp, ArrowDown, Trash2 } from 'lucide-react';
+import { Plus, Pencil, RotateCcw, ArrowUp, ArrowDown, Trash2, Layers } from 'lucide-react';
 
 import { api, save } from '../../api/api';
 import { Busy, Check, ErrorBox, Field, Modal } from '../../components/ui';
@@ -215,6 +215,7 @@ function ContentSettings({
 }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [modalSuspended, setModalSuspended] = useState(false);
+  const [autoOpenVisual, setAutoOpenVisual] = useState(false);
   const [historyFilter, setHistoryFilter] = useState('all');
   const [review, setReview] = useState<{
     document: ContentDocument;
@@ -335,11 +336,30 @@ function ContentSettings({
                   <button
                     disabled={!writable}
                     className="row-action"
-                    onClick={() => setSelected(`${row.original.key}/${row.original.locale}`)}
+                    onClick={() => {
+                      setAutoOpenVisual(false);
+                      setModalSuspended(false);
+                      setSelected(`${row.original.key}/${row.original.locale}`);
+                    }}
                   >
                     <Pencil size={15} />
                     ویرایش
                   </button>
+                  {row.original.key === 'site' && row.original.locale === 'fa' && (
+                    <button
+                      type="button"
+                      disabled={!writable}
+                      className="row-action primary"
+                      onClick={() => {
+                        setAutoOpenVisual(true);
+                        setModalSuspended(true);
+                        setSelected(`${row.original.key}/${row.original.locale}`);
+                      }}
+                    >
+                      <Layers size={15} />
+                      صفحه‌ساز بصری
+                    </button>
+                  )}
                   <button
                     disabled={
                       !writable || busy || row.original.draftJson === row.original.publishedJson
@@ -559,14 +579,17 @@ function ContentSettings({
             suspended={modalSuspended}
             onClose={() => {
               setModalSuspended(false);
+              setAutoOpenVisual(false);
               setSelected(null);
             }}
           >
             <ContentForm
               document={document}
               sharedSite={sharedSite}
+              initialVisualBuilderOpen={autoOpenVisual}
               onClose={() => {
                 setModalSuspended(false);
+                setAutoOpenVisual(false);
                 setSelected(null);
               }}
               onVisualBuilderChange={setModalSuspended}
@@ -894,12 +917,14 @@ function HomeBlocksEditor({
 function ContentForm({
   document,
   sharedSite,
+  initialVisualBuilderOpen = false,
   onClose,
   onVisualBuilderChange,
   catalog,
 }: {
   document: ContentDocument;
   sharedSite?: ContentDocument;
+  initialVisualBuilderOpen?: boolean;
   onClose: () => void;
   onVisualBuilderChange?: (open: boolean) => void;
   catalog?: Catalog;
@@ -940,7 +965,9 @@ function ContentForm({
   const descriptionLength = site.seo?.description?.length ?? 0;
   const seoUsable = titleLength <= 150 && descriptionLength <= 400;
   const uploads = useCmsImageUploads();
-  const [visualBuilderOpen, setVisualBuilderOpen] = useState(false);
+  const [visualBuilderOpen, setVisualBuilderOpen] = useState(
+    initialVisualBuilderOpen && document.key === 'site' && !translationOnly,
+  );
   const [visualBuilderApplied, setVisualBuilderApplied] = useState(false);
   const setBuilderOpen = (next: boolean) => {
     setVisualBuilderOpen(next);
@@ -1363,13 +1390,22 @@ function ContentForm({
             locale={document.locale === 'en' ? 'en' : 'fa'}
             initialHero={site.hero}
             initialBlocks={site.homeBlocks ?? []}
+            initialAnnouncement={site.announcement}
+            initialAppearance={site.appearance}
             onClose={() => setBuilderOpen(false)}
-            onApply={({ hero, homeBlocks }) => {
-              set((previous) => ({
-                ...(previous as SiteData),
-                hero,
-                homeBlocks,
-              }));
+            onApply={({ hero, homeBlocks, announcement, appearance }) => {
+              set((previous) => {
+                const current = previous as SiteData;
+                return {
+                  ...current,
+                  hero,
+                  homeBlocks,
+                  ...(announcement !== undefined ? { announcement } : {}),
+                  ...(appearance !== undefined
+                    ? { appearance: { ...(current.appearance ?? {}), ...appearance } }
+                    : {}),
+                };
+              });
               setVisualBuilderApplied(true);
             }}
           />

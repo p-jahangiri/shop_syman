@@ -6,6 +6,7 @@ import type {
   Category,
   HomeBlock,
   Product,
+  SiteAppearance,
   SiteContent,
 } from '@sayman/web-shared/lib/shared/types.ts';
 import { ProductGrid } from '@/components/catalog/product-card';
@@ -16,6 +17,8 @@ type SyncPayload = {
   type: 'sayman:vb:sync';
   hero?: SiteContent['hero'];
   blocks?: HomeBlock[];
+  announcement?: string;
+  appearance?: SiteAppearance;
   selectedId?: string | null;
   theme?: 'light' | 'dark';
   xray?: boolean;
@@ -69,6 +72,8 @@ export function VisualPreviewCanvas({
 }) {
   const [hero, setHero] = useState<SiteContent['hero']>(initialHero);
   const [blocks, setBlocks] = useState<HomeBlock[]>(initialBlocks);
+  const [announcement, setAnnouncement] = useState<string>('');
+  const [appearance, setAppearance] = useState<SiteAppearance>({});
   const [selectedId, setSelectedId] = useState<string | null>('hero');
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [xray, setXray] = useState(false);
@@ -94,6 +99,8 @@ export function VisualPreviewCanvas({
       setParentOrigin(event.origin);
       if (data.hero) setHero(data.hero);
       if (Array.isArray(data.blocks)) setBlocks(data.blocks);
+      if (typeof data.announcement === 'string') setAnnouncement(data.announcement);
+      if (data.appearance) setAppearance(data.appearance);
       if (data.selectedId !== undefined) setSelectedId(data.selectedId);
       if (data.theme === 'light' || data.theme === 'dark') setTheme(data.theme);
       if (typeof data.xray === 'boolean') setXray(data.xray);
@@ -124,6 +131,18 @@ export function VisualPreviewCanvas({
     }
   }
 
+  function notifyInlineEdit(target: 'hero' | 'announcement', field: string, value: string) {
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage(
+        { type: 'sayman:vb:inline-edit', target, field, value },
+        parentOrigin,
+      );
+    }
+  }
+
+  const cardRadius = appearance.corners === 'soft' ? '10px' : '18px';
+  const sectionPadding = appearance.density === 'compact' ? '1.35rem 1.25rem' : '2.25rem 1.75rem';
+
   return (
     <div
       dir={locale === 'fa' ? 'rtl' : 'ltr'}
@@ -134,6 +153,52 @@ export function VisualPreviewCanvas({
         color: theme === 'dark' ? '#f1f4f0' : 'inherit',
       }}
     >
+      {/* Global Announcement Bar */}
+      {announcement ? (
+        <div
+          data-vb-id="global"
+          role="button"
+          tabIndex={0}
+          onClick={() => notifySelect('global')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              notifySelect('global');
+            }
+          }}
+          style={{
+            padding: '0.55rem 1rem',
+            marginBottom: '0.85rem',
+            borderRadius: cardRadius,
+            textAlign: 'center',
+            fontSize: '0.85rem',
+            fontWeight: 600,
+            cursor: 'pointer',
+            background: theme === 'dark' ? '#243225' : '#405833',
+            color: '#ffffff',
+            outline: selectedId === 'global' ? '2.5px solid #81c784' : 'none',
+          }}
+        >
+          <span
+            role="textbox"
+            tabIndex={0}
+            aria-label="ویرایش نوار اعلان"
+            contentEditable
+            suppressContentEditableWarning
+            onFocus={() => notifySelect('global')}
+            onBlur={(e) => {
+              const next = e.currentTarget.textContent?.trim() ?? '';
+              if (next && next !== announcement) {
+                setAnnouncement(next);
+                notifyInlineEdit('announcement', 'announcement', next);
+              }
+            }}
+          >
+            {announcement}
+          </span>
+        </div>
+      ) : null}
+
       {/* Hero Section */}
       <section
         data-vb-id="hero"
@@ -148,8 +213,8 @@ export function VisualPreviewCanvas({
         }}
         style={{
           position: 'relative',
-          padding: '2.25rem 1.75rem',
-          borderRadius: '18px',
+          padding: sectionPadding,
+          borderRadius: cardRadius,
           marginBottom: '1.25rem',
           cursor: 'pointer',
           background:
@@ -196,6 +261,16 @@ export function VisualPreviewCanvas({
               </div>
             ) : null}
             <h1
+              contentEditable
+              suppressContentEditableWarning
+              onFocus={() => notifySelect('hero')}
+              onBlur={(e) => {
+                const next = e.currentTarget.textContent?.trim() ?? '';
+                if (next && next !== hero.title) {
+                  setHero((prev) => ({ ...prev, title: next }));
+                  notifyInlineEdit('hero', 'title', next);
+                }
+              }}
               style={{
                 fontSize: 'clamp(1.35rem, 3vw, 2.1rem)',
                 margin: '0 0 0.75rem',
