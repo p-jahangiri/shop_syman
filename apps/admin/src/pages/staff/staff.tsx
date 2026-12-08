@@ -357,7 +357,8 @@ export function StaffPage({ viewerId, writable }: { viewerId: string; writable: 
                                   className="row-action danger-action"
                                   style={{
                                     color: 'var(--danger, #ef4444)',
-                                    borderColor: 'color-mix(in oklch, var(--danger, #ef4444) 35%, var(--border))',
+                                    borderColor:
+                                      'color-mix(in oklch, var(--danger, #ef4444) 35%, var(--border))',
                                   }}
                                   onClick={() => setDeletingStaff(row)}
                                   title="حذف همکار"
@@ -432,20 +433,29 @@ export function StaffPage({ viewerId, writable }: { viewerId: string; writable: 
               <strong>{deletingStaff.displayName || deletingStaff.userName}</strong> اطمینان دارید؟
             </p>
             <p className="notice" role="alert" style={{ margin: '0.75rem 0' }}>
-              با این اقدام، حساب کاربری بلافاصله غیرفعال شده و تمامی نشست‌ها و دسترسی‌های این همکار به پنل لغو می‌گردد.
+              با این اقدام، حساب کاربری بلافاصله غیرفعال شده و تمامی نشست‌ها و دسترسی‌های این همکار
+              به پنل لغو می‌گردد.
             </p>
-            <div className="form-actions" style={{ display: 'flex', gap: '0.75rem', marginTop: '1.5rem', justifyContent: 'flex-end' }}>
-              <button
-                type="button"
-                disabled={deleteBusy}
-                onClick={() => setDeletingStaff(null)}
-              >
+            <div
+              className="form-actions"
+              style={{
+                display: 'flex',
+                gap: '0.75rem',
+                marginTop: '1.5rem',
+                justifyContent: 'flex-end',
+              }}
+            >
+              <button type="button" disabled={deleteBusy} onClick={() => setDeletingStaff(null)}>
                 انصراف
               </button>
               <button
                 type="button"
                 className="danger"
-                style={{ backgroundColor: 'var(--danger, #ef4444)', color: '#ffffff', border: 'none' }}
+                style={{
+                  backgroundColor: 'var(--danger, #ef4444)',
+                  color: '#ffffff',
+                  border: 'none',
+                }}
                 disabled={deleteBusy}
                 onClick={() => void confirmDeleteStaff()}
               >

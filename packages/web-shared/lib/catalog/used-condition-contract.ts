@@ -38,6 +38,29 @@ export const usedConditionSchema = z
     screenState: z.enum(['unknown', 'intact', 'worn', 'damaged']),
     bodyState: z.enum(['unknown', 'intact', 'worn', 'damaged']),
     repairState: z.enum(['unknown', 'noKnownRepair', 'repaired']),
+    videoUrl: z
+      .string()
+      .max(1500)
+      .refine((value) => {
+        if (/^\/media\/videos\/[a-f0-9]{32}\/clip\.(mp4|webm)$/.test(value)) return true;
+        try {
+          const url = new URL(value);
+          return (
+            !/[\s\\]/u.test(value) &&
+            url.protocol === 'https:' &&
+            !url.username &&
+            !url.password &&
+            !url.hash &&
+            !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
+            /\.(mp4|webm)$/i.test(url.pathname)
+          );
+        } catch {
+          return false;
+        }
+      })
+      .nullish()
+      .transform((value) => value ?? undefined)
+      .optional(),
     notesFa: notes,
     notesEn: notes,
     // Absent preserves historical reports. Explicit [] clears a newly saved

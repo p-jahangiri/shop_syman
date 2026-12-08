@@ -24,6 +24,8 @@ export interface ProductVariantDraft {
   colorNameEn: string;
   labelFa: string;
   labelEn: string;
+  insuranceFa?: string;
+  insuranceEn?: string;
   warrantyFa: string;
   warrantyEn: string;
   isActive: boolean;
@@ -51,6 +53,9 @@ export interface ProductDraft {
   videos: ProductVideo[];
   purchaseMethodIds: string[];
   chequePlanIds: string[];
+  insuranceFa?: string;
+  insuranceEn?: string;
+  commonWarrantyOverride?: boolean;
   commonWarrantyFa?: string;
   commonWarrantyEn?: string;
   returnPolicyFa?: string;
@@ -66,11 +71,46 @@ export function normalizedDigits(value: string) {
     .replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632));
 }
 const persianCharMap: Record<string, string> = {
-  'ا': 'a', 'آ': 'a', 'أ': 'a', 'إ': 'e', 'ب': 'b', 'پ': 'p', 'ت': 't', 'ث': 's',
-  'ج': 'j', 'چ': 'ch', 'ح': 'h', 'خ': 'kh', 'د': 'd', 'ذ': 'z', 'ر': 'r', 'ز': 'z',
-  'ژ': 'zh', 'س': 's', 'ش': 'sh', 'ص': 's', 'ض': 'z', 'ط': 't', 'ظ': 'z', 'ع': 'a',
-  'غ': 'gh', 'ف': 'f', 'ق': 'gh', 'ک': 'k', 'ك': 'k', 'گ': 'g', 'ل': 'l', 'م': 'm',
-  'ن': 'n', 'و': 'v', 'ؤ': 'o', 'ه': 'h', 'ة': 'h', 'ی': 'y', 'ي': 'y', 'ئ': 'y',
+  ا: 'a',
+  آ: 'a',
+  أ: 'a',
+  إ: 'e',
+  ب: 'b',
+  پ: 'p',
+  ت: 't',
+  ث: 's',
+  ج: 'j',
+  چ: 'ch',
+  ح: 'h',
+  خ: 'kh',
+  د: 'd',
+  ذ: 'z',
+  ر: 'r',
+  ز: 'z',
+  ژ: 'zh',
+  س: 's',
+  ش: 'sh',
+  ص: 's',
+  ض: 'z',
+  ط: 't',
+  ظ: 'z',
+  ع: 'a',
+  غ: 'gh',
+  ف: 'f',
+  ق: 'gh',
+  ک: 'k',
+  ك: 'k',
+  گ: 'g',
+  ل: 'l',
+  م: 'm',
+  ن: 'n',
+  و: 'v',
+  ؤ: 'o',
+  ه: 'h',
+  ة: 'h',
+  ی: 'y',
+  ي: 'y',
+  ئ: 'y',
 };
 
 export function slugifyText(text: string): string {
@@ -207,8 +247,10 @@ export function draftOfProduct(
     chequePlanIds: item?.creditPlans.map((p) => p.planId) ?? [],
     commonWarrantyFa: item?.variants[0]?.warrantyFa ?? '',
     commonWarrantyEn: item?.variants[0]?.warrantyEn ?? '',
-    returnPolicyFa: (item as any)?.returnPolicyFa ?? (item as any)?.returnPolicy ?? '',
-    returnPolicyEn: (item as any)?.returnPolicyEn ?? '',
+    returnPolicyFa: item?.returnPolicyFa ?? '',
+    insuranceFa: item?.insuranceFa ?? '',
+    insuranceEn: item?.insuranceEn ?? '',
+    returnPolicyEn: item?.returnPolicyEn ?? '',
     buyingGuideQuestions: [],
     compatibleProductIds: [],
     accessoriesEnabled: true,
@@ -277,6 +319,8 @@ export function hasAttributeValue(value: ProductValueInput | undefined) {
 }
 export function validateProductDraft(value: ProductDraft, data: Catalog): ProductFieldErrors {
   const errors: ProductFieldErrors = {};
+  for (const key of ['returnPolicyFa', 'returnPolicyEn', 'insuranceFa', 'insuranceEn'] as const)
+    if ((value[key]?.length ?? 0) > 2000) errors[key] = 'متن حداکثر ۲۰۰۰ نویسه است.';
   if (!value.nameFa.trim() || value.nameFa.trim().length > 250)
     errors.nameFa = 'نام کالا را بین ۱ تا ۲۵۰ نویسه وارد کنید.';
   if (value.nameEn.length > 250) errors.nameEn = 'عنوان انگلیسی حداکثر ۲۵۰ نویسه است.';
@@ -299,9 +343,7 @@ export function validateProductDraft(value: ProductDraft, data: Catalog): Produc
   if (value.variants.length > 500) errors.variants = 'تعداد تنوع‌ها بیش از حد مجاز است.';
   if (value.status === 'Published' && !value.variants.some((v) => v.isActive))
     errors.variants = 'برای انتشار، حداقل یک تنوع قابل نمایش لازم است.';
-  if (value.status === 'Published' && !value.imageUrls.length) {
-    value.imageUrls = ['/products/phone-titanium.svg'];
-  }
+
   if (value.status === 'Published' && !value.purchaseMethodIds.length)
     errors.purchaseMethods = 'حداقل یک روش خرید برای کالا انتخاب کنید.';
   if (
@@ -344,11 +386,11 @@ export function validateProductDraft(value: ProductDraft, data: Catalog): Produc
                 (item.textEn?.length ?? 0) <= 2000
               : definition.dataType === 'Date'
                 ? /^\d{4}-\d{2}-\d{2}$/.test(item.textFa ?? '') && item.textFa === item.textEn
-              : definition.dataType === 'Select'
-                ? definition.options.some((o) => o.id === item.optionId)
-                : Boolean(item.optionIds?.length) &&
-                  new Set(item.optionIds).size === item.optionIds?.length &&
-                  item.optionIds?.every((id) => definition.options.some((o) => o.id === id)));
+                : definition.dataType === 'Select'
+                  ? definition.options.some((o) => o.id === item.optionId)
+                  : Boolean(item.optionIds?.length) &&
+                    new Set(item.optionIds).size === item.optionIds?.length &&
+                    item.optionIds?.every((id) => definition.options.some((o) => o.id === id)));
       if (!valid) errors[path] = 'مقدار این ویژگی با نوع و گزینه‌های دسته سازگار نیست.';
     }
   }
@@ -357,6 +399,8 @@ export function validateProductDraft(value: ProductDraft, data: Catalog): Produc
   for (const variant of value.variants) {
     const root = 'variants.' + variant.key + '.';
     validateValues(variant.attributes, root);
+    for (const key of ['insuranceFa', 'insuranceEn'] as const)
+      if ((variant[key]?.length ?? 0) > 2000) errors[root + key] = 'متن حداکثر ۲۰۰۰ نویسه است.';
     if (!/^#[a-f0-9]{6}$/i.test(variant.color))
       errors[root + 'color'] = 'کد رنگ شش‌رقمی معتبر وارد کنید.';
     if (variant.warrantyFa.length > 2000 || variant.warrantyEn.length > 2000)
@@ -398,6 +442,10 @@ export function productInput(value: ProductDraft) {
       .filter(hasAttributeValue)
       .map((v) => (v.textFa && !v.textEn ? { ...v, textEn: v.textFa } : v));
   return {
+    returnPolicyFa: value.returnPolicyFa?.trim() ?? '',
+    returnPolicyEn: value.returnPolicyEn?.trim() ?? '',
+    insuranceFa: value.insuranceFa?.trim() ?? '',
+    insuranceEn: value.insuranceEn?.trim() ?? '',
     categoryId: value.categoryId,
     brandId: value.brandId,
     slug: value.slug,
@@ -419,7 +467,10 @@ export function productInput(value: ProductDraft) {
       },
     ],
     attributes: clean(value.attributes),
-    imageUrls: value.imageUrls,
+    imageUrls:
+      value.imageUrls.length || value.status !== 'Published'
+        ? value.imageUrls
+        : ['/products/placeholder.svg'],
     videos: value.videos,
     purchaseMethodIds: value.purchaseMethodIds,
     chequePlanIds: value.chequePlanIds,
@@ -435,6 +486,8 @@ export function productInput(value: ProductDraft) {
       colorNameEn: v.colorNameEn || v.colorNameFa,
       labelFa: v.labelFa,
       labelEn: v.labelEn || v.labelFa,
+      insuranceFa: v.insuranceFa?.trim() ?? '',
+      insuranceEn: v.insuranceEn?.trim() ?? '',
       warrantyFa: v.warrantyFa,
       warrantyEn: v.warrantyEn || v.warrantyFa,
       isActive: v.isActive,

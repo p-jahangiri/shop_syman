@@ -96,6 +96,7 @@ export function digitalUiHarness(
   const all = {
     react,
     'react/jsx-runtime': { jsx, jsxs: jsx },
+    '@/lib/catalog/catalog-interaction': { recordCatalogInteraction() {} },
     'lucide-react': new Proxy({}, { get: (_target, name) => String(name) }),
     ...mocks,
   };

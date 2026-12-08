@@ -177,7 +177,12 @@ export function ProductQuickCreate({
             error={errors.slug}
             onChange={(e) => {
               slugManual.current = true;
-              setSlug(e.target.value.toLowerCase().replace(/[\s_]+/g, '-').replace(/[^a-z0-9-]/g, ''));
+              setSlug(
+                e.target.value
+                  .toLowerCase()
+                  .replace(/[\s_]+/g, '-')
+                  .replace(/[^a-z0-9-]/g, ''),
+              );
             }}
             slotProps={{ htmlInput: { dir: 'ltr', maxLength: 150 } }}
             helperText={

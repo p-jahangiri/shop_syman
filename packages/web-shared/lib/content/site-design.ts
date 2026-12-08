@@ -16,12 +16,18 @@ export const designTemplateIds = [
 ] as const;
 export type DesignTemplateId = (typeof designTemplateIds)[number];
 
+export const categoryCardStylesSchema = z
+  .record(
+    z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+    z.enum(['classic', 'outline', 'editorial', 'compact', 'minimal']),
+  )
+  .refine((value) => Object.keys(value).length <= 256);
 const layoutSchema = z.strictObject({
   surface: z.enum(['glass', 'solid']).optional(),
   density: z.enum(['comfortable', 'compact']).optional(),
   corners: z.enum(['soft', 'rounded']).optional(),
   cards: z.enum(['classic', 'outline', 'editorial', 'compact', 'minimal']).optional(),
-  categoryCardStyles: z.record(z.string(), z.enum(['classic', 'outline', 'editorial', 'compact', 'minimal'])).optional(),
+  categoryCardStyles: categoryCardStylesSchema.optional(),
   navigation: z.enum(['links', 'pills']).optional(),
   heroLayout: z.enum(['split', 'compact']).optional(),
   stickyHeader: z.boolean().optional(),
@@ -140,6 +146,8 @@ export function resolveSiteDesign(site: DesignSource) {
       ...template.appearance,
       ...design.overrides?.layout,
       ...design.overrides?.motion,
+      categoryCardStyles:
+        design.overrides?.layout?.categoryCardStyles ?? site.appearance?.categoryCardStyles,
       showUsedProducts: site.appearance?.showUsedProducts,
     }),
     font: design.overrides?.typography?.font ?? template.font,

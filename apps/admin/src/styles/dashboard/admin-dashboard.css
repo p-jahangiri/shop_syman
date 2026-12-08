@@ -581,7 +581,10 @@
   border-radius: 12px;
   padding: 16px;
   cursor: pointer;
-  transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s,
+    border-color 0.15s;
   display: flex;
   flex-direction: column;
   gap: 6px;

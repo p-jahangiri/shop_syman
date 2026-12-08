@@ -1369,7 +1369,7 @@ html[dir='rtl'] .storefront-design .drawer-content {
     --sf-mobile-dock-gap: 8px;
     --sf-mobile-dock-top: calc(var(--sf-mobile-dock-bottom) + var(--sf-mobile-nav-height));
     --sf-mobile-buy-height: 76px;
-    --sf-mobile-compare-height: 60px;
+    --sf-mobile-compare-height: 44px;
     --sf-mobile-controls-top: var(--sf-mobile-dock-top);
     padding-block-end: calc(var(--sf-mobile-controls-top) + 16px);
   }
@@ -1819,9 +1819,7 @@ html[dir='rtl'] .storefront-design .drawer-content {
     font-size: 10px;
   }
   .storefront-design .compare-tray.on-product {
-    bottom: calc(
-      var(--sf-mobile-dock-top) + var(--sf-mobile-buy-height) + 2 * var(--sf-mobile-dock-gap)
-    );
+    display: none;
   }
   .storefront-design .phone-compare-tray {
     bottom: calc(88px + env(safe-area-inset-bottom));
@@ -2069,15 +2067,9 @@ html[dir='rtl'] .storefront-design .drawer-content {
   .storefront-design .compare-tray {
     padding-block: 4px;
   }
-  .storefront-design:has(.compare-tray) {
+  .storefront-design:has(.compare-tray:not(.on-product)) {
     --sf-mobile-controls-top: calc(
       var(--sf-mobile-dock-top) + var(--sf-mobile-dock-gap) + var(--sf-mobile-compare-height)
-    );
-  }
-  .storefront-design:has(.compare-tray.on-product) {
-    --sf-mobile-controls-top: calc(
-      var(--sf-mobile-dock-top) + 2 * var(--sf-mobile-dock-gap) + var(--sf-mobile-buy-height) +
-        var(--sf-mobile-compare-height)
     );
   }
 }

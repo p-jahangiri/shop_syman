@@ -46,12 +46,16 @@ export interface Category extends Versioned {
   attributes: CategoryAttribute[];
 }
 export interface Brand extends Versioned {
+  returnPolicyFa?: string;
+  returnPolicyEn?: string;
   name: string;
   slug: string;
   logoUrl: string;
   isActive: boolean;
 }
 export interface Variant extends Versioned {
+  insuranceFa?: string;
+  insuranceEn?: string;
   sku: string;
   priceRial: string;
   compareAtPriceRial?: string;
@@ -67,6 +71,10 @@ export interface Variant extends Versioned {
   purchaseMethods: { methodId: string }[];
 }
 export interface Product extends Versioned {
+  returnPolicyFa?: string;
+  returnPolicyEn?: string;
+  insuranceFa?: string;
+  insuranceEn?: string;
   slug: string;
   categoryId: string;
   brandId: string;

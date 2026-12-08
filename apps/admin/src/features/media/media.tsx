@@ -123,7 +123,8 @@ export function ImageEditor({
           }
         })();
         if (!alive.current || controller.signal.aborted) return;
-        const urls = max === 1 ? [parsed.url] : Array.from(new Set([...current.current, parsed.url]));
+        const urls =
+          max === 1 ? [parsed.url] : Array.from(new Set([...current.current, parsed.url]));
         if (urls.length > max) throw new Error('ظرفیت تصاویر فرم تکمیل شده است.');
         current.current = urls;
         onChange(urls);

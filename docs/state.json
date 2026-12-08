@@ -1,23 +1,22 @@
 {
   "schemaVersion": 1,
-  "asOf": "2026-11-10",
+  "asOf": "2026-12-01",
   "scope": "canonical-local",
   "ownerDecision": "D44",
-  "latestProductSlice": "D136",
+  "latestProductSlice": "D144",
   "database": {
     "name": "Sayman",
     "engine": "SQL Server",
     "port": 11433,
-    "migrationCount": 96,
-    "tableCount": 246,
+    "migrationCount": 99,
+    "tableCount": 247,
     "source": "tmp/api-runtime-current.json"
   },
   "services": {
     "storefront": {
       "port": 3000,
       "descriptor": "tmp/storefront-runtime-current.json",
-      "artifactId": "bb9fdaf737f842328e1ae7a42f504e9a",
-      "releaseEvidence": "artifacts/checks/frontend-quality-bb9fdaf737f842328e1ae7a42f504e9a-main-release.json",
+      "artifactId": "0b64872f19824be98bf78ad594bc83b6",
       "observedHttp": {
         "/fa": 200,
         "/fa/catalog": 200,
@@ -36,13 +35,16 @@
         "/en/product/d70-sample-iphone-15": 200,
         "/fa/checkout": 200,
         "/en/checkout": 200
-      }
+      },
+      "runtimeDirectory": "tmp/storefront-runtime-quality-0b64872f19824be98bf78ad594bc83b6",
+      "artifactManifest": "artifacts/checks/storefront-runtime-quality-0b64872f19824be98bf78ad594bc83b6-artifacts.json",
+      "observationScope": "D143 historical routes plus D144 canonical release HTTP checks; public browser on source-equivalent build, see D144 acceptance",
+      "releaseEvidence": "artifacts/checks/frontend-quality-0b64872f19824be98bf78ad594bc83b6-main-release.json"
     },
     "api": {
       "port": 5080,
       "descriptor": "tmp/api-runtime-current.json",
-      "artifactId": "b75a8397619a4553ba7e0bf9ed1f37df",
-      "releaseEvidence": "artifacts/checks/d136-cart/api-b75a8397619a4553ba7e0bf9ed1f37df-release.json",
+      "artifactId": "58c25352b1924fe49ef980dbd8226211",
       "observedHttp": {
         "/health/ready": 200,
         "/api/content/news": 200,
@@ -53,31 +55,40 @@
         "/api/admin/catalog/warranty-templates": 401,
         "/api/cart/fa/v2": 200,
         "/api/cart/en/v2": 200
-      }
+      },
+      "runtimeDirectory": "tmp/api-runtime-d143-58c25352b1924fe49ef980dbd8226211",
+      "artifactManifest": "artifacts/checks/d143-repair/api-58c25352b1924fe49ef980dbd8226211-manifest.json",
+      "observationScope": "D143 canonical local release; see scoped acceptance",
+      "releaseEvidence": "artifacts/checks/d143-repair/api-release.json"
     },
     "admin": {
       "port": 3173,
       "descriptor": "tmp/admin-runtime-current.json",
-      "artifactId": "fb084675ebff4618a16e8c6eb20700db",
-      "releaseEvidence": "artifacts/checks/frontend-quality-fb084675ebff4618a16e8c6eb20700db-main-release.json",
+      "artifactId": "0b64872f19824be98bf78ad594bc83b6",
       "observedHttp": {
         "/": 200
-      }
+      },
+      "runtimeDirectory": "tmp/admin-runtime-quality-0b64872f19824be98bf78ad594bc83b6",
+      "artifactManifest": "artifacts/checks/admin-runtime-quality-0b64872f19824be98bf78ad594bc83b6-artifacts.json",
+      "observationScope": "D143 historical routes plus D144 canonical release HTTP checks; public browser on source-equivalent build, see D144 acceptance",
+      "releaseEvidence": "artifacts/checks/frontend-quality-0b64872f19824be98bf78ad594bc83b6-main-release.json"
     }
   },
   "acceptance": {
-    "slice": "D126",
+    "slice": "D143",
     "built": true,
     "unitTested": {
-      "storefront": 931
+      "storefront": 950,
+      "admin": 453,
+      "backendFinalTargeted": 92
     },
-    "sqlTested": 0,
+    "sqlTested": 7,
     "activeOnMain": true,
     "ownerVerified": false,
     "production": false,
     "browserVerified": {
-      "scope": "desktop and mobile anonymous browsing on Arvan HTTPS",
-      "evidence": "artifacts/checks/d126-arvan/browser.json"
+      "scope": "Anonymous canonical local fa/en light/dark desktop/mobile public product; private admin not accepted",
+      "evidence": "artifacts/checks/d143-repair/browser.json"
     },
     "d127": {
       "scope": "canonical-local",
@@ -184,6 +195,61 @@
       "evidence": "artifacts/checks/d136-cart",
       "browserEvidence": "artifacts/checks/d136-cart/browser.json",
       "arvanEvidence": "artifacts/checks/d136-arvan"
+    },
+    "d143": {
+      "scope": "canonical-local",
+      "built": true,
+      "activeOnMain": true,
+      "storefrontTests": 950,
+      "adminTests": 453,
+      "backendFinalTargeted": 92,
+      "sqlFinalTargeted": 7,
+      "sqlRegressionIntermediate": [
+        24,
+        10
+      ],
+      "backendFullIntermediate": 1831,
+      "fullFinalBackendRun": false,
+      "sqlCleanupRemaining": 0,
+      "publicLiveChecks": 26,
+      "browser": "fa/en light/dark 1440/390 public product; English sort translated",
+      "privateAdminBrowserAccepted": false,
+      "ownerVerified": false,
+      "production": false,
+      "evidence": "artifacts/checks/d143-repair/summary.json"
+    },
+    "historicalD126": {
+      "slice": "D126",
+      "built": true,
+      "unitTested": {
+        "storefront": 931
+      },
+      "sqlTested": 0,
+      "activeOnMain": true,
+      "ownerVerified": false,
+      "production": false,
+      "browserVerified": {
+        "scope": "desktop and mobile anonymous browsing on Arvan HTTPS",
+        "evidence": "artifacts/checks/d126-arvan/browser.json"
+      }
+    },
+    "d144": {
+      "storefrontTests": 950,
+      "adminTests": 453,
+      "proxyTests": 59,
+      "backendTargetedTests": 92,
+      "codeQualityPassed": true,
+      "frontendsBuildPassed": true,
+      "browser": "artifacts/checks/d144-quality/browser.json",
+      "activeOnMain": true,
+      "testFilesInPush": false,
+      "privateAdminAccepted": false,
+      "production": false,
+      "deliveryBranch": "codex/storefront-quality-d144",
+      "deliveryBuild": "0b64872f19824be98bf78ad594bc83b6",
+      "browserBuild": "4dc392aa575947ce836d3a84da14b9e7",
+      "buildEquivalence": "artifacts/checks/d144-quality/build-equivalence.json",
+      "deliveryStatus": "source-delivery"
     }
   },
   "openDependencies": [
@@ -193,11 +259,7 @@
     "scanner-and-storage",
     "hosting-budget"
   ],
-  "nextAction": {
-    "id": "quality-audit-stage-2",
-    "status": "needs-owner",
-    "ownerDecision": "D105"
-  },
+  "nextAction": "Authorized private admin visual acceptance for D143; existing external provider and production dependencies remain open.",
   "nextReadyProductSlice": {
     "id": "public-sku-stock-notification",
     "status": "ready"
@@ -207,15 +269,17 @@
     "plan": "docs/PLAN.md",
     "decisionIndex": "docs/DECISIONS-INDEX.md",
     "changelog": "docs/changelog/README.md",
-    "latestProductChangelog": "docs/changelog/D136.md",
+    "latestProductChangelog": "docs/changelog/D144.md",
     "deploymentProcedure": "docs/DEPLOYMENT.md",
-    "deploymentState": "docs/DEPLOYMENT-STATE.md"
+    "deploymentState": "docs/DEPLOYMENT-STATE.md",
+    "localRun": "docs/LOCAL-RUN.md"
   },
-  "latestDocumentationSlice": "D105",
+  "latestDocumentationSlice": "D145",
   "openAcceptance": [
     "authenticated-palette-flow",
     "similar-product-browser-flow",
-    "digital-and-mixed-fulfillment-end-to-end"
+    "digital-and-mixed-fulfillment-end-to-end",
+    "d143-private-admin-visual"
   ],
   "arvanTest": {
     "slice": "D117",
@@ -279,5 +343,18 @@
     "nextPhaseStatus": "needs-owner",
     "ownerDecision": "D121",
     "latestRefinement": "D122"
+  },
+  "latestReview": {
+    "id": "D142",
+    "date": "2026-11-26",
+    "report": "docs/changelog/D142.md",
+    "evidence": "artifacts/checks/d142-unpushed-review/summary.json",
+    "openFindings": 0,
+    "fixedFindings": 14,
+    "sourceEdits": true,
+    "privateAdminAccepted": false,
+    "sqlTested": true,
+    "followupReport": "docs/changelog/D143.md",
+    "fixScope": "Code/SQL repaired; private browser acceptance pending"
   }
 }

@@ -38,7 +38,13 @@ export function InitialStaffPassword({
     formState: { errors },
   } = useForm({
     resolver: zodResolver(initialStaffPasswordSchema),
-    defaultValues: { displayName: '', phoneNumber: '', email: '', newPassword: '', confirmPassword: '' },
+    defaultValues: {
+      displayName: '',
+      phoneNumber: '',
+      email: '',
+      newPassword: '',
+      confirmPassword: '',
+    },
   });
   if (uncertain)
     return (
@@ -60,6 +66,9 @@ export function InitialStaffPassword({
         try {
           const session = await save<Session>('/auth/staff/password', {
             newPassword: values.newPassword,
+            displayName: values.displayName,
+            phoneNumber: values.phoneNumber,
+            email: values.email,
           });
           if (
             !session.requiresMfa ||
@@ -68,22 +77,7 @@ export function InitialStaffPassword({
             !session.accessToken
           )
             throw new Error('مرحلهٔ ورود قابل تأیید نیست؛ دوباره وارد شوید.');
-          
-          if (session.user) {
-            session.user.displayName = values.displayName;
-          }
-          try {
-            localStorage.setItem(
-              `staff_profile_${session.user?.id || 'current'}`,
-              JSON.stringify({
-                displayName: values.displayName,
-                phoneNumber: values.phoneNumber,
-                email: values.email,
-              }),
-            );
-          } catch {
-            // ignore storage failure
-          }
+
           if (mounted.current) onChanged(session);
         } catch (failure) {
           if (mounted.current) {
@@ -98,15 +92,11 @@ export function InitialStaffPassword({
       })}
     >
       <p className="notice">
-        برای فعال‌سازی کامل حساب، مشخصات فردی خود را وارد کرده و یک رمز عبور جدید و اختصاصی انتخاب کنید. پس از این مرحله، احراز هویت دو مرحله‌ای (Authenticator) راه‌اندازی می‌شود.
+        برای فعال‌سازی کامل حساب، مشخصات فردی خود را وارد کرده و یک رمز عبور جدید و اختصاصی انتخاب
+        کنید. پس از این مرحله، احراز هویت دو مرحله‌ای (Authenticator) راه‌اندازی می‌شود.
       </p>
       <Field label="نام و نام خانوادگی" hint="نام رسمی شما برای ثبت در فعالیت‌های سیستم">
-        <input
-          type="text"
-          autoComplete="name"
-          {...register('displayName')}
-          disabled={busy}
-        />
+        <input type="text" autoComplete="name" {...register('displayName')} disabled={busy} />
       </Field>
       {errors.displayName && <small className="invalid">{errors.displayName.message}</small>}
 

@@ -42,15 +42,15 @@ export function updateAppearance(draft: DesignDraft, patch: SiteAppearance): Par
   if (layout.cards) appearancePatch.cards = layout.cards;
 
   const safeLayout = { ...layout };
-  if (safeLayout.cards === 'compact' || safeLayout.cards === 'minimal') {
-    delete safeLayout.cards;
-  }
+  if (categoryCardStyles !== undefined) Object.assign(safeLayout, { categoryCardStyles });
   const motionPatch = Object.fromEntries(
     Object.entries({ motion, motionPreset, motionBanners, motionCards, motionSidebar }).filter(
       ([, value]) => value !== undefined,
     ),
   );
   const design = editableSiteDesign(draft);
+  if (Object.keys(safeLayout).length === 0 && Object.keys(motionPatch).length === 0)
+    return { appearance: { ...draft.appearance, ...appearancePatch } };
   return {
     appearance: {
       ...draft.appearance,
@@ -60,7 +60,9 @@ export function updateAppearance(draft: DesignDraft, patch: SiteAppearance): Par
       ...design,
       overrides: {
         ...design.overrides,
-        ...(Object.keys(safeLayout).length && { layout: { ...design.overrides?.layout, ...safeLayout } }),
+        ...(Object.keys(safeLayout).length && {
+          layout: { ...design.overrides?.layout, ...safeLayout },
+        }),
         ...(Object.keys(motionPatch).length && {
           motion: { ...design.overrides?.motion, ...motionPatch },
         }),

@@ -109,10 +109,10 @@ public sealed class StaffProvisioningSqlTests : IAsyncLifetime
             Assert.Equal(HttpStatusCode.Forbidden, (await staff.PostAsJsonAsync(route, new { Code = "123456" })).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await staff.PostAsJsonAsync("/api/auth/refresh", new { })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await staff.PostAsJsonAsync("/api/auth/staff/password", new { NewPassword = Initial })).StatusCode);
-        using var changed = await staff.PostAsJsonAsync("/api/auth/staff/password", new { NewPassword = Changed });
+        using var changed = await staff.PostAsJsonAsync("/api/auth/staff/password", new { NewPassword = Changed, DisplayName = "همکار بررسی", PhoneNumber = "09121234567", Email = "staff-quality@example.test" });
         var mfa = await Json(changed); Assert.False(changed.Headers.Contains("Set-Cookie"));
         Assert.Null(mfa["requiresPasswordChange"]); Assert.True(mfa["requiresMfa"]!.GetValue<bool>()); Assert.True(mfa["requiresEnrollment"]!.GetValue<bool>());
-        Assert.Equal(HttpStatusCode.Unauthorized, (await staff.PostAsJsonAsync("/api/auth/staff/password", new { NewPassword = Changed })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await staff.PostAsJsonAsync("/api/auth/staff/password", new { NewPassword = Changed, DisplayName = "همکار بررسی", PhoneNumber = "09121234567", Email = "staff-quality@example.test" })).StatusCode);
         staff.DefaultRequestHeaders.Authorization = new("Bearer", Token(mfa));
         Assert.Equal(HttpStatusCode.Forbidden, (await staff.GetAsync("/api/admin/catalog")).StatusCode);
         var setup = await Json(await staff.PostAsJsonAsync("/api/auth/mfa/setup", new { }));
@@ -126,6 +126,7 @@ public sealed class StaffProvisioningSqlTests : IAsyncLifetime
         using var oldPassword = Client(); Assert.Equal(HttpStatusCode.Unauthorized, (await oldPassword.PostAsJsonAsync("/api/auth/password", new { Identifier = input.UserName, Password = Initial })).StatusCode);
         await using var scope = sql.Factory.Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
         var user = await db.Users.SingleAsync(x => x.Id == id); Assert.False(user.MustChangePassword); Assert.True(user.TwoFactorEnabled); Assert.False(user.EmailConfirmed);
+        Assert.Equal("همکار بررسی", user.DisplayName); Assert.Equal("09121234567", user.PhoneNumber); Assert.Equal("staff-quality@example.test", user.Email); Assert.False(user.PhoneNumberConfirmed);
         Assert.Equal(1, await db.Audit.CountAsync(x => x.ActorId == id && x.Action == "STAFF_INITIAL_PASSWORD_CHANGED"));
     }
 
@@ -151,7 +152,7 @@ public sealed class StaffProvisioningSqlTests : IAsyncLifetime
         await Json(await admin.PostAsJsonAsync("/api/admin/staff/accounts", input));
         using var login = Client(); var pending = await Json(await login.PostAsJsonAsync("/api/auth/password", new { Identifier = input.UserName, Password = Initial }));
         using var first = Client(Token(pending)); using var second = Client(Token(pending));
-        var responses = await Task.WhenAll(first.PostAsJsonAsync("/api/auth/staff/password", new { NewPassword = Changed }), second.PostAsJsonAsync("/api/auth/staff/password", new { NewPassword = "Another-Synthetic!9876" }));
+        var responses = await Task.WhenAll(first.PostAsJsonAsync("/api/auth/staff/password", new { NewPassword = Changed, DisplayName = "همکار بررسی", PhoneNumber = "09121234567", Email = "staff-quality@example.test" }), second.PostAsJsonAsync("/api/auth/staff/password", new { NewPassword = "Another-Synthetic!9876", DisplayName = "همکار بررسی", PhoneNumber = "09121234567", Email = "staff-quality@example.test" }));
         Assert.Single(responses, x => x.IsSuccessStatusCode);
         Assert.All(responses.Where(x => !x.IsSuccessStatusCode), x => Assert.Contains(x.StatusCode, new[] { HttpStatusCode.Unauthorized, HttpStatusCode.Conflict }));
         await using var scope = sql.Factory.Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();

@@ -1,4 +1,5 @@
 'use client';
+import { recordCatalogInteraction } from '@/lib/catalog/catalog-interaction';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n, useStorefront, ProductsScope } from '@/components/navigation/locale-provider';
@@ -62,6 +63,10 @@ export function Catalog({
   const { t, digits, toman, locale } = useI18n();
   const text = (fa: string, en: string) => (locale === 'fa' ? fa : en);
   const { categories, isPreview, dataSource, site } = useStorefront();
+  useEffect(() => {
+    if (dataSource === 'api' && serverQuery.query)
+      recordCatalogInteraction('search', serverQuery.query);
+  }, [dataSource, serverQuery.query]);
   const showUsedProducts = site.appearance?.showUsedProducts !== false;
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -261,7 +266,13 @@ export function Catalog({
       {showCategoryFilterSection && (
         <CatalogFilterSection
           className="filter-category-section"
-          title={query.categoryId ? (category ? `زیرمجموعه‌های ${category.name}` : t('زیرمجموعه‌ها')) : t('دسته‌بندی')}
+          title={
+            query.categoryId
+              ? category
+                ? `زیرمجموعه‌های ${category.name}`
+                : t('زیرمجموعه‌ها')
+              : t('دسته‌بندی')
+          }
           summary={category?.name}
           icon={<CatalogCategoryIcon categoryKey={query.categoryId || 'all'} size={16} />}
           defaultOpen={false}
@@ -290,7 +301,9 @@ export function Catalog({
                 <span className="category-option-icon">
                   <CatalogCategoryIcon categoryKey="all" size={16} />
                 </span>
-                <span className="category-option-name">{text('همهٔ دسته‌ها', 'All categories')}</span>
+                <span className="category-option-name">
+                  {text('همهٔ دسته‌ها', 'All categories')}
+                </span>
                 <span className="category-selection" aria-hidden="true">
                   {!category && <Check size={12} />}
                 </span>
@@ -307,7 +320,17 @@ export function Catalog({
               >
                 <span className="category-option-icon">
                   {c.isChild ? (
-                    <span style={{ fontSize: '0.85rem', color: 'var(--muted, #888)', display: 'inline-block', minWidth: '16px', textAlign: 'center' }}>↳</span>
+                    <span
+                      style={{
+                        fontSize: '0.85rem',
+                        color: 'var(--muted, #888)',
+                        display: 'inline-block',
+                        minWidth: '16px',
+                        textAlign: 'center',
+                      }}
+                    >
+                      ↳
+                    </span>
                   ) : (
                     <CatalogCategoryIcon categoryKey={c.key} size={16} />
                   )}
@@ -504,17 +527,24 @@ export function Catalog({
                     value={query.sort}
                     onChange={(e) => update({ sort: e.target.value as CatalogQuery['sort'] })}
                   >
-                    <option value="most-visited">{t('پربازدیدترین')}</option>
+                    <option value="selected">{text('منتخب فروشگاه', 'Store selection')}</option>
+                    <option value="most-visited">{text('پربازدیدترین', 'Most viewed')}</option>
                     <option value="newest">{t('جدیدترین')}</option>
-                    <option value="best-selling">{t('پرفروش‌ترین')}</option>
+                    <option value="best-selling">{text('پرفروش‌ترین', 'Best selling')}</option>
                     <option value="price-asc">{t('ارزان‌ترین')}</option>
                     <option value="price-desc">{t('گران‌ترین')}</option>
-                    <option value="most-discounted">{t('بیشترین تخفیف')}</option>
+                    <option value="most-discounted">
+                      {text('بیشترین تخفیف', 'Biggest discount')}
+                    </option>
                   </select>
                   <ChevronDown size={15} aria-hidden="true" />
                 </span>
               </label>
-              <div className="catalog-density-toggle" role="group" aria-label={text('اندازه کارت‌ها', 'Card size')}>
+              <div
+                className="catalog-density-toggle"
+                role="group"
+                aria-label={text('اندازه کارت‌ها', 'Card size')}
+              >
                 <button
                   type="button"
                   className={`density-btn ${cardDensity === 'comfortable' ? 'active' : ''}`}

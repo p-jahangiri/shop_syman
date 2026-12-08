@@ -127,8 +127,6 @@ test('all invalid rows get field paths; required false and numeric zero remain v
     'nameFa',
     'categoryId',
     'brandId',
-    'slug',
-    'images',
     'purchaseMethods',
     'variants.row1.sku',
     'variants.row2.sku',

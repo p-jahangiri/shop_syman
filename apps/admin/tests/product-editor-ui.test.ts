@@ -1,3 +1,4 @@
+import * as helpCommand from '../src/features/catalog/product-help-command.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
@@ -117,6 +118,8 @@ function setup(
       '@tanstack/react-query': { useQuery: () => ({ data: { items: templates } }) },
       '../../api/api': { ApiError: class ApiError extends Error {} },
       '../media/media': { ImageEditor: 'ImageEditor' },
+      './product-help-command': helpCommand,
+      './product-picker': { ProductPicker: 'ProductPicker' },
       './product-videos': { ProductVideos: 'ProductVideos' },
       './product-editor-fields': {
         ProductTextField: 'ProductTextField',
@@ -436,7 +439,8 @@ test('switching editor sections retains the draft and publish validation returns
   assert.equal(x.node('ProductVariantsTable').props.active, true);
   assert.ok(
     uiElements(x.h.tree()).some(
-      (n) => n.type === 'Tab' && n.props.value === 'media' && String(n.props.label).includes('خطا'),
+      (n) =>
+        n.type === 'Tab' && n.props.value === 'variants' && String(n.props.label).includes('خطا'),
     ),
   );
   await x.tab('identity');

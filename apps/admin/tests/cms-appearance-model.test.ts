@@ -45,6 +45,8 @@ function editor(value?: SiteAppearance) {
   vm.runInNewContext(code, {
     exports: exported,
     require(name: string) {
+      if (name === '@tanstack/react-query')
+        return { useQuery: () => ({ data: { categories: [] } }) };
       if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
       if (name === 'react')
         return {

@@ -30,4 +30,3 @@ unit-tested: ۱۱۷۲ واحد، ۶۲۱ فروشگاه، ۲۳۶ پنل و ۲۷ �
 - D41:8مدل/67ترکیب،فیلترهای سریع/back،guest→loginmerge،ترکیبimmutable،interest،درخواستSR-1،پیشنهاد رسمی/رضایت مشتری،workerاعلانstockواقعی+1 باmovementواحد/اعلان یکتا و65sمشاهده،دو مالک/logoutچندتب،FAEN/RTL-LTR/lightdark/mobile/keyboard/focusreturn بررسی شدند. نمونهٔ قیمت/انبار فقط GUIDfixture بود؛ از آن به اصلی importنشد. مسیر receiving/allocation/convert مرورگرپذیرفته نیست؛SQL دارد.
 
 QA اختصاصی run b292a63685bd4f3c976edb906dbf2bd9 کامل retireشد:4listener،2تب162/163،GUID وcredentials حذف و masterعدموجودDBرا تأیید کرد؛ `parcel82-exclusive-phone-retired-d44.json` مرجع است. علاقه‌مندی پس قطع باreceiptGET بازیابی شد؛ درخواست تأمین موقع outage هرگز commitنشد/COUNT0 پس بازیابی. QA قدیمی مرسوله و7orphanاثبات‌شده نیزجمع شدند؛0unknownDBحذفشد. هیچ preview جدید نسازید.
-

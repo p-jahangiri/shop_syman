@@ -221,7 +221,12 @@ function DeleteMetadataButton({
   const mutation = useMutation({
     mutationFn: () =>
       api<void>(
-        '/admin/' + kind + '/' + encodeURIComponent(item.id) + '?version=' + encodeURIComponent(item.version),
+        '/admin/' +
+          kind +
+          '/' +
+          encodeURIComponent(item.id) +
+          '?version=' +
+          encodeURIComponent(item.version),
         { method: 'DELETE' },
       ),
     onSuccess: async () => {
@@ -248,7 +253,12 @@ function DeleteMetadataButton({
           <Button disabled={mutation.isPending} onClick={() => setConfirming(false)}>
             انصراف
           </Button>
-          <Button color="error" variant="contained" disabled={mutation.isPending} onClick={() => mutation.mutate()}>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={mutation.isPending}
+            onClick={() => mutation.mutate()}
+          >
             {mutation.isPending ? 'در حال بررسی…' : 'حذف قطعی'}
           </Button>
         </DialogActions>
@@ -385,6 +395,8 @@ function BrandForm({
   const [submitted, setSubmitted] = useState(false);
   const [value, set] = useState(() => ({
     name: item?.name ?? '',
+    returnPolicyFa: item?.returnPolicyFa ?? '',
+    returnPolicyEn: item?.returnPolicyEn ?? '',
     slug: item?.slug ?? '',
     logoUrl: item?.logoUrl ?? '',
     isActive: item?.isActive ?? true,
@@ -413,7 +425,13 @@ function BrandForm({
           return;
         }
         if (!mutation.isPending && !upload)
-          mutation.mutate({ ...value, name: value.name.trim(), slug: value.slug.trim() });
+          mutation.mutate({
+            ...value,
+            name: value.name.trim(),
+            slug: value.slug.trim(),
+            returnPolicyFa: value.returnPolicyFa.trim(),
+            returnPolicyEn: value.returnPolicyEn.trim(),
+          });
       }}
     >
       <div className="catalog-meta-form-grid">
@@ -431,6 +449,24 @@ function BrandForm({
           value={value.slug}
           onChange={(slug) => set({ ...value, slug })}
           error={(submitted ? slugError : undefined) ?? codeError(mutation.error, 'invalid_slug')}
+        />
+      </div>
+      <div className="catalog-meta-form-grid">
+        <TextField
+          label="شرایط مرجوعی برند (فارسی)"
+          multiline
+          minRows={3}
+          value={value.returnPolicyFa}
+          onChange={(e) => set({ ...value, returnPolicyFa: e.target.value })}
+          slotProps={{ htmlInput: { maxLength: 2000 } }}
+        />
+        <TextField
+          label="شرایط مرجوعی برند (انگلیسی)"
+          multiline
+          minRows={3}
+          value={value.returnPolicyEn}
+          onChange={(e) => set({ ...value, returnPolicyEn: e.target.value })}
+          slotProps={{ htmlInput: { maxLength: 2000, dir: 'ltr' } }}
         />
       </div>
       <Active
@@ -480,7 +516,7 @@ function QuickAttributeDialog({
       setError(new Error('نام فارسی ویژگی را وارد کنید.'));
       return;
     }
-    const finalKey = key.trim() || autoKey(nameEn) || ('attr-' + Date.now().toString(36));
+    const finalKey = key.trim() || autoKey(nameEn) || 'attr-' + Date.now().toString(36);
     setSaving(true);
     setError(undefined);
     try {
@@ -629,12 +665,23 @@ function CategoryIconPicker({
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           {value ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 8px', border: '1px solid var(--border-color, #ccc)', borderRadius: '6px' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '4px 8px',
+                border: '1px solid var(--border-color, #ccc)',
+                borderRadius: '6px',
+              }}
+            >
               <Icon icon={value} width={24} height={24} aria-hidden="true" />
               <bdi style={{ fontSize: '0.85rem' }}>{value}</bdi>
             </div>
           ) : (
-            <span style={{ fontSize: '0.85rem', color: 'var(--text-muted, #777)' }}>بدون آیکون</span>
+            <span style={{ fontSize: '0.85rem', color: 'var(--text-muted, #777)' }}>
+              بدون آیکون
+            </span>
           )}
         </div>
       </div>
@@ -682,7 +729,11 @@ function CategoryIconPicker({
           label="شناسهٔ Iconify دلخواه (یا انتخاب از لیست)"
           value={value}
           error={!isValidIconify}
-          helperText={!isValidIconify ? 'فرمت نامعتبر است. فرمت صحیح: set:name (مانند solar:tag-bold)' : 'نام پکیج و آیکون'}
+          helperText={
+            !isValidIconify
+              ? 'فرمت نامعتبر است. فرمت صحیح: set:name (مانند solar:tag-bold)'
+              : 'نام پکیج و آیکون'
+          }
           onChange={(event) => onChange(event.target.value)}
           slotProps={{ htmlInput: { dir: 'ltr', maxLength: 120 } }}
         />
@@ -714,7 +765,9 @@ function CategoryIconPicker({
           </Button>
         ))}
         {filteredIcons.length === 0 && (
-          <div style={{ gridColumn: '1 / -1', padding: '12px', textAlign: 'center', color: '#888' }}>
+          <div
+            style={{ gridColumn: '1 / -1', padding: '12px', textAlign: 'center', color: '#888' }}
+          >
             آیکونی با این عنوان پیدا نشد. می‌توانید شناسه دلخواه Iconify را در کادر بالا وارد کنید.
           </div>
         )}
@@ -850,7 +903,15 @@ function CategoryRules({
               </div>
               {rule && (
                 <>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '8px 0', flexWrap: 'wrap' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      margin: '8px 0',
+                      flexWrap: 'wrap',
+                    }}
+                  >
                     <TextField
                       size="small"
                       select
@@ -859,7 +920,9 @@ function CategoryRules({
                       onChange={(e) =>
                         onChange(
                           rules.map((item) =>
-                            item.attributeId === a.id ? { ...item, groupName: e.target.value } : item,
+                            item.attributeId === a.id
+                              ? { ...item, groupName: e.target.value }
+                              : item,
                           ),
                         )
                       }
@@ -870,9 +933,10 @@ function CategoryRules({
                           {grp}
                         </MenuItem>
                       ))}
-                      {rule.groupName && !standardAttributeGroups.includes(rule.groupName as any) && (
-                        <MenuItem value={rule.groupName}>{rule.groupName}</MenuItem>
-                      )}
+                      {rule.groupName &&
+                        !standardAttributeGroups.some((group) => group === rule.groupName) && (
+                          <MenuItem value={rule.groupName}>{rule.groupName}</MenuItem>
+                        )}
                     </TextField>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                       <Button
@@ -891,7 +955,13 @@ function CategoryRules({
                       >
                         ▼ پایین
                       </Button>
-                      <span style={{ fontSize: '0.8rem', color: 'var(--text-muted, #777)', marginRight: '6px' }}>
+                      <span
+                        style={{
+                          fontSize: '0.8rem',
+                          color: 'var(--text-muted, #777)',
+                          marginRight: '6px',
+                        }}
+                      >
                         ترتیب: {rule.sortOrder}
                       </span>
                     </div>
@@ -984,7 +1054,9 @@ function CategoryForm({
       busy={upload}
       mutation={mutation}
       maxWidth="xl"
-      danger={item ? <DeleteMetadataButton kind="categories" item={item} onClose={onClose} /> : undefined}
+      danger={
+        item ? <DeleteMetadataButton kind="categories" item={item} onClose={onClose} /> : undefined
+      }
       onSave={(event) => {
         event.preventDefault();
         setSubmitted(true);
@@ -1155,7 +1227,9 @@ function AttributeForm({
       title={title}
       onClose={onClose}
       mutation={mutation}
-      danger={item ? <DeleteMetadataButton kind="attributes" item={item} onClose={onClose} /> : undefined}
+      danger={
+        item ? <DeleteMetadataButton kind="attributes" item={item} onClose={onClose} /> : undefined
+      }
       onSave={(event) => {
         event.preventDefault();
         setSubmitted(true);
@@ -1211,7 +1285,10 @@ function AttributeForm({
           label="واحد نمایش"
           value={unitIsPreset ? value.unit : '__custom__'}
           onChange={(event) =>
-            set({ ...value, unit: event.target.value === '__custom__' ? value.unit : event.target.value })
+            set({
+              ...value,
+              unit: event.target.value === '__custom__' ? value.unit : event.target.value,
+            })
           }
           helperText="واحد فقط کنار مقدار عددی نمایش داده می‌شود و روی قیمت اثر ندارد."
         >

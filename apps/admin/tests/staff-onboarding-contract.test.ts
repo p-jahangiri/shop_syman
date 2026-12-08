@@ -24,6 +24,7 @@ const values = {
   displayName: 'همکار نمونه',
   email: '',
   initialPassword: password,
+  confirmPassword: password,
 };
 const row = {
   id: 'staff-one',
@@ -72,8 +73,13 @@ test('initial password grant is never an accepted operational session', () => {
     false,
   );
   assert.equal(
-    initialStaffPasswordSchema.safeParse({ newPassword: password, confirmPassword: password })
-      .success,
+    initialStaffPasswordSchema.safeParse({
+      displayName: 'نام همکار',
+      phoneNumber: '09121234567',
+      email: 'staff@example.test',
+      newPassword: password,
+      confirmPassword: password,
+    }).success,
     true,
   );
 });

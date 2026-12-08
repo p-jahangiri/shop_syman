@@ -4,6 +4,8 @@
 
 ## اجرای محلی
 
+راهنمای گام‌به‌گام اجرای نسخهٔ آماده، نصب تازه و رفع خطاها: [اجرای محلی سایمان](docs/LOCAL-RUN.md).
+
 طبق D44، سایمان یک مجموعهٔ محلی با دیتابیس `Sayman` دارد.
 
 | بخش                   | نشانی                                                                   |
@@ -18,7 +20,7 @@
 Docker Desktop را باز کنید. اگر کانتینر SQL متوقف است، در پوشهٔ پروژه فقط سرویس SQL را بالا بیاورید.
 
 ```sh
-cd '/Users/jahangiri/ shop'
+cd '/Volumes/ssd/ shop'
 docker compose --profile backend up -d --wait --no-recreate sqlserver
 ```
 

@@ -100,3 +100,16 @@ export function localMovementTime(value: string): string | null {
     throw new Error('زمان انتخاب‌شده در منطقهٔ دستگاه معتبر نیست.');
   return date.toISOString();
 }
+
+export const movementTotalsSchema = z
+  .object({
+    count: z.string().regex(/^\d+$/),
+    totalIn: z.string().regex(/^\d+$/),
+    totalOut: z.string().regex(/^\d+$/),
+    netChange: z.string().regex(/^-?\d+$/),
+  })
+  .strict()
+  .refine((v) => BigInt(v.totalIn) - BigInt(v.totalOut) === BigInt(v.netChange));
+export function movementTotalsPath(filters: MovementFilters) {
+  return movementPath(filters, null).replace('/movements?', '/movements/totals?');
+}

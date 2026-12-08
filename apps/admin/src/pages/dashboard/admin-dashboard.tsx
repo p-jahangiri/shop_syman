@@ -1,8 +1,10 @@
+import {
+  ConnectedDashboardInsights,
+  ConnectedDashboardTraffic,
+} from '../../features/dashboard/connected-dashboard-insights';
 import { useId, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Activity,
-  AlertTriangle,
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
@@ -10,13 +12,11 @@ import {
   Clock3,
   Globe2,
   LayoutGrid,
-  PackageSearch,
   Plus,
   Search,
   SlidersHorizontal,
   Star,
   Ticket,
-  TrendingUp,
   Warehouse,
 } from 'lucide-react';
 import Button from '@mui/material/Button';
@@ -68,7 +68,7 @@ const widgetInfo = {
     icon: ChartNoAxesCombined,
     tone: 'olive',
   },
-  traffic: { label: 'بازدید فروشگاه', page: null, icon: Globe2, tone: 'blue' },
+  traffic: { label: 'بازدید کالاها', page: 'products', icon: Globe2, tone: 'blue' },
   shortcuts: { label: 'منتخب‌های من', page: null, icon: Star, tone: 'olive' },
 } as const;
 const destinations = new Map(navigation.map((item) => [item.id, item]));
@@ -150,7 +150,12 @@ export function AdminDashboard({
           </Button>
         </div>
       </header>
-      <ActionRequiredCards stockLimit={preferences.stockLimit} onNavigate={onNavigate} />
+      <ActionRequiredCards
+        accountId={accountId}
+        permissions={permissions}
+        stockLimit={preferences.stockLimit}
+        onNavigate={onNavigate}
+      />
       {showShortcuts && (
         <section
           className="panel dashboard-widget dashboard-shortcut-widget"
@@ -206,8 +211,11 @@ export function AdminDashboard({
           <p>نمایشگرها را از شخصی‌سازی داشبورد فعال کنید.</p>
         </section>
       )}
-      <TopSellersAndSearchesWidget onNavigate={onNavigate} />
-      <RecentActivityFeedWidget onNavigate={onNavigate} />
+      <ConnectedDashboardInsights
+        accountId={accountId}
+        permissions={permissions}
+        onNavigate={onNavigate}
+      />
       {editing && (
         <DashboardPreferencesDialog
           preferences={preferences}
@@ -306,8 +314,7 @@ function DashboardWidget({
         <section className="panel dashboard-widget dashboard-traffic">
           <WidgetHeading widget="traffic" />
           <div className="dashboard-traffic-body">
-            <strong>منبع آمار متصل نیست</strong>
-            <p>پس از اتصال ابزار تحلیل بازدید، روند ترافیک فروشگاه در این بخش نمایش داده می‌شود.</p>
+            <ConnectedDashboardTraffic accountId={accountId} />
           </div>
         </section>
       );
@@ -790,320 +797,108 @@ function MoveButtons({
 }
 
 function ActionRequiredCards({
+  accountId,
+  permissions,
   onNavigate,
   stockLimit,
-}: {
-  onNavigate: (page: Page) => void;
-  stockLimit: number;
-}) {
-  const ticketsQuery = useQuery({
-    queryKey: ['admin', 'dashboard', 'action-tickets'],
-    queryFn: ({ signal }) => readDashboardTickets(signal),
-    staleTime: 60_000,
-  });
-  const stockQuery = useQuery({
-    queryKey: ['admin', 'dashboard', 'action-stock'],
-    queryFn: ({ signal }) => readDashboardStock(signal),
-    staleTime: 60_000,
-  });
-  const ordersQuery = useQuery({
-    queryKey: ['admin', 'dashboard', 'action-orders'],
-    queryFn: ({ signal }) => readDashboardOrders(signal),
-    staleTime: 60_000,
-  });
-  const chequesQuery = useQuery({
-    queryKey: ['admin', 'dashboard', 'action-cheques'],
-    queryFn: ({ signal }) => readDashboardCheques(signal),
-    staleTime: 60_000,
-  });
-
-  const readyOrders =
-    ordersQuery.data?.items.filter(
-      (o) => o.state === 'Paid' || o.state === 'CreditApproved',
-    ).length ?? 0;
-  const pendingTickets = ticketsQuery.data?.open ?? 0;
-  const lowStockCount =
-    stockQuery.data?.items.filter((i) => i.available <= stockLimit).length ?? 0;
-  const overdueCheques = chequesQuery.data?.overdue ?? 0;
-
+}: Pick<Props, 'accountId' | 'permissions' | 'onNavigate'> & { stockLimit: number }) {
+  const cards = [
+    {
+      widget: 'orders',
+      page: 'orders',
+      title: 'سفارش‌های در صف تکمیل',
+      detail: 'سفارش‌های ثبت‌شده در ۱۴ روز اخیر',
+      read: async (signal: AbortSignal) => {
+        const d = await readDashboardOrders(signal);
+        return {
+          count: d.items.filter((o) => o.state === 'Paid' || o.state === 'CreditApproved').length,
+          complete: d.complete,
+        };
+      },
+    },
+    {
+      widget: 'tickets',
+      page: 'tickets',
+      title: 'تیکت‌های نیازمند پاسخ',
+      detail: 'تیکت‌های باز صندوق پشتیبانی',
+      read: async (signal: AbortSignal) => {
+        const d = await readDashboardTickets(signal);
+        return { count: d.open, complete: d.complete };
+      },
+    },
+    {
+      widget: 'inventory',
+      page: 'inventory',
+      title: 'تنوع‌های کم‌موجود یا ناموجود',
+      detail: 'موجودی آزاد تا ' + fa.format(stockLimit) + ' واحد',
+      read: async (signal: AbortSignal) => {
+        const d = await readDashboardStock(signal);
+        return {
+          count: d.items.filter((i) => i.available <= stockLimit).length,
+          complete: d.complete,
+        };
+      },
+    },
+    {
+      widget: 'cheques',
+      page: 'credit-schedules',
+      title: 'چک‌های سررسیدشده',
+      detail: 'بازهٔ ۳۰ روزهٔ سررسید',
+      read: async (signal: AbortSignal) => {
+        const d = await readDashboardCheques(signal);
+        return { count: d.overdue, complete: d.complete };
+      },
+    },
+  ] as const;
+  const allowed = cards.filter((card) => canOpen(card.page, permissions));
+  if (!allowed.length) return null;
   return (
     <section className="dashboard-action-required" aria-label="نیازمند اقدام فوری">
-      <div className="action-required-heading">
-        <AlertTriangle size={18} className="action-required-icon" />
-        <h3>نیازمند اقدام</h3>
-        <span className="action-required-sub">
-          مواردی از فروشگاه که نیازمند پیگیری، پاسخ یا بررسی توسط مدیر هستند
-        </span>
-      </div>
+      <h3>نیازمند اقدام</h3>
       <div className="action-required-grid">
-        <div
-          className="action-card action-card-orders"
-          onClick={() => onNavigate('orders')}
-          role="button"
-          tabIndex={0}
-        >
-          <div className="action-card-header">
-            <span className="action-card-badge amber">{fa.format(readyOrders)}</span>
-            <ChartNoAxesCombined size={20} />
-          </div>
-          <h4>سفارش‌های در صف تکمیل</h4>
-          <p>سفارش‌های پرداخت‌شده و آماده بسته‌بندی و ارسال به مشتری</p>
-          <span className="action-card-link">مدیریت سفارش‌ها ←</span>
-        </div>
-
-        <div
-          className="action-card action-card-tickets"
-          onClick={() => onNavigate('tickets')}
-          role="button"
-          tabIndex={0}
-        >
-          <div className="action-card-header">
-            <span className="action-card-badge blue">{fa.format(pendingTickets)}</span>
-            <Ticket size={20} />
-          </div>
-          <h4>پرسش‌ها و دیدگاه‌های بدون پاسخ</h4>
-          <p>پیام‌های پشتیبانی و سؤالات متداول کاربران در انتظار بررسی</p>
-          <span className="action-card-link">پاسخ به تیکت‌ها ←</span>
-        </div>
-
-        <div
-          className="action-card action-card-stock"
-          onClick={() => onNavigate('inventory')}
-          role="button"
-          tabIndex={0}
-        >
-          <div className="action-card-header">
-            <span className="action-card-badge red">{fa.format(lowStockCount)}</span>
-            <Warehouse size={20} />
-          </div>
-          <h4>کالاهای کم‌موجود یا ناموجود</h4>
-          <p>تنوع‌هایی با مانده آزاد کمتر از آستانهٔ حداقل انبار</p>
-          <span className="action-card-link">مشاهده انبار ←</span>
-        </div>
-
-        <div
-          className="action-card action-card-cheques"
-          onClick={() => onNavigate('credit-schedules')}
-          role="button"
-          tabIndex={0}
-        >
-          <div className="action-card-header">
-            <span className="action-card-badge red">{fa.format(overdueCheques)}</span>
-            <Clock3 size={20} />
-          </div>
-          <h4>چک‌های سررسیدشده</h4>
-          <p>اسناد مالی اعتباری و اقساطی نیازمند پیگیری وصول</p>
-          <span className="action-card-link">گزارش چک‌ها ←</span>
-        </div>
+        {allowed.map((card) => (
+          <ActionCard key={card.widget} accountId={accountId} card={card} onNavigate={onNavigate} />
+        ))}
       </div>
     </section>
   );
 }
-
-function TopSellersAndSearchesWidget({ onNavigate }: { onNavigate: (page: Page) => void }) {
-  const [tab, setTab] = useState<'bestsellers' | 'searches' | 'requests'>('bestsellers');
-
-  const topSellers = [
-    { title: 'گوشی موبایل سامسونگ مدل Galaxy A55 5G', sales: 34, revenue: '۴۵۹,۰۰۰,۰۰۰ ریال' },
-    { title: 'ساعت هوشمند شیائومی مدل Redmi Watch 4', sales: 22, revenue: '۱۸۷,۰۰۰,۰۰۰ ریال' },
-    { title: 'هدفون بی‌سیم انکر مدل Soundcore Life Q30', sales: 18, revenue: '۸۱,۰۰۰,۰۰۰ ریال' },
-    { title: 'پاوربانک ۲۰۰۰۰ میلی‌آمپر بیسوس', sales: 15, revenue: '۳۶,۰۰۰,۰۰۰ ریال' },
-  ];
-
-  const topSearches = [
-    { term: 'آیفون ۱۶ پرو مکس', count: 184, results: '۴ کالا' },
-    { term: 'گلس محافظ مات سرامیکی', count: 96, results: '۲ کالا' },
-    { term: 'شارژر اورجینال ۶۷ وات شیائومی', count: 72, results: 'بدون نتیجه (نیاز به تأمین)', warning: true },
-    { term: 'کابل تبدیل تایپ سی به لایتنینگ مک‌دودو', count: 48, results: 'بدون نتیجه (نیاز به تأمین)', warning: true },
-  ];
-
-  const productRequests = [
-    { product: 'آیفون ۱۳ رنگ مشکی حافظه ۱۲۸ گیگابایت', requests: 24, date: 'امروز' },
-    { product: 'مک‌بوک ایر M2 خاکستری ۲۵۶ گیگ', requests: 16, date: 'دیروز' },
-    { product: 'ایرپاد پرو نسل ۲ پورت Type-C', requests: 11, date: '۳ روز پیش' },
-  ];
-
+function ActionCard({
+  accountId,
+  card,
+  onNavigate,
+}: {
+  accountId: string;
+  card: {
+    widget: string;
+    page: Page;
+    title: string;
+    detail: string;
+    read: (signal: AbortSignal) => Promise<{ count: number; complete: boolean }>;
+  };
+  onNavigate: Props['onNavigate'];
+}) {
+  const query = useQuery({
+    queryKey: ['admin', 'dashboard-actions', accountId, adminViewRevision(), card.widget],
+    queryFn: ({ signal }) => card.read(signal),
+    staleTime: 60_000,
+    refetchInterval: 120_000,
+  });
   return (
-    <section className="panel dashboard-analytics-section" aria-label="تحلیل فروش و رفتار کاربران">
-      <div className="section-heading" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>
-          <h2 style={{ fontSize: '1.1rem', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <TrendingUp size={18} />
-            بینش‌های کالا و تقاضای مشتریان
-          </h2>
-          <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: '0.85rem' }}>
-            پرفروش‌ترین محصولات، کلمات کلیدی پرجستجو در سایت و درخواست‌های ثبت‌شده
-          </p>
-        </div>
-        <div className="dashboard-period" role="group" aria-label="تب‌های تحلیلی">
-          <button
-            type="button"
-            aria-pressed={tab === 'bestsellers'}
-            onClick={() => setTab('bestsellers')}
-          >
-            پرفروش‌ترین کالاها
-          </button>
-          <button
-            type="button"
-            aria-pressed={tab === 'searches'}
-            onClick={() => setTab('searches')}
-          >
-            کلمات پرجستجو و ناموجود
-          </button>
-          <button
-            type="button"
-            aria-pressed={tab === 'requests'}
-            onClick={() => setTab('requests')}
-          >
-            درخواست‌های کالا
-          </button>
-        </div>
-      </div>
-
-      <div style={{ marginTop: '16px' }}>
-        {tab === 'bestsellers' && (
-          <div style={{ display: 'grid', gap: '10px' }}>
-            {topSellers.map((item, idx) => (
-              <div key={item.title} className="dashboard-stat-row">
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <span className={`dashboard-stat-rank${idx === 0 ? ' first' : ''}`}>
-                    {fa.format(idx + 1)}
-                  </span>
-                  <strong>{item.title}</strong>
-                </div>
-                <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
-                  <span style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
-                    {fa.format(item.sales)} عدد فروش
-                  </span>
-                  <span style={{ fontWeight: 600, color: 'var(--primary)' }}>
-                    {item.revenue}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {tab === 'searches' && (
-          <div style={{ display: 'grid', gap: '10px' }}>
-            {topSearches.map((item) => (
-              <div key={item.term} className="dashboard-stat-row">
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <PackageSearch size={18} style={{ color: 'var(--primary)' }} />
-                  <strong>«{item.term}»</strong>
-                </div>
-                <div style={{ display: 'flex', gap: '14px', alignItems: 'center' }}>
-                  <span style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
-                    {fa.format(item.count)} مرتبه جست‌وجو
-                  </span>
-                  <span
-                    className={`dashboard-badge-tag ${item.warning ? 'danger' : 'info'}`}
-                  >
-                    {item.results}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {tab === 'requests' && (
-          <div style={{ display: 'grid', gap: '10px' }}>
-            {productRequests.map((item) => (
-              <div key={item.product} className="dashboard-stat-row">
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <Warehouse size={18} style={{ color: 'var(--admin-warning, #f59e0b)' }} />
-                  <strong>{item.product}</strong>
-                </div>
-                <div style={{ display: 'flex', gap: '14px', alignItems: 'center' }}>
-                  <span className="dashboard-badge-tag warning">
-                    {fa.format(item.requests)} متقاضی اطلاع‌رسانی
-                  </span>
-                  <span style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
-                    {item.date}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function RecentActivityFeedWidget({ onNavigate }: { onNavigate: (page: Page) => void }) {
-  const activities = [
-    {
-      id: 1,
-      type: 'order',
-      text: 'سفارش جدید #۱۰۴۹۲ به مبلغ ۴۵,۸۰۰,۰۰۰ ریال ثبت و با موفقیت پرداخت شد.',
-      time: '۱۰ دقیقه پیش',
-      page: 'orders' as Page,
-      icon: ChartNoAxesCombined,
-      color: 'var(--primary)',
-    },
-    {
-      id: 2,
-      type: 'ticket',
-      text: 'پرسش جدید کاربر در صفحهٔ «گوشی سامسونگ Galaxy A55» ثبت گردید.',
-      time: '۳۲ دقیقه پیش',
-      page: 'tickets' as Page,
-      icon: Ticket,
-      color: 'var(--admin-success, #10b981)',
-    },
-    {
-      id: 3,
-      type: 'inventory',
-      text: 'موجودی فیزیکی SKU-IPH13-128-BLK توسط انباردار اصلاح شد (+۲ واحد).',
-      time: '۱ ساعت پیش',
-      page: 'inventory' as Page,
-      icon: Warehouse,
-      color: 'var(--admin-warning, #f59e0b)',
-    },
-    {
-      id: 4,
-      type: 'order',
-      text: 'مرسولهٔ سفارش #۱۰۴۸۹ با بارنامهٔ پستی تحویل شرکت حمل‌ونقل شد.',
-      time: '۲ ساعت پیش',
-      page: 'orders' as Page,
-      icon: ChartNoAxesCombined,
-      color: 'var(--primary)',
-    },
-  ];
-
-  return (
-    <section className="dashboard-activity-feed" aria-label="رویدادهای اخیر فروشگاه">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h3 style={{ fontSize: '1rem', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Activity size={18} style={{ color: 'var(--primary)' }} />
-          فید رویدادها و فعالیت‌های اخیر سایت
-        </h3>
-        <span style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
-          به‌روزرسانی لحظه‌ای رویدادها
-        </span>
-      </div>
-      <div className="activity-feed-list">
-        {activities.map((act) => {
-          const Icon = act.icon;
-          return (
-            <div
-              key={act.id}
-              className="activity-feed-item"
-              onClick={() => onNavigate(act.page)}
-              style={{ cursor: 'pointer' }}
-            >
-              <div className="activity-feed-item-info">
-                <span className="activity-feed-item-icon">
-                  <Icon size={16} style={{ color: act.color }} />
-                </span>
-                <span style={{ fontSize: '0.9rem' }}>{act.text}</span>
-              </div>
-              <span className="activity-feed-item-time">{act.time}</span>
-            </div>
-          );
-        })}
-      </div>
-    </section>
+    <button
+      type="button"
+      className="action-card"
+      style={{ textAlign: 'start' }}
+      onClick={() => onNavigate(card.page)}
+    >
+      <strong>
+        {query.data ? fa.format(query.data.count) : query.isError ? 'دریافت ناموفق' : '…'}
+      </strong>
+      <h4>{card.title}</h4>
+      <p>{card.detail}</p>
+      {query.data && !query.data.complete && <small>شمارش محدود به داده‌های دریافت‌شده است.</small>}
+      {query.isRefetchError && <small>به‌روزرسانی ناموفق؛ آخرین داده نمایش داده می‌شود.</small>}
+      <span className="action-card-link">بازکردن بخش ←</span>
+    </button>
   );
 }

@@ -1,6 +1,7 @@
 import { ZodError } from '@sayman/web-shared/lib/config/schema-runtime.ts';
 import {
   CatalogServiceError,
+  recordInteraction,
   getFacetValues,
   getCatalogFilters,
   getCatalogSearch,
@@ -52,7 +53,7 @@ async function handler(
   const { locale, action } = await context.params;
   if (
     !['fa', 'en'].includes(locale) ||
-    !['search', 'lookup', 'filters', 'facet-values'].includes(action) ||
+    !['search', 'lookup', 'filters', 'facet-values', 'interaction'].includes(action) ||
     request.method !== (action === 'filters' ? 'GET' : 'POST')
   )
     return new Response(null, { status: 404, headers });
@@ -71,6 +72,11 @@ async function handler(
   try {
     const language = locale as 'fa' | 'en';
     const input = action === 'filters' ? undefined : await body(request);
+    if (action === 'interaction') {
+      if (origin !== expected) return new Response(null, { status: 403, headers });
+      await recordInteraction(language, input, origin);
+      return new Response(null, { status: 204, headers });
+    }
     const conditions = url.searchParams.getAll('condition');
     const condition =
       action === 'filters' && conditions.length

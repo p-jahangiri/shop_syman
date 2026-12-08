@@ -1,3 +1,5 @@
+import { upsertCategoryTemplate } from '../../features/catalog/template-library';
+import { TemplateCategories } from '../../features/catalog/template-categories';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Button from '@mui/material/Button';
@@ -6,8 +8,6 @@ import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
-import FormControlLabel from '@mui/material/FormControlLabel';
-import Checkbox from '@mui/material/Checkbox';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import { Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react';
@@ -36,13 +36,7 @@ interface WarrantyRow extends WarrantyTemplate {
   defaultsText: string;
 }
 
-export function WarrantiesPage({
-  catalog,
-  writable,
-}: {
-  catalog?: Catalog;
-  writable: boolean;
-}) {
+export function WarrantiesPage({ catalog, writable }: { catalog?: Catalog; writable: boolean }) {
   const client = useQueryClient();
   const query = useQuery({
     queryKey: warrantyTemplatesQuery,
@@ -70,7 +64,7 @@ export function WarrantiesPage({
     return map;
   }, [catalog]);
 
-  const items = query.data?.items ?? [];
+  const items = useMemo(() => query.data?.items ?? [], [query.data]);
 
   const saveMutation = useMutation({
     mutationFn: (newItems: WarrantyTemplate[]) =>
@@ -97,7 +91,14 @@ export function WarrantiesPage({
     return rows
       .filter((row) =>
         adminListMatches(
-          [row.nameFa, row.nameEn, row.detailsFa, row.detailsEn, row.categoriesText, row.defaultsText],
+          [
+            row.nameFa,
+            row.nameEn,
+            row.detailsFa,
+            row.detailsEn,
+            row.categoriesText,
+            row.defaultsText,
+          ],
           search,
         ),
       )
@@ -107,7 +108,8 @@ export function WarrantiesPage({
         if (key === 'nameFa') diff = compareAdminListValues(a.nameFa, b.nameFa);
         else if (key === 'nameEn') diff = compareAdminListValues(a.nameEn, b.nameEn);
         else if (key === 'details') diff = compareAdminListValues(a.detailsFa, b.detailsFa);
-        else if (key === 'categories') diff = compareAdminListValues(a.categoriesText, b.categoriesText);
+        else if (key === 'categories')
+          diff = compareAdminListValues(a.categoriesText, b.categoriesText);
         else if (key === 'defaults') diff = compareAdminListValues(a.defaultsText, b.defaultsText);
         return (sort.direction === 'asc' ? 1 : -1) * diff || compareAdminListValues(a.id, b.id);
       });
@@ -195,7 +197,7 @@ export function WarrantiesPage({
                 variant="outlined"
                 color="primary"
                 startIcon={<Pencil size={14} />}
-                onClick={() => setEditingItem(row)}
+                onClick={() => setEditingItem(items.find((item) => item.id === row.id))}
               >
                 ویرایش
               </Button>
@@ -215,12 +217,7 @@ export function WarrantiesPage({
   ];
 
   function handleSave(template: WarrantyTemplate) {
-    let nextItems: WarrantyTemplate[];
-    if (editingItem && editingItem.id) {
-      nextItems = items.map((i) => (i.id === template.id ? template : i));
-    } else {
-      nextItems = [...items, template];
-    }
+    const nextItems = upsertCategoryTemplate(items, template);
     saveMutation.mutate(nextItems);
   }
 
@@ -245,7 +242,7 @@ export function WarrantiesPage({
           <Button
             variant="contained"
             startIcon={<Plus size={18} />}
-            disabled={items.length >= warrantyTemplateLimit}
+            disabled={!query.data || !catalog || items.length >= warrantyTemplateLimit}
             onClick={() =>
               setEditingItem({
                 id: crypto.randomUUID().replace(/-/g, ''),
@@ -305,6 +302,7 @@ export function WarrantiesPage({
             .filter((i) => i.id !== editingItem.id)
             .flatMap((i) => i.defaultCategoryIds)}
           busy={saveMutation.isPending}
+          serverError={saveMutation.error}
           onClose={() => setEditingItem(undefined)}
           onSave={handleSave}
         />
@@ -314,7 +312,10 @@ export function WarrantiesPage({
         <Dialog open onClose={() => !saveMutation.isPending && setDeletingId(null)}>
           <DialogTitle>حذف الگوی گارانتی</DialogTitle>
           <DialogContent dividers>
-            <p>آیا از حذف این الگوی گارانتی اطمینان دارید؟ کالاهایی که قبلاً این متن را ذخیره کرده‌اند تحت تأثیر قرار نمی‌گیرند.</p>
+            <p>
+              آیا از حذف این الگوی گارانتی اطمینان دارید؟ کالاهایی که قبلاً این متن را ذخیره
+              کرده‌اند تحت تأثیر قرار نمی‌گیرند.
+            </p>
             <ErrorBox error={saveMutation.error} />
           </DialogContent>
           <DialogActions>
@@ -341,6 +342,7 @@ function WarrantyDialog({
   categories,
   existingDefaults,
   busy,
+  serverError,
   onClose,
   onSave,
 }: {
@@ -348,26 +350,12 @@ function WarrantyDialog({
   categories: Catalog['categories'];
   existingDefaults: string[];
   busy: boolean;
+  serverError?: unknown;
   onClose: () => void;
   onSave: (template: WarrantyTemplate) => void;
 }) {
   const [value, setValue] = useState<WarrantyTemplate>(item);
   const [error, setError] = useState<string | null>(null);
-
-  function toggleCategory(catId: string, checked: boolean) {
-    const nextCategoryIds = checked
-      ? [...value.categoryIds, catId]
-      : value.categoryIds.filter((id) => id !== catId);
-    const nextDefaults = value.defaultCategoryIds.filter((id) => nextCategoryIds.includes(id));
-    setValue({ ...value, categoryIds: nextCategoryIds, defaultCategoryIds: nextDefaults });
-  }
-
-  function toggleDefault(catId: string, checked: boolean) {
-    const nextDefaults = checked
-      ? [...value.defaultCategoryIds, catId]
-      : value.defaultCategoryIds.filter((id) => id !== catId);
-    setValue({ ...value, defaultCategoryIds: nextDefaults });
-  }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -380,127 +368,93 @@ function WarrantyDialog({
       return;
     }
     setError(null);
-    onSave({
+    const normalized = {
       ...value,
       nameFa: value.nameFa.trim(),
       nameEn: value.nameEn.trim(),
       detailsFa: value.detailsFa.trim(),
       detailsEn: value.detailsEn.trim(),
-    });
+    };
+    if (!warrantyLibrarySchema.safeParse({ version: null, items: [normalized] }).success) {
+      setError('عنوان، طول شرایط و دسته‌های انتخاب‌شده را بررسی کنید.');
+      return;
+    }
+    onSave(normalized);
   }
 
   return (
-    <Dialog open fullWidth maxWidth="md" onClose={onClose}>
-      <DialogTitle>{item.nameFa ? `ویرایش گارانتی: ${item.nameFa}` : 'افزودن الگوی گارانتی جدید'}</DialogTitle>
+    <Dialog open fullWidth maxWidth="md" onClose={() => !busy && onClose()}>
+      <DialogTitle>
+        {item.nameFa ? `ویرایش گارانتی: ${item.nameFa}` : 'افزودن الگوی گارانتی جدید'}
+      </DialogTitle>
       <form onSubmit={handleSubmit}>
         <DialogContent dividers>
-          {error && <p className="error" role="alert">{error}</p>}
-          <Stack spacing={2.5}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-              <TextField
-                required
-                label="نام فارسی گارانتی"
-                value={value.nameFa}
-                onChange={(e) => setValue({ ...value, nameFa: e.target.value })}
-                placeholder="مثلاً: ۱۸ ماه گارانتی شرکتی سایمان"
-              />
-              <TextField
-                label="نام انگلیسی گارانتی"
-                value={value.nameEn}
-                onChange={(e) => setValue({ ...value, nameEn: e.target.value })}
-                placeholder="e.g. 18-Month Sayman Official Warranty"
-                dir="ltr"
-              />
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-              <TextField
-                multiline
-                minRows={3}
-                label="جزئیات و شرایط فارسی"
-                value={value.detailsFa}
-                onChange={(e) => setValue({ ...value, detailsFa: e.target.value })}
-                placeholder="توضیحات پوشش، شرایط تعویض، کسری‌ها و..."
-              />
-              <TextField
-                multiline
-                minRows={3}
-                label="جزئیات و شرایط انگلیسی"
-                value={value.detailsEn}
-                onChange={(e) => setValue({ ...value, detailsEn: e.target.value })}
-                dir="ltr"
-              />
-            </div>
-
-            <div>
-              <h4 style={{ margin: '8px 0' }}>دسته‌های مرتبط و گارانتی پیش‌فرض</h4>
-              <p className="muted" style={{ fontSize: '0.85rem', marginBottom: '12px' }}>
-                دسته‌هایی که این گارانتی برای آن‌ها فعال است را تیک بزنید. می‌توانید برای هر دسته تعیین کنید این گارانتی پیش‌فرض آن دسته باشد.
-              </p>
+          <ErrorBox error={serverError} />
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          <fieldset disabled={busy} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+            <Stack spacing={2.5}>
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
-                  gap: '8px',
-                  maxHeight: '260px',
-                  overflowY: 'auto',
-                  border: '1px solid var(--border)',
-                  padding: '12px',
-                  borderRadius: '8px',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
+                  gap: '16px',
                 }}
               >
-                {categories.map((cat) => {
-                  const title = cat.translations.find((t) => t.locale === 'fa')?.name || cat.slug;
-                  const isSelected = value.categoryIds.includes(cat.id);
-                  const isDefault = value.defaultCategoryIds.includes(cat.id);
-                  const isDefaultElsewhere = existingDefaults.includes(cat.id);
-
-                  return (
-                    <div
-                      key={cat.id}
-                      style={{
-                        padding: '6px 8px',
-                        border: '1px solid var(--border-light, #eee)',
-                        borderRadius: '6px',
-                        backgroundColor: isSelected ? 'var(--highlight, #f0f7ff)' : 'transparent',
-                      }}
-                    >
-                      <FormControlLabel
-                        control={
-                          <Checkbox
-                            size="small"
-                            checked={isSelected}
-                            onChange={(e) => toggleCategory(cat.id, e.target.checked)}
-                          />
-                        }
-                        label={<span style={{ fontSize: '0.9rem' }}>{title}</span>}
-                      />
-                      {isSelected && (
-                        <div style={{ marginRight: '24px' }}>
-                          <FormControlLabel
-                            control={
-                              <Checkbox
-                                size="small"
-                                color="primary"
-                                checked={isDefault}
-                                disabled={isDefaultElsewhere && !isDefault}
-                                onChange={(e) => toggleDefault(cat.id, e.target.checked)}
-                              />
-                            }
-                            label={
-                              <span style={{ fontSize: '0.78rem', color: isDefault ? 'var(--primary)' : 'inherit' }}>
-                                پیش‌فرض دسته {isDefaultElsewhere && !isDefault ? '(دارد)' : ''}
-                              </span>
-                            }
-                          />
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                <TextField
+                  required
+                  label="نام فارسی گارانتی"
+                  value={value.nameFa}
+                  onChange={(e) => setValue({ ...value, nameFa: e.target.value })}
+                  placeholder="مثلاً: ۱۸ ماه گارانتی شرکتی سایمان"
+                />
+                <TextField
+                  label="نام انگلیسی گارانتی"
+                  value={value.nameEn}
+                  onChange={(e) => setValue({ ...value, nameEn: e.target.value })}
+                  placeholder="e.g. 18-Month Sayman Official Warranty"
+                  dir="ltr"
+                />
               </div>
-            </div>
-          </Stack>
+
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
+                  gap: '16px',
+                }}
+              >
+                <TextField
+                  multiline
+                  minRows={3}
+                  label="جزئیات و شرایط فارسی"
+                  value={value.detailsFa}
+                  onChange={(e) => setValue({ ...value, detailsFa: e.target.value })}
+                  placeholder="توضیحات پوشش، شرایط تعویض، کسری‌ها و..."
+                />
+                <TextField
+                  multiline
+                  minRows={3}
+                  label="جزئیات و شرایط انگلیسی"
+                  value={value.detailsEn}
+                  onChange={(e) => setValue({ ...value, detailsEn: e.target.value })}
+                  dir="ltr"
+                />
+              </div>
+
+              <TemplateCategories
+                categories={categories}
+                categoryIds={value.categoryIds}
+                defaultCategoryIds={value.defaultCategoryIds}
+                existingDefaults={existingDefaults}
+                disabled={busy}
+                onChange={(patch) => setValue({ ...value, ...patch })}
+              />
+            </Stack>
+          </fieldset>
         </DialogContent>
         <DialogActions>
           <Button onClick={onClose} disabled={busy}>

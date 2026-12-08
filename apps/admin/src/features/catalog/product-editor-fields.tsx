@@ -237,7 +237,10 @@ export function ProductAttributeField({
               fullWidth
               disabled={disabled}
               error={Boolean(base.error)}
-              helperText={base.error || (selectedIds.length ? undefined : 'گزینه‌ها را برای افزودن یا حذف انتخاب کنید.')}
+              helperText={
+                base.error ||
+                (selectedIds.length ? undefined : 'گزینه‌ها را برای افزودن یا حذف انتخاب کنید.')
+              }
               value={selectedIds}
               onChange={(event) => {
                 const selected = event.target.value;
@@ -255,7 +258,9 @@ export function ProductAttributeField({
                     const ids = selected as string[];
                     if (!ids.length) return 'گزینه‌ای انتخاب نشده';
                     return ids
-                      .map((optId) => definition.options.find((o) => o.id === optId)?.labelFa ?? optId)
+                      .map(
+                        (optId) => definition.options.find((o) => o.id === optId)?.labelFa ?? optId,
+                      )
                       .join('، ');
                   },
                 },
@@ -263,7 +268,11 @@ export function ProductAttributeField({
             >
               {definition.options.map((option) => (
                 <MenuItem key={option.id} value={option.id}>
-                  <Checkbox checked={selectedIds.includes(option.id)} size="small" sx={{ mr: 0.5 }} />
+                  <Checkbox
+                    checked={selectedIds.includes(option.id)}
+                    size="small"
+                    sx={{ mr: 0.5 }}
+                  />
                   {option.labelFa}
                 </MenuItem>
               ))}
@@ -276,10 +285,21 @@ export function ProductAttributeField({
   return (
     <ProductTextField
       {...base}
-      type={definition.dataType === 'Number' ? 'number' : definition.dataType === 'Date' ? 'date' : 'text'}
+      type={
+        definition.dataType === 'Number'
+          ? 'number'
+          : definition.dataType === 'Date'
+            ? 'date'
+            : 'text'
+      }
       value={definition.dataType === 'Number' ? (value?.number ?? '') : (value?.textFa ?? '')}
       slotProps={{
-        htmlInput: definition.dataType === 'Number' ? { step: 'any' } : definition.dataType === 'Date' ? {} : { maxLength: 2000 },
+        htmlInput:
+          definition.dataType === 'Number'
+            ? { step: 'any' }
+            : definition.dataType === 'Date'
+              ? {}
+              : { maxLength: 2000 },
       }}
       onChange={(event) => {
         const next = event.target.value;
@@ -290,7 +310,7 @@ export function ProductAttributeField({
               ? { attributeId: definition.id, number: Number(next) }
               : definition.dataType === 'Date'
                 ? { attributeId: definition.id, textFa: next, textEn: next }
-              : { attributeId: definition.id, textFa: next, textEn: value?.textEn || next },
+                : { attributeId: definition.id, textFa: next, textEn: value?.textEn || next },
         );
       }}
     />

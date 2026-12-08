@@ -223,6 +223,7 @@ function compile(
     './product-detail-presentation.css': {},
     '@/lib/catalog/phone-configurations': phoneConfigurations,
     '@/lib/catalog/insurance': insurance,
+    '@/lib/catalog/catalog-interaction': { recordCatalogInteraction() {} },
     './phone-variant-picker': {
       PhoneColorOptions: 'PhoneColorOptions',
       PhoneConfigurationOptions: 'PhoneConfigurationOptions',

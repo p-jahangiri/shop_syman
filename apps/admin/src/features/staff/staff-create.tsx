@@ -103,7 +103,9 @@ export function StaffCreate({
   return (
     <>
       <p className="notice">
-        برای همکار یک نام کاربری و رمز عبور موقت تعیین کنید. همکار در اولین ورود به پنل، اطلاعات فردی (نام و نام خانوادگی، شماره تماس، ایمیل) را تکمیل کرده و رمز عبور شخصی خود را ثبت می‌کند.
+        برای همکار یک نام کاربری و رمز عبور موقت تعیین کنید. همکار در اولین ورود به پنل، اطلاعات
+        فردی (نام و نام خانوادگی، شماره تماس، ایمیل) را تکمیل کرده و رمز عبور شخصی خود را ثبت
+        می‌کند.
       </p>
       <ErrorBox error={error} />
       {created ? (
@@ -171,17 +173,11 @@ export function StaffCreate({
             <fieldset disabled={busy || uncertain}>
               <legend>مشخصات همکار جدید</legend>
               <div className="form-grid">
-                <Field
-                  label="نام کاربری"
-                  hint="۳ تا ۶۴ نویسه انگلیسی یا عدد (مثال: ali.rezaei)"
-                >
+                <Field label="نام کاربری" hint="۳ تا ۶۴ نویسه انگلیسی یا عدد (مثال: ali.rezaei)">
                   <input dir="ltr" autoComplete="off" maxLength={64} {...register('userName')} />
                 </Field>
                 <div />
-                <Field
-                  label="رمز عبور موقت"
-                  hint="حداقل ۱۲ نویسه شامل حروف بزرگ، کوچک، عدد و نماد"
-                >
+                <Field label="رمز عبور موقت" hint="حداقل ۱۲ نویسه شامل حروف بزرگ، کوچک، عدد و نماد">
                   <input
                     dir="ltr"
                     type="password"

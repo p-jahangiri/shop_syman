@@ -1,6 +1,9 @@
 import { homeBlockSchema } from '@sayman/web-shared/lib/content/home-blocks-contract.ts';
 export { homeBlockSchema };
-import { siteDesignSchema } from '@sayman/web-shared/lib/content/site-design.ts';
+import {
+  siteDesignSchema,
+  categoryCardStylesSchema,
+} from '@sayman/web-shared/lib/content/site-design.ts';
 import { validProductVideoUrl } from '../catalog/product-video.ts';
 import { usedConditionSchema } from '@sayman/web-shared/lib/catalog/used-condition-contract.ts';
 import { storeIdentitySchema } from '@sayman/web-shared/lib/content/store-identity.ts';
@@ -43,6 +46,7 @@ export const snapshotSchema = z.object({
   site: z.object({
     storeIdentity: storeIdentitySchema.optional(),
     categoryReturnGuidance: categoryReturnGuidanceSchema.optional(),
+    defaultReturnGuidance: z.string().max(2000).optional(),
     seo: z
       .object({
         title: z.string().max(150).optional(),
@@ -101,7 +105,7 @@ export const snapshotSchema = z.object({
         motionCards: z.boolean().optional(),
         motionSidebar: z.boolean().optional(),
         cards: z.enum(['classic', 'outline', 'editorial', 'compact', 'minimal']).optional(),
-        categoryCardStyles: z.record(z.string(), z.enum(['classic', 'outline', 'editorial', 'compact', 'minimal'])).optional(),
+        categoryCardStyles: categoryCardStylesSchema.optional(),
         navigation: z.enum(['links', 'pills']).optional(),
         heroLayout: z.enum(['split', 'compact']).optional(),
         stickyHeader: z.boolean().optional(),
@@ -126,6 +130,21 @@ export const snapshotSchema = z.object({
       slug: z.string(),
       name: z.string(),
       englishName: z.string(),
+      returnPolicy: z
+        .string()
+        .max(2000)
+        .nullish()
+        .transform((v) => v ?? undefined),
+      brandReturnPolicy: z
+        .string()
+        .max(2000)
+        .nullish()
+        .transform((v) => v ?? undefined),
+      insurance: z
+        .string()
+        .max(2000)
+        .nullish()
+        .transform((v) => v ?? undefined),
       category: z.string(),
       brand: z.string(),
       description: z.string(),
@@ -160,6 +179,11 @@ export const snapshotSchema = z.object({
             compareAtRial: optionalMoney,
             stock: z.number().int().nonnegative(),
             warranty: z.string(),
+            insurance: z
+              .string()
+              .max(2000)
+              .nullish()
+              .transform((v) => v ?? undefined),
             attributes: attributes.optional(),
             purchaseMethodIds: z
               .array(z.string())
@@ -187,6 +211,7 @@ export const snapshotSchema = z.object({
             comparable: z.boolean(),
             showInSpecs: z.boolean(),
             variantAxis: z.boolean(),
+            groupName: z.string().max(2000).optional(),
           }),
         )
         .optional(),

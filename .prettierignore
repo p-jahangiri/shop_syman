@@ -1,4 +1,5 @@
 **/node_modules/**
+**/._*
 tmp/**
 artifacts/**
 backend/**

@@ -30,8 +30,16 @@ export const staffPasswordSchema = z
 export const initialStaffPasswordSchema = z
   .object({
     displayName: z.string().trim().min(3, 'نام و نام خانوادگی را به طور کامل وارد کنید.').max(100),
-    phoneNumber: z.string().regex(/^09\d{9}$/, 'شماره همراه معتبر وارد کنید (مثال: ۰۹۱۲۳۴۵۶۷۸۹).'),
-    email: z.string().email('ایمیل معتبر وارد کنید.'),
+    phoneNumber: z
+      .string()
+      .transform((value) =>
+        value
+          .trim()
+          .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x6f0))
+          .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x660)),
+      )
+      .pipe(z.string().regex(/^09\d{9}$/, 'شماره همراه معتبر وارد کنید (مثال: ۰۹۱۲۳۴۵۶۷۸۹).')),
+    email: z.string().trim().email('ایمیل معتبر وارد کنید.').max(256),
     newPassword: staffPasswordSchema,
     confirmPassword: z.string(),
   })

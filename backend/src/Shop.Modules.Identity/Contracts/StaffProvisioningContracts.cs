@@ -13,7 +13,7 @@ namespace Shop.Modules.Identity;
 public sealed record CreateStaffAccountInput(string RequestId, string UserName, string DisplayName,
     string InitialPassword, string[] Roles, string? Email = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record ChangeInitialStaffPasswordInput(string NewPassword);
+public sealed record ChangeInitialStaffPasswordInput(string NewPassword, string? DisplayName = null, string? PhoneNumber = null, string? Email = null);
 public sealed record StaffAccountCreated(int SchemaVersion, string RequestId, bool Replayed, StaffRow Staff);
 
 public interface IStaffProvisioning
