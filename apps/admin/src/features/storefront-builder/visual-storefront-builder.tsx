@@ -5,6 +5,9 @@ import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import CircularProgress from '@mui/material/CircularProgress';
 import Dialog from '@mui/material/Dialog';
+import DialogActions from '@mui/material/DialogActions';
+import DialogContent from '@mui/material/DialogContent';
+import DialogTitle from '@mui/material/DialogTitle';
 import Divider from '@mui/material/Divider';
 import FormControl from '@mui/material/FormControl';
 import FormControlLabel from '@mui/material/FormControlLabel';
@@ -23,7 +26,6 @@ import Typography from '@mui/material/Typography';
 import {
   ArrowDown,
   ArrowUp,
-  Check,
   Copy,
   Download,
   ExternalLink,
@@ -51,6 +53,8 @@ import {
   Maximize2,
   Minimize2,
   BookmarkPlus,
+  SlidersHorizontal,
+  Save,
 } from 'lucide-react';
 import {
   evaluateHomeBlocksQuality,
@@ -120,6 +124,7 @@ export function VisualStorefrontBuilder({
   initialFont = 'vazirmatn',
   onClose,
   onApply,
+  onSaveDraft,
 }: {
   open: boolean;
   locale: 'fa' | 'en';
@@ -140,6 +145,15 @@ export function VisualStorefrontBuilder({
     design?: SiteDesign;
     font?: 'vazirmatn' | 'noto-arabic' | 'system';
   }) => void;
+  onSaveDraft?: (next: {
+    hero: SiteContent['hero'];
+    homeBlocks: HomeBlock[];
+    announcement?: string;
+    appearance?: SiteAppearance;
+    palette?: SitePalette;
+    design?: SiteDesign;
+    font?: 'vazirmatn' | 'noto-arabic' | 'system';
+  }) => Promise<void>;
 }) {
   const [hero, setHero] = useState<SiteContent['hero']>(initialHero);
   const [blocks, setBlocks] = useState<HomeBlock[]>(() => migrateHomeBlocks(initialBlocks));
@@ -157,8 +171,14 @@ export function VisualStorefrontBuilder({
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [addMenuAnchor, setAddMenuAnchor] = useState<HTMLElement | null>(null);
   const [presetMenuAnchor, setPresetMenuAnchor] = useState<HTMLElement | null>(null);
+  const [toolsMenuAnchor, setToolsMenuAnchor] = useState<HTMLElement | null>(null);
   const [shareAnchor, setShareAnchor] = useState<HTMLElement | null>(null);
   const [diffOpen, setDiffOpen] = useState(false);
+  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [saveMessage, setSaveMessage] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [savedToServer, setSavedToServer] = useState(false);
   const [showIssues, setShowIssues] = useState(false);
   const [importError, setImportError] = useState('');
   const [savedSymbols, setSavedSymbols] = useState<SavedBlockSymbol[]>(() => loadSavedBlocks());
@@ -198,6 +218,10 @@ export function VisualStorefrontBuilder({
       setSelectedId('hero');
       setHistory([]);
       setFuture([]);
+      setSaveMessage('');
+      setSaveError('');
+      setSavedToServer(false);
+      setConfirmCloseOpen(false);
     }
     wasOpenRef.current = open;
   }, [
@@ -218,6 +242,8 @@ export function VisualStorefrontBuilder({
         { hero, blocks, announcement, appearance, palette, design, font },
       ]);
       setFuture([]);
+      setSavedToServer(false);
+      setSaveMessage('');
       if (patch.hero !== undefined) setHero(patch.hero);
       if (patch.blocks !== undefined) setBlocks(patch.blocks);
       if (patch.announcement !== undefined) setAnnouncement(patch.announcement);
@@ -538,8 +564,52 @@ export function VisualStorefrontBuilder({
     setDragIndex(null);
   };
 
+  const currentPayload = () => ({
+    hero,
+    homeBlocks: blocks,
+    announcement,
+    appearance,
+    palette,
+    design,
+    font,
+  });
+
+  const handleSaveDirectly = async (closeAfter = false) => {
+    const payload = currentPayload();
+    onApply(payload);
+    if (!onSaveDraft) {
+      if (closeAfter) onClose();
+      return;
+    }
+    setSavingDraft(true);
+    setSaveError('');
+    setSaveMessage('');
+    try {
+      await onSaveDraft(payload);
+      setSavedToServer(true);
+      setSaveMessage(
+        'پیش‌نویس با موفقیت در سرور ذخیره شد. برای نمایش عمومی، دکمهٔ «انتشار مشترک» را بزنید.',
+      );
+      if (closeAfter) onClose();
+    } catch (err) {
+      setSaveError(
+        err instanceof Error && err.message ? err.message : 'ذخیرهٔ پیش‌نویس در سرور ناموفق بود.',
+      );
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
+  const requestClose = () => {
+    if (diff.totalChanges > 0 && !savedToServer) {
+      setConfirmCloseOpen(true);
+      return;
+    }
+    onClose();
+  };
+
   return (
-    <Dialog open={open} onClose={onClose} fullScreen>
+    <Dialog open={open} onClose={requestClose} fullScreen>
       <Box
         sx={{
           display: 'flex',
@@ -581,7 +651,7 @@ export function VisualStorefrontBuilder({
               startIcon={<Sparkles size={14} />}
               onClick={(e) => setPresetMenuAnchor(e.currentTarget)}
             >
-              قالب و کیت مناسبتی
+              قالب‌ها و کیت‌ها
             </Button>
             <Menu
               anchorEl={presetMenuAnchor}
@@ -628,29 +698,6 @@ export function VisualStorefrontBuilder({
                 </MenuItem>
               ))}
             </Menu>
-            <Tooltip title="دانلود JSON چیدمان (Export)">
-              <IconButton
-                size="small"
-                onClick={() => {
-                  const blob = new Blob([JSON.stringify({ homeBlocks: blocks }, null, 2)], {
-                    type: 'application/json',
-                  });
-                  const url = URL.createObjectURL(blob);
-                  const a = document.createElement('a');
-                  a.href = url;
-                  a.download = `sayman-layout-${locale}.json`;
-                  a.click();
-                  setTimeout(() => URL.revokeObjectURL(url), 1000);
-                }}
-              >
-                <Download size={16} />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title="وارد کردن JSON چیدمان (Import)">
-              <IconButton size="small" onClick={() => importInputRef.current?.click()}>
-                <Upload size={16} />
-              </IconButton>
-            </Tooltip>
             <input
               ref={importInputRef}
               type="file"
@@ -720,31 +767,14 @@ export function VisualStorefrontBuilder({
                 {theme === 'light' ? <Moon size={17} /> : <Sun size={17} />}
               </IconButton>
             </Tooltip>
-            <Tooltip title="حالت X-Ray (نمایش مرز بخش‌ها)">
-              <IconButton
-                size="small"
-                color={xray ? 'primary' : 'default'}
-                onClick={() => setXray((v) => !v)}
-              >
-                <Scan size={17} />
-              </IconButton>
-            </Tooltip>
-            <Tooltip
-              title={
-                fullscreenPreview
-                  ? 'بازگشت به حالت ویرایش ۳ ستونه'
-                  : 'پیش‌نمایش تمام‌صفحه بدون پنل‌های کناری'
-              }
+            <Button
+              size="small"
+              variant={fullscreenPreview ? 'contained' : 'outlined'}
+              startIcon={fullscreenPreview ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+              onClick={() => setFullscreenPreview((v) => !v)}
             >
-              <Button
-                size="small"
-                variant={fullscreenPreview ? 'contained' : 'outlined'}
-                startIcon={fullscreenPreview ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-                onClick={() => setFullscreenPreview((v) => !v)}
-              >
-                {fullscreenPreview ? 'خروج از تمام‌صفحه' : 'تمام‌صفحه'}
-              </Button>
-            </Tooltip>
+              {fullscreenPreview ? 'خروج تمام‌صفحه' : 'تمام‌صفحه'}
+            </Button>
             <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
             <Tooltip title="بازگشت (Ctrl+Z)">
               <span>
@@ -762,45 +792,119 @@ export function VisualStorefrontBuilder({
             </Tooltip>
           </Stack>
 
-          {/* Apply / Diff / Share / Close */}
+          {/* Primary Save / Tools / Close */}
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-            <Tooltip title="پیش‌نمایش موبایل و کد QR">
-              <IconButton size="small" onClick={(e) => setShareAnchor(e.currentTarget)}>
-                <QrCode size={17} />
-              </IconButton>
-            </Tooltip>
             <Button
               size="small"
               variant="outlined"
-              startIcon={<GitCompareArrows size={15} />}
-              onClick={() => setDiffOpen(true)}
+              startIcon={<SlidersHorizontal size={15} />}
+              onClick={(e) => setToolsMenuAnchor(e.currentTarget)}
             >
-              تغییرات ({diff.totalChanges.toLocaleString('fa-IR')})
+              ابزارها
             </Button>
-            <Button size="small" variant="outlined" startIcon={<X size={15} />} onClick={onClose}>
+            <Menu
+              anchorEl={toolsMenuAnchor}
+              open={Boolean(toolsMenuAnchor)}
+              onClose={() => setToolsMenuAnchor(null)}
+            >
+              <MenuItem
+                onClick={() => {
+                  setDiffOpen(true);
+                  setToolsMenuAnchor(null);
+                }}
+              >
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                  <GitCompareArrows size={15} />
+                  <span>بازبینی تغییرات ({diff.totalChanges.toLocaleString('fa-IR')})</span>
+                </Stack>
+              </MenuItem>
+              <MenuItem
+                onClick={() => {
+                  setShareAnchor(toolsMenuAnchor);
+                  setToolsMenuAnchor(null);
+                }}
+              >
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                  <QrCode size={15} />
+                  <span>کد QR و پیش‌نمایش موبایل</span>
+                </Stack>
+              </MenuItem>
+              <MenuItem
+                onClick={() => {
+                  setXray((v) => !v);
+                  setToolsMenuAnchor(null);
+                }}
+              >
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                  <Scan size={15} />
+                  <span>{xray ? 'خاموش‌کردن حالت X-Ray' : 'نمایش مرز بخش‌ها (X-Ray)'}</span>
+                </Stack>
+              </MenuItem>
+              <Divider />
+              <MenuItem
+                onClick={() => {
+                  const blob = new Blob([JSON.stringify({ homeBlocks: blocks }, null, 2)], {
+                    type: 'application/json',
+                  });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `sayman-layout-${locale}.json`;
+                  a.click();
+                  setTimeout(() => URL.revokeObjectURL(url), 1000);
+                  setToolsMenuAnchor(null);
+                }}
+              >
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                  <Download size={15} />
+                  <span>دانلود پشتیبان JSON</span>
+                </Stack>
+              </MenuItem>
+              <MenuItem
+                onClick={() => {
+                  setToolsMenuAnchor(null);
+                  importInputRef.current?.click();
+                }}
+              >
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                  <Upload size={15} />
+                  <span>بارگذاری چیدمان از JSON</span>
+                </Stack>
+              </MenuItem>
+            </Menu>
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<X size={15} />}
+              disabled={savingDraft}
+              onClick={requestClose}
+            >
               بستن
             </Button>
             <Button
               size="small"
               variant="contained"
-              startIcon={<Check size={15} />}
-              onClick={() => {
-                onApply({
-                  hero,
-                  homeBlocks: blocks,
-                  announcement,
-                  appearance,
-                  palette,
-                  design,
-                  font,
-                });
-                onClose();
-              }}
+              disabled={savingDraft}
+              startIcon={
+                savingDraft ? <CircularProgress size={14} color="inherit" /> : <Save size={15} />
+              }
+              onClick={() => void handleSaveDirectly(false)}
             >
-              اعمال در پیش‌نویس
+              {savingDraft ? 'در حال ذخیره…' : onSaveDraft ? 'ذخیرهٔ پیش‌نویس' : 'اعمال در فرم'}
             </Button>
           </Stack>
         </Stack>
+
+        {saveMessage ? (
+          <Alert severity="success" onClose={() => setSaveMessage('')} sx={{ borderRadius: 0 }}>
+            {saveMessage}
+          </Alert>
+        ) : null}
+        {saveError ? (
+          <Alert severity="error" onClose={() => setSaveError('')} sx={{ borderRadius: 0 }}>
+            {saveError}
+          </Alert>
+        ) : null}
 
         {importError ? (
           <Alert severity="error" onClose={() => setImportError('')} sx={{ borderRadius: 0 }}>
@@ -1005,6 +1109,7 @@ export function VisualStorefrontBuilder({
                     <Box sx={{ minWidth: 0 }}>
                       <Tooltip title={block.title || BLOCK_LABELS[block.kind]} placement="left">
                         <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>
+                          {(index + 1).toLocaleString('fa-IR')}.{' '}
                           {block.title || BLOCK_LABELS[block.kind]}
                         </Typography>
                       </Tooltip>
@@ -1058,6 +1163,26 @@ export function VisualStorefrontBuilder({
                   </Stack>
                 </Box>
               ))}
+              {blocks.length === 0 ? (
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ textAlign: 'center', py: 2, display: 'block' }}
+                >
+                  هیچ بخشی در صفحه نیست. از دکمهٔ زیر یک بخش اضافه کنید یا قالب آماده انتخاب کنید.
+                </Typography>
+              ) : null}
+              <Button
+                fullWidth
+                size="small"
+                variant="outlined"
+                startIcon={<Plus size={14} />}
+                disabled={blocks.length >= MAX_HOME_BLOCKS}
+                onClick={(e) => setAddMenuAnchor(e.currentTarget)}
+                sx={{ mt: 0.75, borderStyle: 'dashed' }}
+              >
+                افزودن بخش جدید به صفحه
+              </Button>
             </Stack>
           </Box>
 
@@ -1917,6 +2042,42 @@ export function VisualStorefrontBuilder({
         storefrontUrl={storefrontUrl}
         onClose={() => setShareAnchor(null)}
       />
+      <Dialog
+        open={confirmCloseOpen}
+        onClose={() => setConfirmCloseOpen(false)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle sx={{ fontWeight: 700 }}>تغییرات ذخیره‌نشده دارید</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary">
+            {diff.totalChanges.toLocaleString('fa-IR')} تغییر انجام داده‌اید که هنوز در سرور ذخیره
+            نشده است. چطور مایلید ادامه دهید؟
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmCloseOpen(false)}>ادامهٔ ویرایش</Button>
+          <Button
+            color="error"
+            onClick={() => {
+              setConfirmCloseOpen(false);
+              onClose();
+            }}
+          >
+            خروج بدون ذخیره
+          </Button>
+          <Button
+            variant="contained"
+            disabled={savingDraft}
+            onClick={() => {
+              setConfirmCloseOpen(false);
+              void handleSaveDirectly(true);
+            }}
+          >
+            ذخیره و خروج
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Dialog>
   );
 }

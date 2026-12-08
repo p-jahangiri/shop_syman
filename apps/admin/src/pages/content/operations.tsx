@@ -1396,6 +1396,34 @@ function ContentForm({
             initialDesign={site.design}
             initialFont={site.font}
             onClose={() => setBuilderOpen(false)}
+            onSaveDraft={async ({
+              hero,
+              homeBlocks,
+              announcement,
+              appearance,
+              palette,
+              design,
+              font,
+            }) => {
+              const nextSite: SiteData = {
+                ...site,
+                hero,
+                homeBlocks,
+                ...(announcement !== undefined ? { announcement } : {}),
+                ...(appearance !== undefined
+                  ? { appearance: { ...(site.appearance ?? {}), ...appearance } }
+                  : {}),
+                ...(palette !== undefined ? { palette } : {}),
+                ...(design !== undefined ? { design } : {}),
+                ...(font !== undefined ? { font } : {}),
+              };
+              await api(`/admin/content/${document.key}/${document.locale}`, {
+                method: 'PUT',
+                body: JSON.stringify({ content: nextSite, version: document.version }),
+              });
+              set(nextSite);
+              await client.invalidateQueries({ queryKey: ['admin'] });
+            }}
             onApply={({ hero, homeBlocks, announcement, appearance, palette, design, font }) => {
               set((previous) => {
                 const current = previous as SiteData;

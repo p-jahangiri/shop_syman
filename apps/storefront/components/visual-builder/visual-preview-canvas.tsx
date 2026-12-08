@@ -98,7 +98,16 @@ export function VisualPreviewCanvas({
       theme === 'dark' ? (palette?.primaryDark ?? '#8dd1b6') : (palette?.primaryLight ?? '#405833');
     root.style.setProperty('--primary', primary);
     root.style.setProperty('--primary-fill', primary);
+    root.style.setProperty('--primary-foreground', theme === 'dark' ? '#0e1410' : '#ffffff');
     root.style.setProperty('--sf-radius', appearance.corners === 'soft' ? '10px' : '20px');
+    root.style.setProperty('--surface', theme === 'dark' ? '#1a211d' : '#ffffff');
+    root.style.setProperty('--surface-soft', theme === 'dark' ? '#232c27' : '#f3f5f1');
+    root.style.setProperty('--foreground', theme === 'dark' ? '#f1f4f0' : '#181c18');
+    root.style.setProperty('--muted', theme === 'dark' ? '#a6b3aa' : '#5e6860');
+    root.style.setProperty(
+      '--border',
+      theme === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(24,28,24,0.12)',
+    );
   }, [theme, appearance, palette]);
 
   useEffect(() => {
