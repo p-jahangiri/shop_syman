@@ -1413,3 +1413,17 @@ Current user-directed order: the user explicitly approved the storefront appeara
 2. **موتور ادیتور (React بومی + DnD سبک + Zod، بدون Puck):** برای حفظ بیلد کاملاً آفلاین، سازگاری ۱۰۰٪ با RTL فارسی و MUI، ارتباط مستقیم با `iframe` و نبود وابستگی/vendor lock-in، ادیتور به‌صورت بومی روی React و Zod ساخته می‌شود.
 3. **قرارداد دادهٔ نسخه‌دار (`schemaVersion: 2`) + سقف ۲۵ بخش:** هر بلوک دارای `style`، `visibility` (موبایل/دسکتاپ)، `schedule` (`startsAt`/`endsAt`) و مهاجرت خودکار عقب‌رو برای بلوک‌های v1 است و سقف `MAX_HOME_BLOCKS = 25` برای حفظ سرعت اعمال می‌شود.
 4. **مسیر انتشار:** ذخیره در پیش‌نویس نسخه‌دار `site_config` ← اعتبارسنجی Zod ← انتشار مشترک ← بازخوانی فروشگاه با SSR و سئوی سالم و امکان بازگردانی (Rollback).
+
+
+<a id="decision-d148"></a>
+
+## D148 — ویرایشگر متن پیشرفتهٔ CMS و صفحات (Tiptap Core MIT)، 2026-12-08
+
+مالک خواست یک کامپوننت ویرایشگر متن قوی، قابل گسترش و کاستوم‌سازی، بدون هیچ لایسنس تجاری یا اشتراکی، با حداقل قابلیت‌های انتخاب فونت، تصویر از لینک و آپلود لوکال، ایموجی و استیکر برای صفحات CMS اضافه و تا تکمیل نهایی پیاده‌سازی شود.
+
+### انتخاب بسته‌ها و توجیه فنی
+- **هستهٔ ادیتور:** `@tiptap/core`, `@tiptap/pm`, `@tiptap/react`, `@tiptap/starter-kit`, `@tiptap/extensions`, `@tiptap/extension-text-style`, `@tiptap/extension-text-align`, `@tiptap/extension-highlight`, `@tiptap/extension-table`, `@tiptap/extension-list`, `@tiptap/extension-subscript`, `@tiptap/extension-superscript` (نسخهٔ `3.35.2` — لایسنس **MIT**، پشتیبانی رسمی React 19، نگهداری فعال، بدون هیچ پکیج پولی `@tiptap-pro/*`).
+- **دادهٔ ایموجی آفلاین:** `@emoji-mart/data@1.2.1` (لایسنس **MIT** — مجموعهٔ آفلاین کامل بدون نیاز به CDN بیرونی و کاملاً سازگار با `connect-src 'self'` در CSP؛ با جست‌وجوی فارسی/انگلیسی، رنگ پوست و ایموجی‌های اخیر).
+- **فونت‌های Self-Hosted (سازگار با `font-src 'self'`):** علاوه بر `Vazirmatn` و `Noto Sans Arabic`، پنج فونت رایگان با لایسنس **OFL-1.1** شامل `@fontsource/lalezar`, `@fontsource/rubik`, `@fontsource/amiri`, `@fontsource/inter`, `@fontsource/jetbrains-mono` (`5.3.1`) در پنل و فروشگاه اضافه شدند.
+- **باندل و SSR:** ادیتور و دادهٔ ایموجی هر دو در پنل به‌صورت Lazy-Load جدا شده‌اند تا باندل اولیهٔ پنل (`index-*.js` و `app-*.js`) رشد نکند؛ در فروشگاه (`apps/storefront`) **۰ کیلوبایت** از Tiptap ارسال می‌شود و محتوای `RichText` از طریق رندرر ایمن React در `packages/web-shared/components/content/rich-text-view.tsx` بدون `dangerouslySetInnerHTML` به‌صورت SSR و با پشتیبانی کامل RTL/LTR رندر می‌شود.
+- **قرارداد و امنیت:** بلوک جدید `RichText` با سند JSON ساخت‌یافته (`richDoc`) در `cms-page-contract.ts` و `CmsPageContracts.cs` + `CmsRichTextRules.cs` با اعتبارسنجی allowlist (فونت، اندازه، رنگ هگز، لینک ایمن، تصویر لوکال `/media/catalog/...` و لینک `https://` معتبر، ۲۴ استیکر SVG داخلی و استیکر اختصاصی آپلودی/لینک) اضافه شد. سقف محتوای صفحات دارای `RichText` برابر `122880` بایت (سازگار با سقف `131072`/`262144` بایت BFF) است و صفحات/تست‌های قدیمی (`65536` بایت) بدون شکستگی حفظ شدند.

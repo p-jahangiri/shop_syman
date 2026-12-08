@@ -23,6 +23,8 @@ import {
   cmsPageListSchema,
   cmsPageRevisionSchema,
   emptyCmsPageContent,
+  emptyRichTextDoc,
+  plainTextToRichTextDoc,
   publishedCmsPageContent,
   type CmsPageBlock,
   type CmsPageCommand,
@@ -34,12 +36,22 @@ import { CmsPageView } from '@sayman/web-shared/components/content/cms-page-view
 import { Busy, Check, ErrorBox, Field, Modal } from '../../components/ui';
 import '@sayman/web-shared/components/content/cms-page.css';
 import type { VisualCmsPageBuilder as VisualCmsPageBuilderType } from '../storefront-builder/visual-cms-page-builder';
+import type {
+  RichTextEditor as RichTextEditorType,
+  RichTextMediaAdapter,
+} from '../../components/rich-text';
 const uuid = () => crypto.randomUUID().replaceAll('-', '');
 const storefrontOrigin = (import.meta.env.VITE_STOREFRONT_URL ?? 'http://127.0.0.1:3000').replace(
   /\/$/,
   '',
 );
-const blockLabels = { Text: 'متن', Callout: 'نکتهٔ برجسته', Image: 'تصویر', Links: 'پیوندها' };
+const blockLabels: Record<CmsPageBlock['kind'], string> = {
+  RichText: 'متن پیشرفته (ادیتور)',
+  Text: 'متن ساده',
+  Callout: 'نکتهٔ برجسته',
+  Image: 'تصویر',
+  Links: 'پیوندها',
+};
 export function CmsPageCommandGuard({
   viewerId,
   onOpen,
@@ -547,13 +559,24 @@ export function PageEditor({
     [BuilderComponent, setBuilderComponent] = useState<typeof VisualCmsPageBuilderType | null>(
       null,
     ),
+    [RichEditorBundle, setRichEditorBundle] = useState<{
+      Editor: typeof RichTextEditorType;
+      mediaAdapter: RichTextMediaAdapter;
+    } | null>(null),
     [error, setError] = useState<unknown>();
   const uploads = useCmsImageUploads(onUploadBusy);
   const lang = content[locale],
+    hasRichBlock = lang.blocks.some((b) => b.kind === 'RichText'),
     dirty =
       JSON.stringify(content) !== JSON.stringify(detail?.draft ?? emptyCmsPageContent()) ||
       (!detail && (!!slug || demo));
   useEffect(() => onDirty?.(dirty), [dirty, onDirty]);
+  useEffect(() => {
+    if (!hasRichBlock || RichEditorBundle) return;
+    void import('../../components/rich-text').then((m) =>
+      setRichEditorBundle({ Editor: m.RichTextEditor, mediaAdapter: m.saymanMediaAdapter }),
+    );
+  }, [hasRichBlock, RichEditorBundle]);
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => {
@@ -574,7 +597,9 @@ export function PageEditor({
         ? { ...base, kind, image: '', alt: '' }
         : kind === 'Links'
           ? { ...base, kind, heading: '', links: [{ label: '', href: '/catalog' }] }
-          : { ...base, kind, heading: '', text: '' },
+          : kind === 'RichText'
+            ? { ...base, kind, heading: '', richDoc: emptyRichTextDoc() }
+            : { ...base, kind, heading: '', text: '' },
     ]);
   }
   function save(e: React.FormEvent) {
@@ -726,15 +751,70 @@ export function PageEditor({
                   />
                 </Field>
               )}
-              {b.kind === 'Text' || b.kind === 'Callout' ? (
-                <Field label="متن سادهٔ بلوک">
-                  <textarea
-                    rows={5}
-                    maxLength={8000}
-                    value={b.text}
-                    onChange={(e) => change({ text: e.target.value.replace(/\r\n?/g, '\n') })}
-                  />
+              {b.kind === 'RichText' ? (
+                <Field
+                  label="محتوای پیشرفته (فونت، تصویر، ایموجی، استیکر، جدول)"
+                  hint="می‌توانید تصویر را مستقیم بکشید و رها کنید یا از نوار ابزار فونت، ایموجی، استیکر، لینک و جدول اضافه کنید."
+                >
+                  {RichEditorBundle ? (
+                    <RichEditorBundle.Editor
+                      value={b.richDoc}
+                      locale={locale}
+                      disabled={!writable}
+                      preset="full"
+                      mediaAdapter={RichEditorBundle.mediaAdapter}
+                      onUploadBusy={(busy) => uploads.setBusy(locale + ':' + b.id, busy)}
+                      onChange={(nextDoc) =>
+                        setContent((current) => ({
+                          ...current,
+                          [locale]: {
+                            ...current[locale],
+                            blocks: current[locale].blocks.map((block) =>
+                              block.id === b.id && block.kind === 'RichText'
+                                ? { ...block, richDoc: nextDoc }
+                                : block,
+                            ),
+                          },
+                        }))
+                      }
+                    />
+                  ) : (
+                    <Busy />
+                  )}
                 </Field>
+              ) : b.kind === 'Text' || b.kind === 'Callout' ? (
+                <>
+                  <Field label="متن سادهٔ بلوک">
+                    <textarea
+                      rows={5}
+                      maxLength={8000}
+                      value={b.text}
+                      onChange={(e) => change({ text: e.target.value.replace(/\r\n?/g, '\n') })}
+                    />
+                  </Field>
+                  {b.kind === 'Text' ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        blocks(
+                          lang.blocks.map((x, i) =>
+                            i === index && x.kind === 'Text'
+                              ? {
+                                  id: x.id,
+                                  kind: 'RichText',
+                                  visibility: x.visibility,
+                                  heading: x.heading,
+                                  richDoc: plainTextToRichTextDoc(x.text),
+                                }
+                              : x,
+                          ),
+                        )
+                      }
+                    >
+                      ارتقا به ویرایشگر متن پیشرفته
+                    </button>
+                  ) : null}
+                </>
               ) : b.kind === 'Image' ? (
                 <>
                   <ImageEditor
@@ -855,10 +935,11 @@ export function PageEditor({
           <p className="notice">برای شروع یک بلوک متن، نکته، تصویر یا پیوند اضافه کنید.</p>
         )}
         <div className="row-buttons">
-          {(['Text', 'Callout', 'Image', 'Links'] as const).map((kind) => (
+          {(['RichText', 'Text', 'Callout', 'Image', 'Links'] as const).map((kind) => (
             <button
               key={kind}
               type="button"
+              className={kind === 'RichText' ? 'primary' : undefined}
               disabled={lang.blocks.length >= 20}
               onClick={() => add(kind)}
             >

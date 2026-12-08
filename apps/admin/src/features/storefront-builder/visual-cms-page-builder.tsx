@@ -37,12 +37,14 @@ import {
 } from 'lucide-react';
 import {
   cmsPageContentSchema,
+  plainTextToRichTextDoc,
   type CmsPageBlock,
   type CmsPageContent,
 } from '@sayman/web-shared/lib/content/cms-page-contract.ts';
 import { CmsPageView } from '@sayman/web-shared/components/content/cms-page-view';
 import { cmsPagePreview } from '../content/cms-image-model';
 import { BuilderImagePicker } from './builder-image-picker';
+import { RichTextEditor, saymanMediaAdapter } from '../../components/rich-text';
 import '@sayman/web-shared/components/content/cms-page.css';
 
 type CmsPageLanguage = CmsPageContent['fa'];
@@ -52,7 +54,8 @@ const uuid = () => crypto.randomUUID().replaceAll('-', '');
 const MAX_CMS_BLOCKS = 20;
 
 const CMS_BLOCK_LABELS: Record<CmsPageBlock['kind'], string> = {
-  Text: 'بلوک متن و تیتر',
+  RichText: 'بلوک متن پیشرفته (ادیتور)',
+  Text: 'بلوک متن ساده',
   Callout: 'جعبهٔ نکتهٔ برجسته',
   Image: 'بلوک تصویر',
   Links: 'فهرست پیوندها و دکمه‌ها',
@@ -244,10 +247,155 @@ export const CMS_PAGE_PRESETS: Array<{
             ],
           },
   },
+  {
+    id: 'rich-editorial-showcase',
+    label: 'صفحهٔ حرفه‌ای با ادیتور پیشرفته',
+    description: 'تیترهای گرافیکی، فونت متنوع، استیکر، ایموجی، کادر نکته و جدول مقایسه',
+    build: (locale) =>
+      locale === 'fa'
+        ? {
+            title: 'راهنمای کامل خرید هوشمند از سایمان',
+            description: 'مقایسهٔ تخصصی، مزایا و نکات کلیدی خرید مطمئن موبایل و کالای دیجیتال',
+            blocks: [
+              {
+                id: uuid(),
+                kind: 'RichText',
+                visibility: 'All',
+                heading: '',
+                richDoc: {
+                  type: 'doc',
+                  content: [
+                    {
+                      type: 'sticker',
+                      attrs: { stickerId: 'promo-sale', size: 'lg', align: 'center' },
+                    },
+                    {
+                      type: 'heading',
+                      attrs: { level: 2, textAlign: 'center' },
+                      content: [
+                        {
+                          type: 'text',
+                          text: 'چرا خرید از سایمان انتخاب مطمئن‌تری است؟ ✨',
+                          marks: [{ type: 'textStyle', attrs: { fontFamily: 'Lalezar', fontSize: '28px' } }],
+                        },
+                      ],
+                    },
+                    {
+                      type: 'paragraph',
+                      content: [
+                        { type: 'text', text: 'تمامی دستگاه‌ها با ' },
+                        { type: 'inlineSticker', attrs: { stickerId: 'trust-original', size: 'sm' } },
+                        { type: 'text', text: ' و ' },
+                        { type: 'inlineSticker', attrs: { stickerId: 'trust-express', size: 'sm' } },
+                        { type: 'text', text: ' به دست شما می‌رسند.' },
+                      ],
+                    },
+                    {
+                      type: 'callout',
+                      attrs: { tone: 'tip', title: 'نکتهٔ طلایی پیش از خرید 💡' },
+                      content: [
+                        {
+                          type: 'paragraph',
+                          content: [
+                            {
+                              type: 'text',
+                              text: 'قبل از ثبت نهایی سفارش، گارانتی و شرایط مرجوعی همان دسته را بررسی کنید تا بهترین تصمیم را بگیرید.',
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                    {
+                      type: 'table',
+                      content: [
+                        {
+                          type: 'tableRow',
+                          content: [
+                            {
+                              type: 'tableHeader',
+                              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'ویژگی' }] }],
+                            },
+                            {
+                              type: 'tableHeader',
+                              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'کالای نو' }] }],
+                            },
+                            {
+                              type: 'tableHeader',
+                              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'کالای کارکردهٔ کارشناسی‌شده' }] }],
+                            },
+                          ],
+                        },
+                        {
+                          type: 'tableRow',
+                          content: [
+                            {
+                              type: 'tableCell',
+                              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'ضمانت اصالت' }] }],
+                            },
+                            {
+                              type: 'tableCell',
+                              content: [{ type: 'paragraph', content: [{ type: 'text', text: '✅ گارانتی شرکتی معتبر' }] }],
+                            },
+                            {
+                              type: 'tableCell',
+                              content: [{ type: 'paragraph', content: [{ type: 'text', text: '✅ گزارش سلامت فنی اختصاصی' }] }],
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              },
+            ],
+          }
+        : {
+            title: 'Smart Shopping Guide at Sayman',
+            description: 'Editorial showcase with rich typography, stickers, callouts, and comparison tables.',
+            blocks: [
+              {
+                id: uuid(),
+                kind: 'RichText',
+                visibility: 'All',
+                heading: '',
+                richDoc: {
+                  type: 'doc',
+                  content: [
+                    {
+                      type: 'sticker',
+                      attrs: { stickerId: 'trust-original', size: 'md', align: 'center' },
+                    },
+                    {
+                      type: 'heading',
+                      attrs: { level: 2 },
+                      content: [{ type: 'text', text: 'Why shop with Sayman? ✨' }],
+                    },
+                    {
+                      type: 'paragraph',
+                      content: [
+                        {
+                          type: 'text',
+                          text: 'Every device ships with verified warranty coverage and transparent specs.',
+                        },
+                      ],
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+  },
 ];
 
 function createCmsBlock(kind: CmsPageBlock['kind']): CmsPageBlock {
   const base = { id: uuid(), visibility: 'All' as const };
+  if (kind === 'RichText')
+    return {
+      ...base,
+      kind,
+      heading: '',
+      richDoc: plainTextToRichTextDoc('متن پیشرفتهٔ این بخش را در ادیتور ویرایش کنید.'),
+    };
   if (kind === 'Image') return { ...base, kind, image: '', alt: 'تصویر بخش' };
   if (kind === 'Links')
     return {
@@ -811,7 +959,34 @@ export function VisualCmsPageBuilder({
                   </Select>
                 </FormControl>
 
-                {selectedBlock.kind === 'Text' || selectedBlock.kind === 'Callout' ? (
+                {selectedBlock.kind === 'RichText' ? (
+                  <>
+                    <TextField
+                      size="small"
+                      label="تیتر اختیاری بلوک"
+                      value={selectedBlock.heading}
+                      onChange={(e) =>
+                        updateSelectedBlock({
+                          ...selectedBlock,
+                          heading: e.target.value,
+                        })
+                      }
+                    />
+                    <RichTextEditor
+                      value={selectedBlock.richDoc}
+                      locale={locale}
+                      preset="standard"
+                      minHeight={220}
+                      mediaAdapter={saymanMediaAdapter}
+                      onChange={(nextDoc) =>
+                        updateSelectedBlock({
+                          ...selectedBlock,
+                          richDoc: nextDoc,
+                        })
+                      }
+                    />
+                  </>
+                ) : selectedBlock.kind === 'Text' || selectedBlock.kind === 'Callout' ? (
                   <>
                     <TextField
                       size="small"
@@ -834,6 +1009,23 @@ export function VisualCmsPageBuilder({
                         updateSelectedBlock({ ...selectedBlock, text: e.target.value })
                       }
                     />
+                    {selectedBlock.kind === 'Text' ? (
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        onClick={() =>
+                          updateSelectedBlock({
+                            id: selectedBlock.id,
+                            kind: 'RichText',
+                            visibility: selectedBlock.visibility,
+                            heading: selectedBlock.heading,
+                            richDoc: plainTextToRichTextDoc(selectedBlock.text),
+                          })
+                        }
+                      >
+                        تبدیل به ویرایشگر متن پیشرفته
+                      </Button>
+                    ) : null}
                   </>
                 ) : selectedBlock.kind === 'Image' ? (
                   <>

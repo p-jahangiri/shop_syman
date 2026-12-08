@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Shop.SharedKernel;
@@ -8,7 +9,7 @@ namespace Shop.Modules.Cms;
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CmsPageLink(string Label,string Href);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record CmsPageBlock(string Id,string Kind,string Visibility,string? Heading=null,string? Text=null,string? Image=null,string? Alt=null,IReadOnlyList<CmsPageLink>? Links=null);
+public sealed record CmsPageBlock(string Id,string Kind,string Visibility,string? Heading=null,string? Text=null,string? Image=null,string? Alt=null,IReadOnlyList<CmsPageLink>? Links=null,[property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] JsonObject? RichDoc=null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CmsPageLanguage(string Title,string Description,IReadOnlyList<CmsPageBlock> Blocks);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -42,17 +43,20 @@ public static partial class CmsPageRules
     public static bool InternalPath(string? value)=>value is not null&&value.Length is>=1 and<=1500&&value.StartsWith('/')&&!value.StartsWith("//",StringComparison.Ordinal)&&!value.Contains('\\')&&!value.Any(c=>char.IsControl(c)||char.IsWhiteSpace(c))&&!value.Contains('%');
     public static bool PublicImage(string? value)=>value is not null&&value.Length<=160&&ImagePattern().IsMatch(value);
     private static void Text(string? value,int max,bool required=false){if(value is null||value.Length>max||(required&&string.IsNullOrWhiteSpace(value))||value.Any(c=>(char.IsControl(c)&&c!='\n'&&c!='\t')||c is >= '\u202a' and <= '\u202e' or >= '\u2066' and <= '\u2069'))throw Invalid();try{_=new UTF8Encoding(false,true).GetByteCount(value);}catch(EncoderFallbackException){throw Invalid();}}
+    public static bool HasRichText(CmsPageContent? value)=>value?.Fa?.Blocks is not null&&value.Fa.Blocks.Any(b=>b?.Kind=="RichText")||value?.En?.Blocks is not null&&value.En.Blocks.Any(b=>b?.Kind=="RichText");
+    public static int MaxContentBytes(CmsPageContent? value)=>HasRichText(value)?122880:65536;
     public static void Content(CmsPageContent? value,bool publish)
     {
-        if(value?.Fa is null||value.En is null||Encoding.UTF8.GetByteCount(Serialize(value))>65536)throw Invalid();
+        if(value?.Fa is null||value.En is null||Encoding.UTF8.GetByteCount(Serialize(value))>MaxContentBytes(value))throw Invalid();
         foreach(var lang in new[]{value.Fa,value.En}){
             Text(lang.Title,200,publish);Text(lang.Description,400);if(lang.Blocks is null||lang.Blocks.Count>20||(publish&&lang.Blocks.Count==0))throw Invalid();
             var ids=new HashSet<string>(StringComparer.Ordinal);
             foreach(var b in lang.Blocks){if(b is null||!ids.Add(Id(b.Id))||b.Visibility is not("All"or"Mobile"or"Desktop"))throw Invalid();
                 switch(b.Kind){
-                    case "Text":case "Callout":Text(b.Heading,240);Text(b.Text,8000,true);if(b.Image is not null||b.Alt is not null||b.Links is not null)throw Invalid();break;
-                    case "Image":if(!PublicImage(b.Image))throw Invalid();Text(b.Alt,240,true);if(b.Heading is not null||b.Text is not null||b.Links is not null)throw Invalid();break;
-                    case "Links":Text(b.Heading,240);if(b.Links is null||b.Links.Count is<1 or>12||b.Image is not null||b.Alt is not null||b.Text is not null)throw Invalid();foreach(var link in b.Links){if(link is null||!InternalPath(link.Href))throw Invalid();Text(link.Label,150,true);}break;
+                    case "Text":case "Callout":Text(b.Heading,240);Text(b.Text,8000,true);if(b.Image is not null||b.Alt is not null||b.Links is not null||b.RichDoc is not null)throw Invalid();break;
+                    case "RichText":Text(b.Heading,240);CmsRichTextRules.Validate(b.RichDoc);if(b.Text is not null||b.Image is not null||b.Alt is not null||b.Links is not null)throw Invalid();break;
+                    case "Image":if(!PublicImage(b.Image))throw Invalid();Text(b.Alt,240,true);if(b.Heading is not null||b.Text is not null||b.Links is not null||b.RichDoc is not null)throw Invalid();break;
+                    case "Links":Text(b.Heading,240);if(b.Links is null||b.Links.Count is<1 or>12||b.Image is not null||b.Alt is not null||b.Text is not null||b.RichDoc is not null)throw Invalid();foreach(var link in b.Links){if(link is null||!InternalPath(link.Href))throw Invalid();Text(link.Label,150,true);}break;
                     default:throw Invalid();
                 }
             }

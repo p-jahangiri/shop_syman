@@ -1,4 +1,11 @@
 import { z } from '../config/schema-runtime.ts';
+import {
+  emptyRichTextDoc,
+  plainTextToRichTextDoc,
+  richTextDocSchema,
+  richTextHasContent,
+} from './rich-text-contract.ts';
+export { emptyRichTextDoc, plainTextToRichTextDoc };
 export const cmsPageId = z
   .string()
   .regex(/^[a-f0-9]{32}$/)
@@ -43,6 +50,17 @@ export const cmsPageBlockSchema = z.discriminatedUnion('kind', [
     image: z.null().optional(),
     alt: z.null().optional(),
     links: z.null().optional(),
+    richDoc: z.null().optional(),
+  }),
+  z.strictObject({
+    ...base,
+    kind: z.literal('RichText'),
+    heading: text(240),
+    text: z.null().optional(),
+    image: z.null().optional(),
+    alt: z.null().optional(),
+    links: z.null().optional(),
+    richDoc: richTextDocSchema.refine(richTextHasContent, 'Rich text content is required'),
   }),
   z.strictObject({
     ...base,
@@ -52,6 +70,7 @@ export const cmsPageBlockSchema = z.discriminatedUnion('kind', [
     image: z.null().optional(),
     alt: z.null().optional(),
     links: z.null().optional(),
+    richDoc: z.null().optional(),
   }),
   z.strictObject({
     ...base,
@@ -61,6 +80,7 @@ export const cmsPageBlockSchema = z.discriminatedUnion('kind', [
     image: cmsPageImage,
     alt: text(240).refine((v) => v.trim().length > 0),
     links: z.null().optional(),
+    richDoc: z.null().optional(),
   }),
   z.strictObject({
     ...base,
@@ -78,6 +98,7 @@ export const cmsPageBlockSchema = z.discriminatedUnion('kind', [
       )
       .min(1)
       .max(12),
+    richDoc: z.null().optional(),
   }),
 ]);
 const language = z.strictObject({
@@ -88,9 +109,21 @@ const language = z.strictObject({
     .max(20)
     .refine((a) => new Set(a.map((b) => b.id)).size === a.length),
 });
+export function cmsPageHasRichText(content: {
+  fa: { blocks: ReadonlyArray<{ kind: string }> };
+  en: { blocks: ReadonlyArray<{ kind: string }> };
+}): boolean {
+  return (
+    content.fa.blocks.some((b) => b.kind === 'RichText') ||
+    content.en.blocks.some((b) => b.kind === 'RichText')
+  );
+}
 export const cmsPageContentSchema = z
   .strictObject({ fa: language, en: language })
-  .refine((v) => new TextEncoder().encode(JSON.stringify(v)).length <= 65536);
+  .refine(
+    (v) =>
+      new TextEncoder().encode(JSON.stringify(v)).length <= (cmsPageHasRichText(v) ? 122880 : 65536),
+  );
 export function publishedCmsPageContent(v: unknown) {
   const c = cmsPageContentSchema.parse(v);
   if ([c.fa, c.en].some((x) => !x.title.trim() || !x.blocks.length))

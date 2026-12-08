@@ -31,7 +31,7 @@ public static class CmsBlogPostRules
     private static void Text(string? x,int length,bool required=false){if(x is null||x.Length>length||x!=x.Trim()||x.Any(c=>char.IsControl(c)||c is >= '\u202a' and <= '\u202e' or >= '\u2066' and <= '\u2069')||required&&string.IsNullOrWhiteSpace(x))throw Invalid();try{_=new UTF8Encoding(false,true).GetByteCount(x);}catch(EncoderFallbackException){throw Invalid();}}
     public static void Content(CmsBlogContent? x,bool publish)
     {
-        if(x is null||x.Tags is null||x.Tags.Count>8||Encoding.UTF8.GetByteCount(Serialize(x))>65536||x.AuthorKind is not(null or"Person"or"Organization")||publish&&x.AuthorKind is null)throw Invalid();
+        if(x is null||x.Tags is null||x.Tags.Count>8||Encoding.UTF8.GetByteCount(Serialize(x))>CmsPageRules.MaxContentBytes(x.Body)||x.AuthorKind is not(null or"Person"or"Organization")||publish&&x.AuthorKind is null)throw Invalid();
         try{CmsPageRules.Content(x.Body,publish);}catch(BusinessException){throw Invalid();}Text(x.BylineFa,120,publish);Text(x.BylineEn,120,publish);
         if(x.AuthorKind is null&&(x.BylineFa.Length>0||x.BylineEn.Length>0))throw Invalid();
         if(x.Cover is null){if(x.CoverAltFa is not null||x.CoverAltEn is not null)throw Invalid();}else{if(!CmsPageRules.PublicImage(x.Cover))throw Invalid();Text(x.CoverAltFa,240,true);Text(x.CoverAltEn,240,true);}

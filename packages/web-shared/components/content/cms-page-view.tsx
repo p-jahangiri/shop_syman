@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { CmsPageContent } from '../../lib/content/cms-page-contract';
+import { RichTextView } from './rich-text-view';
 export function CmsPageView({
   content,
   locale,
@@ -7,13 +8,15 @@ export function CmsPageView({
   link,
   canLink,
   afterHeader,
+  resolveImageSrc,
 }: {
   content: CmsPageContent['fa'];
   locale: 'fa' | 'en';
   isDemo?: boolean;
-  link: (href: string, label: string) => ReactNode;
+  link: (href: string, label: ReactNode) => ReactNode;
   canLink?: (href: string) => boolean;
   afterHeader?: ReactNode;
+  resolveImageSrc?: (src: string) => string;
 }) {
   const blocks = content.blocks.flatMap((block) => {
     if (block.kind !== 'Links' || !canLink) return [block];
@@ -45,8 +48,24 @@ export function CmsPageView({
                 {b.heading && <h2>{b.heading}</h2>}
                 <p>{b.text}</p>
               </>
+            ) : b.kind === 'RichText' ? (
+              <>
+                {b.heading && <h2>{b.heading}</h2>}
+                <RichTextView
+                  doc={b.richDoc}
+                  locale={locale}
+                  canLink={canLink}
+                  resolveImageSrc={resolveImageSrc}
+                  link={link}
+                />
+              </>
             ) : b.kind === 'Image' ? (
-              <img src={b.image} alt={b.alt} loading="lazy" decoding="async" />
+              <img
+                src={resolveImageSrc ? resolveImageSrc(b.image) : b.image}
+                alt={b.alt}
+                loading="lazy"
+                decoding="async"
+              />
             ) : (
               <>
                 {b.heading && <h2>{b.heading}</h2>}

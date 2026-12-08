@@ -4,6 +4,7 @@ import {
   cmsPageSlug as slug,
   cmsPageImage as image,
   cmsPageContentSchema,
+  cmsPageHasRichText,
   publishedCmsPageContent,
   cmsPublicPageSchema,
 } from './cms-page-contract.ts';
@@ -65,7 +66,8 @@ export const cmsBlogContentSchema = z
       (x.cover === null
         ? x.coverAltFa === null && x.coverAltEn === null
         : x.coverAltFa !== null && x.coverAltEn !== null) &&
-      new TextEncoder().encode(JSON.stringify(x)).length <= 65536,
+      new TextEncoder().encode(JSON.stringify(x)).length <=
+        (cmsPageHasRichText(x.body) ? 122880 : 65536),
   );
 export function publishedCmsBlogContent(value: unknown) {
   const x = cmsBlogContentSchema.parse(value);

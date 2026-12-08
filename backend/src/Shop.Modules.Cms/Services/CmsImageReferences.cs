@@ -23,8 +23,12 @@ public static class CmsImageReferences
 
     public static string[] Page(CmsPageContent page) => new[] { page.Fa, page.En }
         .SelectMany(language => language.Blocks)
-        .Where(block => block.Kind == "Image")
-        .Select(block => block.Image!)
+        .SelectMany(block => block.Kind switch
+        {
+            "Image" => [block.Image!],
+            "RichText" => CmsRichTextRules.ExtractImageUrls(block.RichDoc),
+            _ => Array.Empty<string>(),
+        })
         .Distinct(StringComparer.Ordinal).ToArray();
 
     public static string[] Blog(CmsBlogContent blog)

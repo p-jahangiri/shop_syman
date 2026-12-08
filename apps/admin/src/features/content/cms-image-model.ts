@@ -1,4 +1,5 @@
 import type { CmsPageContent } from '@sayman/web-shared/lib/content/cms-page-contract.ts';
+import { mapRichTextImageUrls } from '@sayman/web-shared/lib/content/rich-text-contract.ts';
 
 const issuedImage = /^\/media\/catalog\/[a-f0-9]{32}\/(?:thumb|card|zoom)\.webp$/;
 
@@ -11,7 +12,11 @@ export function cmsPagePreview(content: CmsPageContent['fa']): CmsPageContent['f
   return {
     ...content,
     blocks: content.blocks.map((block) =>
-      block.kind === 'Image' ? { ...block, image: cmsImagePreview(block.image) } : block,
+      block.kind === 'Image'
+        ? { ...block, image: cmsImagePreview(block.image) }
+        : block.kind === 'RichText'
+          ? { ...block, richDoc: mapRichTextImageUrls(block.richDoc, cmsImagePreview) }
+          : block,
     ),
   };
 }

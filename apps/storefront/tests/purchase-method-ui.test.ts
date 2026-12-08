@@ -229,6 +229,7 @@ function compile(
       PhoneConfigurationOptions: 'PhoneConfigurationOptions',
     },
     '@sayman/web-shared/lib/orders/order-form.ts': { accountReturnTo },
+    './rich-text-view': { RichTextView: 'RichTextView' },
     ...overrides,
   };
   const source =

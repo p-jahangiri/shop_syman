@@ -1,3 +1,5 @@
+@import './rich-text.css';
+
 .cms-page-view {
   max-width: 58rem;
   margin-inline: auto;
@@ -32,7 +34,7 @@
   border: 1px solid currentColor;
   border-radius: 1rem;
 }
-.cms-page-block img {
+.cms-page-image img {
   width: 100%;
   max-height: 38rem;
   object-fit: contain;
