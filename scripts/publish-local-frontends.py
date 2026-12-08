@@ -184,6 +184,7 @@ if sys.argv[1] == 'prepare':
             retained = retain(old / 'assets', target / 'assets')
             updates = {'proxyModuleSha256': sha(target / 'server.mjs'), 'adminPid': None}
         candidate = {**previous, **updates, **manifest(target, name),
+                     'apiMinimumMigrationCount': max(previous.get('apiMinimumMigrationCount', 0), minimum or 0),
                      'sourceMigrationCount': api_state['sourceMigrationCount'],
                      'databaseMigrationCount': api_state['databaseMigrationCount'],
                      'tableCount': api_state['tableCount'],
@@ -301,4 +302,10 @@ else:
         aggregate['updatedAtUtc'] = report['finishedAtUtc']
         aggregate['lastComponentReleaseEvidence'] = {'path': str(evidence_path.relative_to(root)), 'sha256': sha(evidence_path)}
         write(aggregate_file, aggregate)
+    # Prune previous runtime directories and temporary build outputs once the new release is live.
+    subprocess.run(
+        ['python3', str(root / 'scripts/local/cleanup-old-builds.py')],
+        cwd=root,
+        check=False,
+    )
     print(json.dumps({'passed': True, 'services': {name: value['pid'] for name, value in report['services'].items()}}))

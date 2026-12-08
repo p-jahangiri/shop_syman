@@ -29,6 +29,12 @@ run = uuid.uuid4().hex
 next_directory = ".next-qa-quality-" + run
 admin_directory = root / ("tmp/admin-build-quality-" + run)
 report_path = root / "tmp/frontend-quality-build.json"
+# Automatically prune stale isolated builds and old runtimes before starting a new build.
+subprocess.run(
+    ["python3", str(root / "scripts/local/cleanup-old-builds.py")],
+    cwd=root,
+    check=False,
+)
 if shutil.disk_usage(root).free < 2 * 1024**3:
     raise SystemExit("At least 2 GiB free space is required for these offline builds.")
 
