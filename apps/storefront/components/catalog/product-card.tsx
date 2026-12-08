@@ -225,6 +225,8 @@ export function ProductGrid({
   cardStyle,
   categoryKey,
   layout = 'grid',
+  columnsDesktop,
+  columnsMobile,
 }: {
   items: Product[];
   variantIds?: Record<string, string>;
@@ -232,6 +234,8 @@ export function ProductGrid({
   cardStyle?: ProductCardStyle;
   categoryKey?: string;
   layout?: 'grid' | 'carousel';
+  columnsDesktop?: 2 | 3 | 4 | 5 | 6;
+  columnsMobile?: 1 | 2;
 }) {
   const { t } = useI18n();
   const { site } = useStorefront();
@@ -247,6 +251,8 @@ export function ProductGrid({
     <div
       className={`product-grid ${isCompact ? 'grid-compact' : ''} ${layout === 'carousel' ? 'grid-carousel' : ''}`}
       data-card-style={effectiveCardStyle}
+      data-cols-desktop={columnsDesktop}
+      data-cols-mobile={columnsMobile}
     >
       {t(
         items.map((p, index) => (

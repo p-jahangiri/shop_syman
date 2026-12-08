@@ -83,9 +83,20 @@ export function VisualPreviewCanvas({
   const [parentOrigin, setParentOrigin] = useState<string>('http://127.0.0.1:3173');
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    document.documentElement.style.colorScheme = theme;
-  }, [theme]);
+    const root = document.documentElement;
+    root.dataset.theme = theme;
+    root.style.colorScheme = theme;
+    root.dataset.shopCorners = appearance.corners ?? 'rounded';
+    root.dataset.shopDensity = appearance.density ?? 'comfortable';
+    root.dataset.shopCards = appearance.cards ?? 'classic';
+    root.dataset.shopSurface = appearance.surface ?? 'glass';
+    root.dataset.shopHero = appearance.heroLayout ?? 'split';
+    const primary =
+      theme === 'dark' ? (palette?.primaryDark ?? '#8dd1b6') : (palette?.primaryLight ?? '#405833');
+    root.style.setProperty('--primary', primary);
+    root.style.setProperty('--primary-fill', primary);
+    root.style.setProperty('--sf-radius', appearance.corners === 'soft' ? '10px' : '20px');
+  }, [theme, appearance, palette]);
 
   useEffect(() => {
     if (!selectedId) return;
@@ -171,6 +182,7 @@ export function VisualPreviewCanvas({
 
   return (
     <div
+      className="storefront-design"
       dir={locale === 'fa' ? 'rtl' : 'ltr'}
       style={{
         minHeight: '100vh',
@@ -649,6 +661,8 @@ export function VisualPreviewCanvas({
                   items={sliceProducts}
                   cardStyle={effectiveCardStyle}
                   layout={block.style?.layout ?? 'grid'}
+                  columnsDesktop={block.style?.columnsDesktop}
+                  columnsMobile={block.style?.columnsMobile}
                 />
               </div>
             ) : block.kind === 'hero_slider' ||

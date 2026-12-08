@@ -58,6 +58,7 @@ import {
   migrateHomeBlocks,
   portableHomeBlocksSchema,
 } from '@sayman/web-shared/lib/content/home-blocks-contract.ts';
+import { resolveAppearance } from '@sayman/web-shared/lib/content/appearance.ts';
 import {
   designTemplateIds,
   designTemplates,
@@ -219,19 +220,38 @@ export function VisualStorefrontBuilder({
     const nextDesign: SiteDesign = {
       schemaVersion: 1,
       template: templateId,
-      theme: design?.theme ?? 'system',
+      theme: templateId === 'technology' ? 'dark' : 'light',
     };
-    const nextAppearance: SiteAppearance = {
-      ...appearance,
-      ...tpl.appearance,
-    };
+    const nextAppearance: SiteAppearance = resolveAppearance(tpl.appearance);
+    const syncedBlocks = blocks.map((b) =>
+      b.style?.cardStyle &&
+      b.style.cardStyle !== 'tech_specs' &&
+      b.style.cardStyle !== 'deal_spotlight'
+        ? { ...b, style: { ...b.style, cardStyle: undefined } }
+        : b,
+    );
     commitSnapshot({
       design: nextDesign,
       appearance: nextAppearance,
-      ...(presetPalette ? { palette: presetPalette } : {}),
+      blocks: syncedBlocks,
+      ...(presetPalette ? { palette: structuredClone(presetPalette) } : {}),
     });
-    if (templateId === 'technology') setTheme('dark');
-    else if (templateId === 'minimal') setTheme('light');
+    setTheme(templateId === 'technology' ? 'dark' : 'light');
+  };
+
+  const applyGlobalCardStyleToAllBlocks = (cardStyle: NonNullable<SiteAppearance['cards']>) => {
+    const nextBlocks = blocks.map((b) =>
+      b.kind === 'products' ||
+      b.kind === 'collection' ||
+      b.kind === 'spotlight' ||
+      b.kind === 'flash_sale'
+        ? { ...b, style: { ...(b.style ?? {}), cardStyle } }
+        : b,
+    );
+    commitSnapshot({
+      appearance: { ...appearance, cards: cardStyle },
+      blocks: nextBlocks,
+    });
   };
 
   const undo = useCallback(() => {
@@ -1184,19 +1204,16 @@ export function VisualStorefrontBuilder({
                     label="سبک کارت محصول پیش‌فرض"
                     value={appearance.cards ?? 'classic'}
                     onChange={(e) =>
-                      commitSnapshot({
-                        appearance: {
-                          ...appearance,
-                          cards: e.target.value as SiteAppearance['cards'],
-                        },
-                      })
+                      applyGlobalCardStyleToAllBlocks(
+                        e.target.value as NonNullable<SiteAppearance['cards']>,
+                      )
                     }
                   >
-                    <MenuItem value="classic">کلاسیک</MenuItem>
-                    <MenuItem value="outline">قاب‌دار (Outline)</MenuItem>
-                    <MenuItem value="editorial">مجله‌ای (Editorial)</MenuItem>
-                    <MenuItem value="compact">فشرده (Compact)</MenuItem>
-                    <MenuItem value="minimal">مینیمال</MenuItem>
+                    <MenuItem value="classic">کلاسیک (سایه و سطح نرم)</MenuItem>
+                    <MenuItem value="outline">قاب‌دار (حاشیه دقیق بدون سایه)</MenuItem>
+                    <MenuItem value="editorial">مجله‌ای (تصویر بزرگ و وسط‌چین)</MenuItem>
+                    <MenuItem value="compact">فشرده (مناسب نمایش پرتعداد)</MenuItem>
+                    <MenuItem value="minimal">مینیمال (بدون قاب و خلوت)</MenuItem>
                   </Select>
                 </FormControl>
                 <FormControl size="small" fullWidth>
@@ -1602,6 +1619,46 @@ export function VisualStorefrontBuilder({
                             <MenuItem value="carousel">اسلایدر افقی (Carousel)</MenuItem>
                           </Select>
                         </FormControl>
+                        {(selectedBlock.style?.layout ?? 'grid') === 'grid' ? (
+                          <Stack direction="row" spacing={1}>
+                            <FormControl size="small" fullWidth>
+                              <InputLabel>ستون دسکتاپ</InputLabel>
+                              <Select
+                                label="ستون دسکتاپ"
+                                value={selectedBlock.style?.columnsDesktop ?? 4}
+                                onChange={(e) =>
+                                  updateSelectedStyle({
+                                    columnsDesktop: Number(
+                                      e.target.value,
+                                    ) as HomeBlockStyle['columnsDesktop'],
+                                  })
+                                }
+                              >
+                                <MenuItem value={2}>۲ ستون</MenuItem>
+                                <MenuItem value={3}>۳ ستون</MenuItem>
+                                <MenuItem value={4}>۴ ستون</MenuItem>
+                                <MenuItem value={5}>۵ ستون</MenuItem>
+                              </Select>
+                            </FormControl>
+                            <FormControl size="small" fullWidth>
+                              <InputLabel>ستون موبایل</InputLabel>
+                              <Select
+                                label="ستون موبایل"
+                                value={selectedBlock.style?.columnsMobile ?? 2}
+                                onChange={(e) =>
+                                  updateSelectedStyle({
+                                    columnsMobile: Number(
+                                      e.target.value,
+                                    ) as HomeBlockStyle['columnsMobile'],
+                                  })
+                                }
+                              >
+                                <MenuItem value={1}>۱ ستون</MenuItem>
+                                <MenuItem value={2}>۲ ستون</MenuItem>
+                              </Select>
+                            </FormControl>
+                          </Stack>
+                        ) : null}
                       </>
                     ) : null}
 

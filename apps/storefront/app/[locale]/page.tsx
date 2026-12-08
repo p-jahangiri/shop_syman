@@ -337,6 +337,8 @@ export default async function HomePage() {
                     variantIds={row.variantIds}
                     cardStyle={block.style?.cardStyle}
                     layout={block.style?.layout}
+                    columnsDesktop={block.style?.columnsDesktop}
+                    columnsMobile={block.style?.columnsMobile}
                   />
                 </section>
               ) : null;
