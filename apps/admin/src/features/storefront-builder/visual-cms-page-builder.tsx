@@ -42,6 +42,7 @@ import {
 } from '@sayman/web-shared/lib/content/cms-page-contract.ts';
 import { CmsPageView } from '@sayman/web-shared/components/content/cms-page-view';
 import { cmsPagePreview } from '../content/cms-image-model';
+import { BuilderImagePicker } from './builder-image-picker';
 import '@sayman/web-shared/components/content/cms-page.css';
 
 type CmsPageLanguage = CmsPageContent['fa'];
@@ -836,13 +837,11 @@ export function VisualCmsPageBuilder({
                   </>
                 ) : selectedBlock.kind === 'Image' ? (
                   <>
-                    <TextField
-                      size="small"
-                      label="نشانی تصویر"
-                      value={selectedBlock.image}
-                      slotProps={{ htmlInput: { dir: 'ltr' } }}
-                      onChange={(e) =>
-                        updateSelectedBlock({ ...selectedBlock, image: e.target.value })
+                    <BuilderImagePicker
+                      label="تصویر بلوک"
+                      value={selectedBlock.image || undefined}
+                      onChange={(nextUrl) =>
+                        updateSelectedBlock({ ...selectedBlock, image: nextUrl ?? '' })
                       }
                     />
                     <TextField

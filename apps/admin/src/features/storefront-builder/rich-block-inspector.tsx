@@ -9,6 +9,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { Plus } from 'lucide-react';
 import type { HomeBlock, TrustBadgeItem } from '@sayman/web-shared/lib/shared/types.ts';
+import { BuilderImagePicker } from './builder-image-picker';
 
 export function RichBlockInspector({
   block,
@@ -74,14 +75,12 @@ export function RichBlockInspector({
                   onUpdate({ slides: next });
                 }}
               />
-              <TextField
-                size="small"
-                label="نشانی تصویر"
-                value={slide.image ?? ''}
-                slotProps={{ htmlInput: { dir: 'ltr' } }}
-                onChange={(e) => {
+              <BuilderImagePicker
+                label="تصویر اسلاید"
+                value={slide.image}
+                onChange={(nextUrl) => {
                   const next = [...slides];
-                  next[idx] = { ...slide, image: e.target.value || undefined };
+                  next[idx] = { ...slide, image: nextUrl };
                   onUpdate({ slides: next });
                 }}
               />
@@ -130,12 +129,10 @@ export function RichBlockInspector({
   if (block.kind === 'split_feature') {
     return (
       <Stack spacing={1.25}>
-        <TextField
-          size="small"
-          label="نشانی تصویر"
-          value={block.image ?? ''}
-          slotProps={{ htmlInput: { dir: 'ltr', placeholder: '/products/phone-silver.svg' } }}
-          onChange={(e) => onUpdate({ image: e.target.value || undefined })}
+        <BuilderImagePicker
+          label="تصویر بخش معرفی"
+          value={block.image}
+          onChange={(nextUrl) => onUpdate({ image: nextUrl })}
         />
         <FormControl size="small" fullWidth>
           <InputLabel>جهت قرارگیری تصویر</InputLabel>

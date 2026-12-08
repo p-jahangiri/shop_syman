@@ -157,10 +157,15 @@ export function VisualPreviewCanvas({
     }
   }
 
-  function notifyInlineEdit(target: 'hero' | 'announcement', field: string, value: string) {
+  function notifyInlineEdit(
+    target: 'hero' | 'announcement' | 'block',
+    field: string,
+    value: string,
+    id?: string,
+  ) {
     if (window.parent && window.parent !== window) {
       window.parent.postMessage(
-        { type: 'sayman:vb:inline-edit', target, field, value },
+        { type: 'sayman:vb:inline-edit', target, field, value, ...(id ? { id } : {}) },
         parentOrigin,
       );
     }
@@ -334,7 +339,20 @@ export function VisualPreviewCanvas({
             >
               {hero.title || 'عنوان اصلی فروشگاه'}
             </h1>
-            <p style={{ margin: '0 0 1.4rem', opacity: 0.84, lineHeight: 1.85, maxWidth: 560 }}>
+            <p
+              key={hero.description}
+              contentEditable={!previewOnly}
+              suppressContentEditableWarning
+              onFocus={() => notifySelect('hero')}
+              onBlur={(e) => {
+                const next = e.currentTarget.textContent?.trim() ?? '';
+                if (next && next !== hero.description) {
+                  setHero((prev) => ({ ...prev, description: next }));
+                  notifyInlineEdit('hero', 'description', next);
+                }
+              }}
+              style={{ margin: '0 0 1.4rem', opacity: 0.84, lineHeight: 1.85, maxWidth: 560 }}
+            >
               {hero.description || 'توضیح کوتاه معرفی فروشگاه در اینجا نمایش داده می‌شود.'}
             </p>
             <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
@@ -557,11 +575,41 @@ export function VisualPreviewCanvas({
                     {block.eyebrow}
                   </div>
                 ) : null}
-                <h2 style={{ fontSize: '1.2rem', margin: '0.25rem 0 0.35rem' }}>
+                <h2
+                  key={block.title ?? block.kind}
+                  contentEditable={!previewOnly}
+                  suppressContentEditableWarning
+                  onFocus={() => notifySelect(block.id)}
+                  onBlur={(e) => {
+                    const next = e.currentTarget.textContent?.trim() ?? '';
+                    if (next && next !== block.title) {
+                      setBlocks((prev) =>
+                        prev.map((b) => (b.id === block.id ? { ...b, title: next } : b)),
+                      );
+                      notifyInlineEdit('block', 'title', next, block.id);
+                    }
+                  }}
+                  style={{ fontSize: '1.25rem', fontWeight: 800, margin: '0.25rem 0 0.35rem' }}
+                >
                   {block.title || BLOCK_LABELS[block.kind]}
                 </h2>
                 {block.description ? (
-                  <p style={{ margin: 0, fontSize: '0.88rem', opacity: 0.78 }}>
+                  <p
+                    key={block.description}
+                    contentEditable={!previewOnly}
+                    suppressContentEditableWarning
+                    onFocus={() => notifySelect(block.id)}
+                    onBlur={(e) => {
+                      const next = e.currentTarget.textContent?.trim() ?? '';
+                      if (next && next !== block.description) {
+                        setBlocks((prev) =>
+                          prev.map((b) => (b.id === block.id ? { ...b, description: next } : b)),
+                        );
+                        notifyInlineEdit('block', 'description', next, block.id);
+                      }
+                    }}
+                    style={{ margin: 0, fontSize: '0.88rem', opacity: 0.78 }}
+                  >
                     {block.description}
                   </p>
                 ) : null}

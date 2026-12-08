@@ -50,6 +50,7 @@ import {
   Palette,
   Maximize2,
   Minimize2,
+  BookmarkPlus,
 } from 'lucide-react';
 import {
   evaluateHomeBlocksQuality,
@@ -77,6 +78,14 @@ import type { SitePalette } from '@sayman/web-shared/lib/content/site-palette.ts
 import { BLOCK_GROUPS, BLOCK_LABELS, createNewBlock, PAGE_PRESETS } from './builder-presets';
 import { RichBlockInspector } from './rich-block-inspector';
 import { computeBuilderDiff, SharePreviewPopover, VisualDiffDialog } from './builder-diff-and-qr';
+import { BuilderImagePicker } from './builder-image-picker';
+import {
+  deleteSavedBlockSymbol,
+  instantiateSavedBlock,
+  loadSavedBlocks,
+  saveBlockSymbol,
+  type SavedBlockSymbol,
+} from './saved-blocks-library';
 
 type BuilderSnapshot = {
   hero: SiteContent['hero'];
@@ -152,6 +161,8 @@ export function VisualStorefrontBuilder({
   const [diffOpen, setDiffOpen] = useState(false);
   const [showIssues, setShowIssues] = useState(false);
   const [importError, setImportError] = useState('');
+  const [savedSymbols, setSavedSymbols] = useState<SavedBlockSymbol[]>(() => loadSavedBlocks());
+  const [savedNotice, setSavedNotice] = useState('');
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
   const [history, setHistory] = useState<BuilderSnapshot[]>([]);
@@ -420,9 +431,10 @@ export function VisualStorefrontBuilder({
           }
         | {
             type: 'sayman:vb:inline-edit';
-            target: 'hero' | 'announcement';
+            target: 'hero' | 'announcement' | 'block';
             field: string;
             value: string;
+            id?: string;
           }
         | null;
       if (!data || typeof data !== 'object') return;
@@ -437,9 +449,21 @@ export function VisualStorefrontBuilder({
       }
       if (data.type === 'sayman:vb:inline-edit' && typeof data.value === 'string') {
         if (data.target === 'announcement') {
-          setAnnouncement(data.value);
-        } else if (data.target === 'hero' && data.field === 'title') {
-          commitChange({ ...hero, title: data.value }, blocks);
+          commitSnapshot({ announcement: data.value });
+        } else if (
+          data.target === 'hero' &&
+          (data.field === 'title' || data.field === 'description')
+        ) {
+          commitChange({ ...hero, [data.field]: data.value }, blocks);
+        } else if (
+          data.target === 'block' &&
+          data.id &&
+          (data.field === 'title' || data.field === 'description')
+        ) {
+          commitChange(
+            hero,
+            blocks.map((b) => (b.id === data.id ? { ...b, [data.field]: data.value } : b)),
+          );
         }
         return;
       }
@@ -461,6 +485,7 @@ export function VisualStorefrontBuilder({
     blocks,
     syncIframe,
     commitChange,
+    commitSnapshot,
     moveBlock,
     duplicateBlock,
     toggleBlock,
@@ -834,6 +859,49 @@ export function VisualStorefrontBuilder({
                 open={Boolean(addMenuAnchor)}
                 onClose={() => setAddMenuAnchor(null)}
               >
+                {savedSymbols.length > 0
+                  ? [
+                      <MenuItem
+                        key="saved-header"
+                        disabled
+                        sx={{ fontWeight: 800, opacity: '0.85 !important' }}
+                      >
+                        ★ کتابخانهٔ بلوک‌های ذخیره‌شده (
+                        {savedSymbols.length.toLocaleString('fa-IR')})
+                      </MenuItem>,
+                      ...savedSymbols.map((sym) => (
+                        <MenuItem
+                          key={sym.id}
+                          sx={{
+                            ps: 3,
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            gap: 1.5,
+                          }}
+                          onClick={() => {
+                            const created = instantiateSavedBlock(sym);
+                            commitChange(hero, [...blocks, created]);
+                            setSelectedId(created.id);
+                            setAddMenuAnchor(null);
+                          }}
+                        >
+                          <span>{sym.name}</span>
+                          <IconButton
+                            size="small"
+                            color="error"
+                            aria-label="حذف از کتابخانه"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSavedSymbols((prev) => deleteSavedBlockSymbol(prev, sym.id));
+                            }}
+                          >
+                            <Trash2 size={13} />
+                          </IconButton>
+                        </MenuItem>
+                      )),
+                      <Divider key="saved-divider" />,
+                    ]
+                  : null}
                 {BLOCK_GROUPS.flatMap((grp) => [
                   <MenuItem
                     key={grp.group}
@@ -1378,23 +1446,38 @@ export function VisualStorefrontBuilder({
                   value={hero.secondary ?? ''}
                   onChange={(e) => commitChange({ ...hero, secondary: e.target.value }, blocks)}
                 />
-                <TextField
-                  size="small"
-                  label="نشانی تصویر بنر"
-                  value={hero.image ?? ''}
-                  slotProps={{
-                    htmlInput: { dir: 'ltr', placeholder: '/products/phone-titanium.svg' },
-                  }}
-                  onChange={(e) =>
-                    commitChange({ ...hero, image: e.target.value || undefined }, blocks)
-                  }
+                <BuilderImagePicker
+                  label="تصویر بنر اصلی"
+                  value={hero.image}
+                  onChange={(nextUrl) => commitChange({ ...hero, image: nextUrl }, blocks)}
                 />
               </Stack>
             ) : selectedBlock ? (
               <Stack spacing={1.5}>
-                <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-                  ویرایش بخش: {BLOCK_LABELS[selectedBlock.kind]}
-                </Typography>
+                <Stack
+                  direction="row"
+                  sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1 }}
+                >
+                  <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+                    ویرایش بخش: {BLOCK_LABELS[selectedBlock.kind]}
+                  </Typography>
+                  <Tooltip title="ذخیرهٔ این بخش در کتابخانه برای استفادهٔ مجدد">
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      startIcon={<BookmarkPlus size={14} />}
+                      onClick={() => {
+                        const label = selectedBlock.title || BLOCK_LABELS[selectedBlock.kind];
+                        setSavedSymbols((prev) => saveBlockSymbol(prev, selectedBlock, label));
+                        setSavedNotice(`بخش «${label}» در کتابخانه ذخیره شد.`);
+                        setTimeout(() => setSavedNotice(''), 2500);
+                      }}
+                    >
+                      ذخیره
+                    </Button>
+                  </Tooltip>
+                </Stack>
+                {savedNotice ? <Alert severity="success">{savedNotice}</Alert> : null}
                 <Tabs
                   value={inspectorTab}
                   onChange={(_, v) => setInspectorTab(v)}
@@ -1563,14 +1646,12 @@ export function VisualStorefrontBuilder({
                                   updateSelectedBlock({ items: nextItems });
                                 }}
                               />
-                              <TextField
-                                size="small"
-                                label="نشانی تصویر"
-                                value={item.image}
-                                slotProps={{ htmlInput: { dir: 'ltr' } }}
-                                onChange={(e) => {
+                              <BuilderImagePicker
+                                label="تصویر بنر"
+                                value={item.image || undefined}
+                                onChange={(nextUrl) => {
                                   const nextItems = [...(selectedBlock.items ?? [])];
-                                  nextItems[idx] = { ...item, image: e.target.value };
+                                  nextItems[idx] = { ...item, image: nextUrl ?? '' };
                                   updateSelectedBlock({ items: nextItems });
                                 }}
                               />

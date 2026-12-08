@@ -158,3 +158,27 @@ test('computeBuilderDiff accurately detects added, removed, modified, reordered,
   assert.equal(diff.reordered, true);
   assert.equal(diff.totalChanges, 5);
 });
+
+test('saved-blocks-library validates, saves, instantiates with fresh IDs, and deletes block symbols', async () => {
+  const { parseSavedBlocks, saveBlockSymbol, instantiateSavedBlock, deleteSavedBlockSymbol } =
+    await import('../src/features/storefront-builder/saved-blocks-library.ts');
+  const block: HomeBlock = {
+    id: 'orig-1',
+    kind: 'rich_promo',
+    enabled: true,
+    title: 'بنر ویژه ذخیره شده',
+  };
+  const saved = saveBlockSymbol([], block, 'کمپین آماده');
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].name, 'کمپین آماده');
+
+  const roundTripped = parseSavedBlocks(JSON.stringify(saved));
+  assert.equal(roundTripped.length, 1);
+
+  const instance = instantiateSavedBlock(roundTripped[0]);
+  assert.notEqual(instance.id, block.id);
+  assert.equal(instance.title, 'بنر ویژه ذخیره شده');
+
+  const afterDelete = deleteSavedBlockSymbol(saved, saved[0].id);
+  assert.equal(afterDelete.length, 0);
+});
