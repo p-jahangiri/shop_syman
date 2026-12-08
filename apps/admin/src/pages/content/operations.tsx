@@ -1392,8 +1392,10 @@ function ContentForm({
             initialBlocks={site.homeBlocks ?? []}
             initialAnnouncement={site.announcement}
             initialAppearance={site.appearance}
+            initialPalette={site.palette}
+            initialDesign={site.design}
             onClose={() => setBuilderOpen(false)}
-            onApply={({ hero, homeBlocks, announcement, appearance }) => {
+            onApply={({ hero, homeBlocks, announcement, appearance, palette, design }) => {
               set((previous) => {
                 const current = previous as SiteData;
                 return {
@@ -1404,6 +1406,8 @@ function ContentForm({
                   ...(appearance !== undefined
                     ? { appearance: { ...(current.appearance ?? {}), ...appearance } }
                     : {}),
+                  ...(palette !== undefined ? { palette } : {}),
+                  ...(design !== undefined ? { design } : {}),
                 };
               });
               setVisualBuilderApplied(true);

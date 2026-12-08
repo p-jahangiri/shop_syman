@@ -9,9 +9,13 @@ import type {
   SiteAppearance,
   SiteContent,
 } from '@sayman/web-shared/lib/shared/types.ts';
+import type { SitePalette } from '@sayman/web-shared/lib/content/site-palette.ts';
 import { ProductGrid } from '@/components/catalog/product-card';
 import { RichHomeBlock } from '@/components/content/home-rich-blocks';
-import { applyProductBlockRule } from '@sayman/web-shared/lib/content/home-blocks-contract.ts';
+import {
+  applyProductBlockRule,
+  formatJalaliTehran,
+} from '@sayman/web-shared/lib/content/home-blocks-contract.ts';
 
 type SyncPayload = {
   type: 'sayman:vb:sync';
@@ -19,25 +23,21 @@ type SyncPayload = {
   blocks?: HomeBlock[];
   announcement?: string;
   appearance?: SiteAppearance;
+  palette?: SitePalette;
   selectedId?: string | null;
   theme?: 'light' | 'dark';
+  viewport?: 'desktop' | 'tablet' | 'mobile';
+  previewOnly?: boolean;
   xray?: boolean;
 };
 
 const ALLOWED_ADMIN_ORIGINS = new Set(['http://127.0.0.1:3173', 'http://localhost:3173']);
 
 const PADDING_MAP = {
-  none: '0.25rem',
-  sm: '1rem',
-  md: '2rem',
-  lg: '3.25rem',
-} as const;
-
-const BG_MAP = {
-  default: 'transparent',
-  surface: 'var(--surface, #f6f7f5)',
-  accent: 'rgba(64, 88, 51, 0.08)',
-  dark: '#141815',
+  none: '0.35rem',
+  sm: '1.1rem',
+  md: '2.25rem',
+  lg: '3.75rem',
 } as const;
 
 const BLOCK_LABELS: Record<HomeBlock['kind'], string> = {
@@ -74,13 +74,17 @@ export function VisualPreviewCanvas({
   const [blocks, setBlocks] = useState<HomeBlock[]>(initialBlocks);
   const [announcement, setAnnouncement] = useState<string>('');
   const [appearance, setAppearance] = useState<SiteAppearance>({});
+  const [palette, setPalette] = useState<SitePalette | undefined>(undefined);
   const [selectedId, setSelectedId] = useState<string | null>('hero');
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
+  const [previewOnly, setPreviewOnly] = useState(false);
   const [xray, setXray] = useState(false);
   const [parentOrigin, setParentOrigin] = useState<string>('http://127.0.0.1:3173');
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
   }, [theme]);
 
   useEffect(() => {
@@ -101,8 +105,13 @@ export function VisualPreviewCanvas({
       if (Array.isArray(data.blocks)) setBlocks(data.blocks);
       if (typeof data.announcement === 'string') setAnnouncement(data.announcement);
       if (data.appearance) setAppearance(data.appearance);
+      if (data.palette !== undefined) setPalette(data.palette);
       if (data.selectedId !== undefined) setSelectedId(data.selectedId);
       if (data.theme === 'light' || data.theme === 'dark') setTheme(data.theme);
+      if (data.viewport === 'desktop' || data.viewport === 'tablet' || data.viewport === 'mobile') {
+        setViewport(data.viewport);
+      }
+      if (typeof data.previewOnly === 'boolean') setPreviewOnly(data.previewOnly);
       if (typeof data.xray === 'boolean') setXray(data.xray);
     }
     window.addEventListener('message', onMessage);
@@ -140,17 +149,35 @@ export function VisualPreviewCanvas({
     }
   }
 
-  const cardRadius = appearance.corners === 'soft' ? '10px' : '18px';
+  const cardRadius = appearance.corners === 'soft' ? '8px' : '18px';
   const sectionPadding = appearance.density === 'compact' ? '1.35rem 1.25rem' : '2.25rem 1.75rem';
+  const primaryColor =
+    theme === 'dark' ? (palette?.primaryDark ?? '#8dd1b6') : (palette?.primaryLight ?? '#405833');
+  const canvasBg =
+    theme === 'dark'
+      ? (palette?.sections?.canvas?.dark ?? '#101412')
+      : (palette?.sections?.canvas?.light ?? '#fafaf8');
+  const heroBg =
+    theme === 'dark'
+      ? `linear-gradient(135deg, ${palette?.heroDark ?? '#1b241d'} 0%, #141916 100%)`
+      : `linear-gradient(135deg, ${palette?.heroLight ?? '#e5efe0'} 0%, #f8f9f5 100%)`;
+  const blockBgMap = {
+    default: 'transparent',
+    surface: theme === 'dark' ? '#1b221e' : '#edf1ea',
+    accent: theme === 'dark' ? `${primaryColor}26` : `${primaryColor}1a`,
+    dark: '#141815',
+  } as const;
+  const isCompactHero = appearance.heroLayout === 'compact';
 
   return (
     <div
       dir={locale === 'fa' ? 'rtl' : 'ltr'}
       style={{
         minHeight: '100vh',
-        padding: '1rem',
-        background: theme === 'dark' ? '#101412' : 'var(--bg, #fafaf8)',
-        color: theme === 'dark' ? '#f1f4f0' : 'inherit',
+        padding: appearance.density === 'compact' ? '0.65rem' : '1.15rem',
+        background: canvasBg,
+        color: theme === 'dark' ? '#f1f4f0' : '#181c18',
+        transition: 'background 180ms ease, color 180ms ease',
       }}
     >
       {/* Global Announcement Bar */}
@@ -159,9 +186,9 @@ export function VisualPreviewCanvas({
           data-vb-id="global"
           role="button"
           tabIndex={0}
-          onClick={() => notifySelect('global')}
+          onClick={() => !previewOnly && notifySelect('global')}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
+            if (!previewOnly && (e.key === 'Enter' || e.key === ' ')) {
               e.preventDefault();
               notifySelect('global');
             }
@@ -173,10 +200,11 @@ export function VisualPreviewCanvas({
             textAlign: 'center',
             fontSize: '0.85rem',
             fontWeight: 600,
-            cursor: 'pointer',
-            background: theme === 'dark' ? '#243225' : '#405833',
-            color: '#ffffff',
-            outline: selectedId === 'global' ? '2.5px solid #81c784' : 'none',
+            cursor: previewOnly ? 'default' : 'pointer',
+            background: primaryColor,
+            color: theme === 'dark' ? '#0e1410' : '#ffffff',
+            outline: !previewOnly && selectedId === 'global' ? '2.5px solid #81c784' : 'none',
+            transition: 'background 180ms ease, border-radius 180ms ease',
           }}
         >
           <span
@@ -204,54 +232,55 @@ export function VisualPreviewCanvas({
         data-vb-id="hero"
         role="button"
         tabIndex={0}
-        onClick={() => notifySelect('hero')}
+        onClick={() => !previewOnly && notifySelect('hero')}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
+          if (!previewOnly && (e.key === 'Enter' || e.key === ' ')) {
             e.preventDefault();
             notifySelect('hero');
           }
         }}
         style={{
           position: 'relative',
-          padding: sectionPadding,
+          padding: isCompactHero ? '1.4rem 1.5rem' : sectionPadding,
           borderRadius: cardRadius,
-          marginBottom: '1.25rem',
-          cursor: 'pointer',
-          background:
-            theme === 'dark'
-              ? 'linear-gradient(135deg, #1b241d 0%, #141916 100%)'
-              : 'linear-gradient(135deg, #eef3ea 0%, #f8f9f5 100%)',
-          outline:
-            selectedId === 'hero'
+          marginBottom: appearance.density === 'compact' ? '0.85rem' : '1.25rem',
+          cursor: previewOnly ? 'default' : 'pointer',
+          background: heroBg,
+          outline: previewOnly
+            ? 'none'
+            : selectedId === 'hero'
               ? '2.5px solid #2e7d32'
               : xray
                 ? '1.5px dashed #1976d2'
-                : '1px solid rgba(0,0,0,0.08)',
-          transition: 'outline 140ms ease',
+                : '1px solid rgba(128,128,128,0.16)',
+          transition: 'all 180ms ease',
         }}
       >
-        <div
-          style={{
-            position: 'absolute',
-            top: 10,
-            insetInlineStart: 12,
-            background: selectedId === 'hero' ? '#2e7d32' : 'rgba(20,24,21,0.75)',
-            color: '#fff',
-            fontSize: '0.72rem',
-            fontWeight: 700,
-            padding: '2px 10px',
-            borderRadius: 999,
-          }}
-        >
-          بنر اصلی (Hero)
-        </div>
+        {!previewOnly ? (
+          <div
+            style={{
+              position: 'absolute',
+              top: 10,
+              insetInlineStart: 12,
+              background: selectedId === 'hero' ? '#2e7d32' : 'rgba(20,24,21,0.75)',
+              color: '#fff',
+              fontSize: '0.72rem',
+              fontWeight: 700,
+              padding: '2px 10px',
+              borderRadius: 999,
+            }}
+          >
+            بنر اصلی (Hero)
+          </div>
+        ) : null}
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: hero.image ? 'minmax(0, 1.2fr) minmax(0, 0.8fr)' : '1fr',
+            gridTemplateColumns:
+              hero.image && !isCompactHero ? 'minmax(0, 1.2fr) minmax(0, 0.8fr)' : '1fr',
             gap: '1.5rem',
             alignItems: 'center',
-            marginTop: '1rem',
+            marginTop: previewOnly ? 0 : '1rem',
           }}
         >
           <div>
@@ -286,9 +315,9 @@ export function VisualPreviewCanvas({
               <span
                 style={{
                   padding: '0.55rem 1.2rem',
-                  borderRadius: 10,
-                  background: '#405833',
-                  color: '#fff',
+                  borderRadius: appearance.corners === 'soft' ? 6 : 12,
+                  background: primaryColor,
+                  color: theme === 'dark' ? '#0e1410' : '#fff',
                   fontWeight: 600,
                   fontSize: '0.9rem',
                 }}
@@ -335,6 +364,11 @@ export function VisualPreviewCanvas({
         const isDarkBg = bgKey === 'dark';
         const textAlign = block.style?.textAlign ?? 'start';
         const limit = block.limit ?? 4;
+        const hiddenForDevice =
+          (viewport === 'mobile' && block.visibility?.mobile === false) ||
+          (viewport !== 'mobile' && block.visibility?.desktop === false);
+        if (previewOnly && (!block.enabled || hiddenForDevice)) return null;
+        const effectiveCardStyle = block.style?.cardStyle ?? appearance.cards ?? 'classic';
         const sliceProducts = applyProductBlockRule(products, block.productRule).slice(
           0,
           Math.min(limit, 8),
@@ -346,9 +380,9 @@ export function VisualPreviewCanvas({
             data-vb-id={block.id}
             role="button"
             tabIndex={0}
-            onClick={() => notifySelect(block.id)}
+            onClick={() => !previewOnly && notifySelect(block.id)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
+              if (!previewOnly && (e.key === 'Enter' || e.key === ' ')) {
                 e.preventDefault();
                 notifySelect(block.id);
               }
@@ -356,132 +390,180 @@ export function VisualPreviewCanvas({
             style={{
               position: 'relative',
               padding: `${paddingY} 1.25rem`,
-              marginBottom: '1rem',
-              borderRadius: '16px',
-              cursor: 'pointer',
-              opacity: block.enabled ? 1 : 0.45,
-              background: isDarkBg ? BG_MAP.dark : BG_MAP[bgKey],
+              marginBottom: appearance.density === 'compact' ? '0.65rem' : '1.1rem',
+              borderRadius: cardRadius,
+              cursor: previewOnly ? 'default' : 'pointer',
+              opacity: !block.enabled || hiddenForDevice ? 0.42 : 1,
+              background: blockBgMap[bgKey],
               color: isDarkBg ? '#f5f7f4' : 'inherit',
               textAlign,
-              outline: isSelected
-                ? '2.5px solid #2e7d32'
-                : xray
-                  ? '1.5px dashed #1976d2'
-                  : '1px solid rgba(128,128,128,0.18)',
-              transition: 'outline 140ms ease, opacity 140ms ease',
+              outline: previewOnly
+                ? 'none'
+                : isSelected
+                  ? '2.5px solid #2e7d32'
+                  : hiddenForDevice
+                    ? '1.5px dashed #ed6c02'
+                    : xray
+                      ? '1.5px dashed #1976d2'
+                      : '1px solid rgba(128,128,128,0.18)',
+              transition: 'all 180ms ease',
             }}
           >
             {/* Floating section toolbar */}
-            <div
-              role="toolbar"
-              aria-label="عملیات بخش"
-              onClick={(e) => e.stopPropagation()}
-              onKeyDown={(e) => e.stopPropagation()}
-              style={{
-                position: 'absolute',
-                top: 8,
-                insetInlineEnd: 10,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 4,
-                background: isSelected ? '#2e7d32' : 'rgba(20,24,21,0.82)',
-                color: '#fff',
-                padding: '3px 8px',
-                borderRadius: 999,
-                fontSize: '0.72rem',
-                zIndex: 4,
-              }}
-            >
-              <span style={{ fontWeight: 700, paddingInline: 4 }}>
-                {BLOCK_LABELS[block.kind] ?? block.kind}
-                {!block.enabled ? ' (مخفی)' : ''}
-              </span>
-              <button
-                type="button"
-                aria-label="بالا"
-                disabled={index === 0}
-                onClick={() => notifyAction(block.id, 'up')}
+            {!previewOnly ? (
+              <div
+                role="toolbar"
+                aria-label="عملیات بخش"
+                onClick={(e) => e.stopPropagation()}
+                onKeyDown={(e) => e.stopPropagation()}
                 style={{
-                  background: 'transparent',
-                  border: 0,
+                  position: 'absolute',
+                  top: 8,
+                  insetInlineEnd: 10,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  background: isSelected ? '#2e7d32' : 'rgba(20,24,21,0.82)',
                   color: '#fff',
-                  cursor: 'pointer',
-                  padding: 2,
+                  padding: '3px 8px',
+                  borderRadius: 999,
+                  fontSize: '0.72rem',
+                  zIndex: 4,
                 }}
               >
-                <ArrowUp size={13} />
-              </button>
-              <button
-                type="button"
-                aria-label="پایین"
-                disabled={index === blocks.length - 1}
-                onClick={() => notifyAction(block.id, 'down')}
-                style={{
-                  background: 'transparent',
-                  border: 0,
-                  color: '#fff',
-                  cursor: 'pointer',
-                  padding: 2,
-                }}
-              >
-                <ArrowDown size={13} />
-              </button>
-              <button
-                type="button"
-                aria-label="کپی"
-                onClick={() => notifyAction(block.id, 'duplicate')}
-                style={{
-                  background: 'transparent',
-                  border: 0,
-                  color: '#fff',
-                  cursor: 'pointer',
-                  padding: 2,
-                }}
-              >
-                <Copy size={13} />
-              </button>
-              <button
-                type="button"
-                aria-label="نمایش/مخفی"
-                onClick={() => notifyAction(block.id, 'toggle')}
-                style={{
-                  background: 'transparent',
-                  border: 0,
-                  color: '#fff',
-                  cursor: 'pointer',
-                  padding: 2,
-                }}
-              >
-                {block.enabled ? <Eye size={13} /> : <EyeOff size={13} />}
-              </button>
-              <button
-                type="button"
-                aria-label="حذف"
-                onClick={() => notifyAction(block.id, 'delete')}
-                style={{
-                  background: 'transparent',
-                  border: 0,
-                  color: '#ffcdd2',
-                  cursor: 'pointer',
-                  padding: 2,
-                }}
-              >
-                <Trash2 size={13} />
-              </button>
-            </div>
+                <span style={{ fontWeight: 700, paddingInline: 4 }}>
+                  {BLOCK_LABELS[block.kind] ?? block.kind}
+                  {!block.enabled
+                    ? ' (غیرفعال)'
+                    : hiddenForDevice
+                      ? viewport === 'mobile'
+                        ? ' (مخفی در موبایل)'
+                        : ' (مخفی در دسکتاپ)'
+                      : ''}
+                </span>
+                <button
+                  type="button"
+                  aria-label="بالا"
+                  disabled={index === 0}
+                  onClick={() => notifyAction(block.id, 'up')}
+                  style={{
+                    background: 'transparent',
+                    border: 0,
+                    color: '#fff',
+                    cursor: 'pointer',
+                    padding: 2,
+                  }}
+                >
+                  <ArrowUp size={13} />
+                </button>
+                <button
+                  type="button"
+                  aria-label="پایین"
+                  disabled={index === blocks.length - 1}
+                  onClick={() => notifyAction(block.id, 'down')}
+                  style={{
+                    background: 'transparent',
+                    border: 0,
+                    color: '#fff',
+                    cursor: 'pointer',
+                    padding: 2,
+                  }}
+                >
+                  <ArrowDown size={13} />
+                </button>
+                <button
+                  type="button"
+                  aria-label="کپی"
+                  onClick={() => notifyAction(block.id, 'duplicate')}
+                  style={{
+                    background: 'transparent',
+                    border: 0,
+                    color: '#fff',
+                    cursor: 'pointer',
+                    padding: 2,
+                  }}
+                >
+                  <Copy size={13} />
+                </button>
+                <button
+                  type="button"
+                  aria-label="نمایش/مخفی"
+                  onClick={() => notifyAction(block.id, 'toggle')}
+                  style={{
+                    background: 'transparent',
+                    border: 0,
+                    color: '#fff',
+                    cursor: 'pointer',
+                    padding: 2,
+                  }}
+                >
+                  {block.enabled ? <Eye size={13} /> : <EyeOff size={13} />}
+                </button>
+                <button
+                  type="button"
+                  aria-label="حذف"
+                  onClick={() => notifyAction(block.id, 'delete')}
+                  style={{
+                    background: 'transparent',
+                    border: 0,
+                    color: '#ffcdd2',
+                    cursor: 'pointer',
+                    padding: 2,
+                  }}
+                >
+                  <Trash2 size={13} />
+                </button>
+              </div>
+            ) : null}
 
             {/* Section heading */}
-            <div style={{ marginTop: '1.25rem', marginBottom: '1rem' }}>
-              {block.eyebrow ? (
-                <div style={{ fontSize: '0.78rem', fontWeight: 700, opacity: 0.72 }}>
-                  {block.eyebrow}
-                </div>
-              ) : null}
-              <h2 style={{ fontSize: '1.2rem', margin: '0.25rem 0 0.35rem' }}>
-                {block.title || BLOCK_LABELS[block.kind]}
-              </h2>
-              {block.description ? (
-                <p style={{ margin: 0, fontSize: '0.88rem', opacity: 0.78 }}>{block.description}</p>
+            <div
+              style={{
+                marginTop: previewOnly ? 0 : '1.25rem',
+                marginBottom: '1rem',
+                display: 'flex',
+                flexDirection: textAlign === 'center' ? 'column' : 'row',
+                justifyContent: textAlign === 'center' ? 'center' : 'space-between',
+                alignItems: textAlign === 'center' ? 'center' : 'flex-end',
+                gap: '0.75rem',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div>
+                {block.eyebrow ? (
+                  <div style={{ fontSize: '0.78rem', fontWeight: 700, opacity: 0.72 }}>
+                    {block.eyebrow}
+                  </div>
+                ) : null}
+                <h2 style={{ fontSize: '1.2rem', margin: '0.25rem 0 0.35rem' }}>
+                  {block.title || BLOCK_LABELS[block.kind]}
+                </h2>
+                {block.description ? (
+                  <p style={{ margin: 0, fontSize: '0.88rem', opacity: 0.78 }}>
+                    {block.description}
+                  </p>
+                ) : null}
+                {!previewOnly && (block.startsAt || block.endsAt) ? (
+                  <div style={{ fontSize: '0.72rem', opacity: 0.72, marginTop: 4 }}>
+                    زمان‌بندی: {block.startsAt ? formatJalaliTehran(block.startsAt) : 'از اکنون'} تا{' '}
+                    {block.endsAt ? formatJalaliTehran(block.endsAt) : 'بدون محدودیت'}
+                  </div>
+                ) : null}
+              </div>
+              {block.action ? (
+                <span
+                  style={{
+                    padding: '0.45rem 1rem',
+                    borderRadius: appearance.corners === 'soft' ? 6 : 999,
+                    background: primaryColor,
+                    color: theme === 'dark' ? '#0e1410' : '#ffffff',
+                    fontSize: '0.82rem',
+                    fontWeight: 600,
+                    flexShrink: 0,
+                  }}
+                >
+                  {block.action}
+                </span>
               ) : null}
             </div>
 
@@ -565,7 +647,7 @@ export function VisualPreviewCanvas({
               <div style={{ pointerEvents: 'none' }}>
                 <ProductGrid
                   items={sliceProducts}
-                  cardStyle={block.style?.cardStyle ?? 'classic'}
+                  cardStyle={effectiveCardStyle}
                   layout={block.style?.layout ?? 'grid'}
                 />
               </div>

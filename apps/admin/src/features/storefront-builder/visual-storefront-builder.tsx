@@ -48,6 +48,8 @@ import {
   GitCompareArrows,
   QrCode,
   Palette,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import {
   evaluateHomeBlocksQuality,
@@ -56,6 +58,13 @@ import {
   migrateHomeBlocks,
   portableHomeBlocksSchema,
 } from '@sayman/web-shared/lib/content/home-blocks-contract.ts';
+import {
+  designTemplateIds,
+  designTemplates,
+  type DesignTemplateId,
+  type SiteDesign,
+} from '@sayman/web-shared/lib/content/site-design.ts';
+import { palettePresets } from '@sayman/web-shared/lib/content/palette-presets.ts';
 import type {
   HomeBlock,
   HomeBlockProductRule,
@@ -63,6 +72,7 @@ import type {
   SiteAppearance,
   SiteContent,
 } from '@sayman/web-shared/lib/shared/types.ts';
+import type { SitePalette } from '@sayman/web-shared/lib/content/site-palette.ts';
 import { BLOCK_GROUPS, BLOCK_LABELS, createNewBlock, PAGE_PRESETS } from './builder-presets';
 import { RichBlockInspector } from './rich-block-inspector';
 import { computeBuilderDiff, SharePreviewPopover, VisualDiffDialog } from './builder-diff-and-qr';
@@ -70,6 +80,10 @@ import { computeBuilderDiff, SharePreviewPopover, VisualDiffDialog } from './bui
 type BuilderSnapshot = {
   hero: SiteContent['hero'];
   blocks: HomeBlock[];
+  announcement: string;
+  appearance: SiteAppearance;
+  palette?: SitePalette;
+  design?: SiteDesign;
 };
 
 const VIEWPORT_WIDTHS = {
@@ -90,6 +104,8 @@ export function VisualStorefrontBuilder({
   initialBlocks,
   initialAnnouncement = '',
   initialAppearance,
+  initialPalette,
+  initialDesign,
   onClose,
   onApply,
 }: {
@@ -99,22 +115,29 @@ export function VisualStorefrontBuilder({
   initialBlocks: HomeBlock[];
   initialAnnouncement?: string;
   initialAppearance?: SiteAppearance;
+  initialPalette?: SitePalette;
+  initialDesign?: SiteDesign;
   onClose: () => void;
   onApply: (next: {
     hero: SiteContent['hero'];
     homeBlocks: HomeBlock[];
     announcement?: string;
     appearance?: SiteAppearance;
+    palette?: SitePalette;
+    design?: SiteDesign;
   }) => void;
 }) {
   const [hero, setHero] = useState<SiteContent['hero']>(initialHero);
   const [blocks, setBlocks] = useState<HomeBlock[]>(() => migrateHomeBlocks(initialBlocks));
   const [announcement, setAnnouncement] = useState<string>(initialAnnouncement);
   const [appearance, setAppearance] = useState<SiteAppearance>(initialAppearance ?? {});
+  const [palette, setPalette] = useState<SitePalette | undefined>(initialPalette);
+  const [design, setDesign] = useState<SiteDesign | undefined>(initialDesign);
   const [selectedId, setSelectedId] = useState<string>('hero');
   const [inspectorTab, setInspectorTab] = useState<'content' | 'style'>('content');
   const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [fullscreenPreview, setFullscreenPreview] = useState(false);
   const [xray, setXray] = useState(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [addMenuAnchor, setAddMenuAnchor] = useState<HTMLElement | null>(null);
@@ -150,42 +173,102 @@ export function VisualStorefrontBuilder({
     setBlocks(migrateHomeBlocks(initialBlocks));
     setAnnouncement(initialAnnouncement);
     setAppearance(initialAppearance ?? {});
+    setPalette(initialPalette);
+    setDesign(initialDesign);
+    setFullscreenPreview(false);
     setSelectedId('hero');
     setHistory([]);
     setFuture([]);
-  }, [open, initialHero, initialBlocks, initialAnnouncement, initialAppearance]);
+  }, [
+    open,
+    initialHero,
+    initialBlocks,
+    initialAnnouncement,
+    initialAppearance,
+    initialPalette,
+    initialDesign,
+  ]);
+
+  const commitSnapshot = useCallback(
+    (patch: Partial<BuilderSnapshot>) => {
+      setHistory((prev) => [
+        ...prev.slice(-19),
+        { hero, blocks, announcement, appearance, palette, design },
+      ]);
+      setFuture([]);
+      if (patch.hero !== undefined) setHero(patch.hero);
+      if (patch.blocks !== undefined) setBlocks(patch.blocks);
+      if (patch.announcement !== undefined) setAnnouncement(patch.announcement);
+      if (patch.appearance !== undefined) setAppearance(patch.appearance);
+      if ('palette' in patch) setPalette(patch.palette);
+      if ('design' in patch) setDesign(patch.design);
+    },
+    [hero, blocks, announcement, appearance, palette, design],
+  );
 
   const commitChange = useCallback(
     (nextHero: SiteContent['hero'], nextBlocks: HomeBlock[]) => {
-      setHistory((prev) => [...prev.slice(-19), { hero, blocks }]);
-      setFuture([]);
-      setHero(nextHero);
-      setBlocks(nextBlocks);
+      commitSnapshot({ hero: nextHero, blocks: nextBlocks });
     },
-    [hero, blocks],
+    [commitSnapshot],
   );
+
+  const applyDesignTemplate = (templateId: DesignTemplateId) => {
+    const tpl = designTemplates[templateId];
+    const presetPalette = palettePresets.find((p) => p.id === tpl.palette)?.colors;
+    const nextDesign: SiteDesign = {
+      schemaVersion: 1,
+      template: templateId,
+      theme: design?.theme ?? 'system',
+    };
+    const nextAppearance: SiteAppearance = {
+      ...appearance,
+      ...tpl.appearance,
+    };
+    commitSnapshot({
+      design: nextDesign,
+      appearance: nextAppearance,
+      ...(presetPalette ? { palette: presetPalette } : {}),
+    });
+    if (templateId === 'technology') setTheme('dark');
+    else if (templateId === 'minimal') setTheme('light');
+  };
 
   const undo = useCallback(() => {
     setHistory((prev) => {
       if (prev.length === 0) return prev;
       const previous = prev[prev.length - 1];
-      setFuture((f) => [{ hero, blocks }, ...f.slice(0, 19)]);
+      setFuture((f) => [
+        { hero, blocks, announcement, appearance, palette, design },
+        ...f.slice(0, 19),
+      ]);
       setHero(previous.hero);
       setBlocks(previous.blocks);
+      setAnnouncement(previous.announcement);
+      setAppearance(previous.appearance);
+      setPalette(previous.palette);
+      setDesign(previous.design);
       return prev.slice(0, -1);
     });
-  }, [hero, blocks]);
+  }, [hero, blocks, announcement, appearance, palette, design]);
 
   const redo = useCallback(() => {
     setFuture((prev) => {
       if (prev.length === 0) return prev;
       const next = prev[0];
-      setHistory((h) => [...h.slice(-19), { hero, blocks }]);
+      setHistory((h) => [
+        ...h.slice(-19),
+        { hero, blocks, announcement, appearance, palette, design },
+      ]);
       setHero(next.hero);
       setBlocks(next.blocks);
+      setAnnouncement(next.announcement);
+      setAppearance(next.appearance);
+      setPalette(next.palette);
+      setDesign(next.design);
       return prev.slice(1);
     });
-  }, [hero, blocks]);
+  }, [hero, blocks, announcement, appearance, palette, design]);
 
   useEffect(() => {
     if (!open) return;
@@ -213,13 +296,27 @@ export function VisualStorefrontBuilder({
         blocks,
         announcement,
         appearance,
+        palette,
         selectedId,
         theme,
+        viewport,
+        previewOnly: fullscreenPreview,
         xray,
       },
       STOREFRONT_ORIGIN,
     );
-  }, [hero, blocks, announcement, appearance, selectedId, theme, xray]);
+  }, [
+    hero,
+    blocks,
+    announcement,
+    appearance,
+    palette,
+    selectedId,
+    theme,
+    viewport,
+    fullscreenPreview,
+    xray,
+  ]);
 
   useEffect(() => {
     if (!open) return;
@@ -553,6 +650,22 @@ export function VisualStorefrontBuilder({
                 <Scan size={17} />
               </IconButton>
             </Tooltip>
+            <Tooltip
+              title={
+                fullscreenPreview
+                  ? 'بازگشت به حالت ویرایش ۳ ستونه'
+                  : 'پیش‌نمایش تمام‌صفحه بدون پنل‌های کناری'
+              }
+            >
+              <Button
+                size="small"
+                variant={fullscreenPreview ? 'contained' : 'outlined'}
+                startIcon={fullscreenPreview ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+                onClick={() => setFullscreenPreview((v) => !v)}
+              >
+                {fullscreenPreview ? 'خروج از تمام‌صفحه' : 'تمام‌صفحه'}
+              </Button>
+            </Tooltip>
             <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
             <Tooltip title="بازگشت (Ctrl+Z)">
               <span>
@@ -593,7 +706,7 @@ export function VisualStorefrontBuilder({
               variant="contained"
               startIcon={<Check size={15} />}
               onClick={() => {
-                onApply({ hero, homeBlocks: blocks, announcement, appearance });
+                onApply({ hero, homeBlocks: blocks, announcement, appearance, palette, design });
                 onClose();
               }}
             >
@@ -620,13 +733,16 @@ export function VisualStorefrontBuilder({
           sx={{
             flex: 1,
             display: 'grid',
-            gridTemplateColumns: { xs: '1fr', lg: '300px minmax(0, 1fr) 340px' },
+            gridTemplateColumns: fullscreenPreview
+              ? '1fr'
+              : { xs: '1fr', lg: '300px minmax(0, 1fr) 340px' },
             overflow: 'hidden',
           }}
         >
           {/* Right Panel (RTL first column): Section Tree */}
           <Box
             sx={{
+              display: fullscreenPreview ? 'none' : 'block',
               borderInlineEnd: '1px solid',
               borderColor: 'divider',
               bgcolor: 'background.paper',
@@ -914,6 +1030,7 @@ export function VisualStorefrontBuilder({
           {/* Left Panel (RTL last column): Inspector */}
           <Box
             sx={{
+              display: fullscreenPreview ? 'none' : 'block',
               borderInlineStart: '1px solid',
               borderColor: 'divider',
               bgcolor: 'background.paper',
@@ -924,27 +1041,155 @@ export function VisualStorefrontBuilder({
             {selectedId === 'global' ? (
               <Stack spacing={1.5}>
                 <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-                  ظاهر کلی و نوار اعلان فروشگاه
+                  ظاهر کلی، تم و نوار اعلان فروشگاه
                 </Typography>
+                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
+                  قالب طراحی آماده (تغییر فوری رنگ و چیدمان)
+                </Typography>
+                <Box
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                    gap: 0.75,
+                  }}
+                >
+                  {designTemplateIds.map((tplId) => {
+                    const tpl = designTemplates[tplId];
+                    const active = design?.template === tplId;
+                    const swatch = palettePresets.find((p) => p.id === tpl.palette)?.colors;
+                    return (
+                      <Box
+                        key={tplId}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => applyDesignTemplate(tplId)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            applyDesignTemplate(tplId);
+                          }
+                        }}
+                        sx={{
+                          p: 0.85,
+                          borderRadius: 1.5,
+                          cursor: 'pointer',
+                          border: '1.5px solid',
+                          borderColor: active ? 'primary.main' : 'divider',
+                          bgcolor: active ? 'action.selected' : 'transparent',
+                        }}
+                      >
+                        <Stack
+                          direction="row"
+                          spacing={0.5}
+                          sx={{ alignItems: 'center', mb: 0.35 }}
+                        >
+                          <Box
+                            sx={{
+                              width: 12,
+                              height: 12,
+                              borderRadius: '50%',
+                              bgcolor: swatch?.primaryLight ?? '#405833',
+                            }}
+                          />
+                          <Box
+                            sx={{
+                              width: 12,
+                              height: 12,
+                              borderRadius: '50%',
+                              bgcolor: swatch?.heroLight ?? '#dce7d4',
+                              border: '1px solid rgba(128,128,128,0.3)',
+                            }}
+                          />
+                          <Typography variant="caption" sx={{ fontWeight: 700 }} noWrap>
+                            {tpl.label}
+                          </Typography>
+                        </Stack>
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          sx={{ fontSize: '0.68rem', display: 'block', lineHeight: 1.3 }}
+                        >
+                          {tpl.description}
+                        </Typography>
+                      </Box>
+                    );
+                  })}
+                </Box>
+
+                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
+                  پالت رنگی فروشگاه (تغییر آنی رنگ‌ها)
+                </Typography>
+                <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 0.75 }}>
+                  {palettePresets.map((preset) => {
+                    const isSelectedPalette = palette?.primaryLight === preset.colors.primaryLight;
+                    return (
+                      <Tooltip key={preset.id} title={`${preset.label} — ${preset.description}`}>
+                        <Chip
+                          size="small"
+                          clickable
+                          variant={isSelectedPalette ? 'filled' : 'outlined'}
+                          color={isSelectedPalette ? 'primary' : 'default'}
+                          label={preset.label}
+                          icon={
+                            <Box
+                              component="span"
+                              sx={{
+                                width: 10,
+                                height: 10,
+                                borderRadius: '50%',
+                                bgcolor: preset.colors.primaryLight,
+                                display: 'inline-block',
+                                ml: 0.5,
+                              }}
+                            />
+                          }
+                          onClick={() => commitSnapshot({ palette: preset.colors })}
+                        />
+                      </Tooltip>
+                    );
+                  })}
+                </Stack>
+
+                <Divider />
                 <TextField
                   size="small"
                   label="متن نوار اعلان بالای سایت"
                   multiline
                   minRows={2}
                   value={announcement}
-                  onChange={(e) => setAnnouncement(e.target.value)}
+                  onChange={(e) => commitSnapshot({ announcement: e.target.value })}
                   helperText="روی نوار اعلان در پیش‌نمایش هم می‌توانید مستقیم کلیک و ویرایش کنید."
                 />
+                <FormControl size="small" fullWidth>
+                  <InputLabel>چیدمان بنر اصلی (Hero)</InputLabel>
+                  <Select
+                    label="چیدمان بنر اصلی (Hero)"
+                    value={appearance.heroLayout ?? 'split'}
+                    onChange={(e) =>
+                      commitSnapshot({
+                        appearance: {
+                          ...appearance,
+                          heroLayout: e.target.value as SiteAppearance['heroLayout'],
+                        },
+                      })
+                    }
+                  >
+                    <MenuItem value="split">دو ستونه (متن + تصویر)</MenuItem>
+                    <MenuItem value="compact">فشرده (تمام‌عرض)</MenuItem>
+                  </Select>
+                </FormControl>
                 <FormControl size="small" fullWidth>
                   <InputLabel>سبک کارت محصول پیش‌فرض</InputLabel>
                   <Select
                     label="سبک کارت محصول پیش‌فرض"
                     value={appearance.cards ?? 'classic'}
                     onChange={(e) =>
-                      setAppearance((prev) => ({
-                        ...prev,
-                        cards: e.target.value as SiteAppearance['cards'],
-                      }))
+                      commitSnapshot({
+                        appearance: {
+                          ...appearance,
+                          cards: e.target.value as SiteAppearance['cards'],
+                        },
+                      })
                     }
                   >
                     <MenuItem value="classic">کلاسیک</MenuItem>
@@ -960,10 +1205,12 @@ export function VisualStorefrontBuilder({
                     label="گردی گوشه‌ها"
                     value={appearance.corners ?? 'rounded'}
                     onChange={(e) =>
-                      setAppearance((prev) => ({
-                        ...prev,
-                        corners: e.target.value as SiteAppearance['corners'],
-                      }))
+                      commitSnapshot({
+                        appearance: {
+                          ...appearance,
+                          corners: e.target.value as SiteAppearance['corners'],
+                        },
+                      })
                     }
                   >
                     <MenuItem value="rounded">گرد (مدرن)</MenuItem>
@@ -976,10 +1223,12 @@ export function VisualStorefrontBuilder({
                     label="تراکم چیدمان"
                     value={appearance.density ?? 'comfortable'}
                     onChange={(e) =>
-                      setAppearance((prev) => ({
-                        ...prev,
-                        density: e.target.value as SiteAppearance['density'],
-                      }))
+                      commitSnapshot({
+                        appearance: {
+                          ...appearance,
+                          density: e.target.value as SiteAppearance['density'],
+                        },
+                      })
                     }
                   >
                     <MenuItem value="comfortable">راحت و باز</MenuItem>
@@ -1443,7 +1692,7 @@ export function VisualStorefrontBuilder({
         onClose={() => setDiffOpen(false)}
         onConfirmApply={() => {
           setDiffOpen(false);
-          onApply({ hero, homeBlocks: blocks, announcement, appearance });
+          onApply({ hero, homeBlocks: blocks, announcement, appearance, palette, design });
           onClose();
         }}
       />
