@@ -220,6 +220,7 @@ export function VisualPreviewCanvas({
           }}
         >
           <span
+            key={announcement}
             role="textbox"
             tabIndex={0}
             aria-label="ویرایش نوار اعلان"
@@ -302,6 +303,7 @@ export function VisualPreviewCanvas({
               </div>
             ) : null}
             <h1
+              key={hero.title}
               contentEditable
               suppressContentEditableWarning
               onFocus={() => notifySelect('hero')}

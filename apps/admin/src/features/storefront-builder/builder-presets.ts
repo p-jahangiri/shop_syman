@@ -179,7 +179,13 @@ export type PagePreset = {
   label: string;
   description: string;
   seasonal?: boolean;
-  heroPatch?: Partial<SiteContent['hero']>;
+  heroPatch: Partial<SiteContent['hero']>;
+  announcement: string;
+  paletteId:
+    'sayman' | 'linen' | 'midnight' | 'autumn' | 'iris' | 'coastline' | 'copper' | 'spring';
+  designTemplate:
+    'signature' | 'minimal' | 'technology' | 'warm' | 'editorial' | 'marketplace' | 'luxury';
+  theme: 'light' | 'dark';
   build: () => HomeBlock[];
 };
 
@@ -188,6 +194,17 @@ export const PAGE_PRESETS: PagePreset[] = [
     id: 'modern-tech',
     label: 'فروشگاه موبایل مدرن',
     description: 'اسلایدر، نوار اعتماد، دسته‌بندی، کارت‌های مشخصات فنی و بنتو',
+    announcement: 'ارسال سریع و گارانتی اصالت کالا برای تمام گوشی‌ها و لپ‌تاپ‌های روز دنیا',
+    paletteId: 'coastline',
+    designTemplate: 'marketplace',
+    theme: 'light',
+    heroPatch: {
+      eyebrow: 'فروشگاه تخصصی کالای دیجیتال سایمان',
+      title: 'تکنولوژی امروز، با انتخاب دقیق و گارانتی معتبر',
+      description: 'مقایسهٔ هوشمند مشخصات فنی گوشی، لپ‌تاپ و گجت‌های روز همراه با ارسال سریع.',
+      action: 'مشاهده کاتالوگ',
+      secondary: 'خرید چکی',
+    },
     build: () => [
       createNewBlock('hero_slider'),
       createNewBlock('trust_badges'),
@@ -209,6 +226,17 @@ export const PAGE_PRESETS: PagePreset[] = [
     id: 'campaign-flash',
     label: 'ویترین کمپین و فروش ویژه',
     description: 'تمرکز روی شمارش معکوس فروش ویژه، تخفیف‌های شاخص و بنرهای کمپین',
+    announcement: 'فروش ویژهٔ محدود این هفته آغاز شد — تا ۲۵٪ تخفیف روی کالاهای منتخب',
+    paletteId: 'autumn',
+    designTemplate: 'warm',
+    theme: 'light',
+    heroPatch: {
+      eyebrow: 'کمپین فروش ویژهٔ سایمان',
+      title: 'پیشنهادهای شگفت‌انگیز امروز را از دست ندهید',
+      description: 'تخفیف‌های واقعی با موجودی محدود و ارسال فوری به سراسر کشور.',
+      action: 'مشاهده تخفیف‌ها',
+      secondary: 'شرایط خرید چکی',
+    },
     build: () => [
       {
         ...createNewBlock('flash_sale'),
@@ -236,6 +264,17 @@ export const PAGE_PRESETS: PagePreset[] = [
     id: 'luxury-minimal',
     label: 'مینیمال و لوکس',
     description: 'چیدمان خلوت، کارت‌های مینیمال و معرفی دوتکه محصول شاخص',
+    announcement: 'انتخاب‌های برگزیدهٔ سایمان — مشاورهٔ تخصصی پیش از خرید',
+    paletteId: 'copper',
+    designTemplate: 'luxury',
+    theme: 'light',
+    heroPatch: {
+      eyebrow: 'کلکسیون برگزیده',
+      title: 'سادگی، اصالت و کیفیت در یک نگاه',
+      description: 'منتخب بهترین پرچمداران و لوازم جانبی پریمیوم با بسته‌بندی و خدمات ویژه.',
+      action: 'کشف کلکسیون',
+      secondary: 'راهنمای خرید',
+    },
     build: () => [
       createNewBlock('categories'),
       createNewBlock('split_feature'),
@@ -255,6 +294,10 @@ export const PAGE_PRESETS: PagePreset[] = [
     label: 'کیت مناسبتی شب یلدا',
     description: 'کمپین بلندترین شب سال با شمارش معکوس، تخفیف‌دارها و خرید چکی',
     seasonal: true,
+    announcement: '🍉 جشنوارهٔ شب یلدای سایمان — تخفیف‌های ویژه تا پایان امشب',
+    paletteId: 'autumn',
+    designTemplate: 'warm',
+    theme: 'light',
     heroPatch: {
       eyebrow: 'جشنوارهٔ شب یلدا سایمان',
       title: 'تخفیف‌های یلدایی موبایل و لوازم جانبی',
@@ -285,6 +328,10 @@ export const PAGE_PRESETS: PagePreset[] = [
     label: 'کیت مناسبتی عید نوروز',
     description: 'ویترین بهاری عیدانه با جدیدترین محصولات و ارسال سریع سراسر ایران',
     seasonal: true,
+    announcement: '🌸 نوروز مبارک! جشنوارهٔ بهاری سایمان با ارسال سریع و هدایای ویژه',
+    paletteId: 'spring',
+    designTemplate: 'signature',
+    theme: 'light',
     heroPatch: {
       eyebrow: 'جشنوارهٔ بهاری نوروز سایمان',
       title: 'سال نو با گوشی و گجت نو',
@@ -311,6 +358,10 @@ export const PAGE_PRESETS: PagePreset[] = [
     label: 'کیت مناسبتی بلک‌فرایدی (حراج بزرگ)',
     description: 'حداکثر تمرکز روی تخفیف‌های داغ، تایمر شمارش معکوس و پس‌زمینهٔ تیرهٔ شاخص',
     seasonal: true,
+    announcement: '⚡ BLACK FRIDAY — بزرگ‌ترین حراج سال سایمان با تخفیف‌های لحظه‌ای',
+    paletteId: 'midnight',
+    designTemplate: 'technology',
+    theme: 'dark',
     heroPatch: {
       eyebrow: 'حراج بزرگ بلک‌فرایدی',
       title: 'بزرگ‌ترین تخفیف‌های سال سایمان',

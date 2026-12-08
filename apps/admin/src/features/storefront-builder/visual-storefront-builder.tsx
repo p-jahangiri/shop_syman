@@ -168,18 +168,21 @@ export function VisualStorefrontBuilder({
     setPreviewKey((k) => k + 1);
   };
 
+  const wasOpenRef = useRef(false);
   useEffect(() => {
-    if (!open) return;
-    setHero(initialHero);
-    setBlocks(migrateHomeBlocks(initialBlocks));
-    setAnnouncement(initialAnnouncement);
-    setAppearance(initialAppearance ?? {});
-    setPalette(initialPalette);
-    setDesign(initialDesign);
-    setFullscreenPreview(false);
-    setSelectedId('hero');
-    setHistory([]);
-    setFuture([]);
+    if (open && !wasOpenRef.current) {
+      setHero(initialHero);
+      setBlocks(migrateHomeBlocks(initialBlocks));
+      setAnnouncement(initialAnnouncement);
+      setAppearance(initialAppearance ?? {});
+      setPalette(initialPalette);
+      setDesign(initialDesign);
+      setFullscreenPreview(false);
+      setSelectedId('hero');
+      setHistory([]);
+      setFuture([]);
+    }
+    wasOpenRef.current = open;
   }, [
     open,
     initialHero,
@@ -551,8 +554,25 @@ export function VisualStorefrontBuilder({
                 <MenuItem
                   key={preset.id}
                   onClick={() => {
-                    const nextHero = preset.heroPatch ? { ...hero, ...preset.heroPatch } : hero;
-                    commitChange(nextHero, preset.build());
+                    const tpl = designTemplates[preset.designTemplate];
+                    const presetPalette = palettePresets.find(
+                      (p) => p.id === preset.paletteId,
+                    )?.colors;
+                    const nextHero = { ...hero, ...preset.heroPatch };
+                    const nextDesign: SiteDesign = {
+                      schemaVersion: 1,
+                      template: preset.designTemplate,
+                      theme: preset.theme,
+                    };
+                    commitSnapshot({
+                      hero: nextHero,
+                      blocks: preset.build(),
+                      announcement: preset.announcement,
+                      design: nextDesign,
+                      appearance: resolveAppearance(tpl.appearance),
+                      ...(presetPalette ? { palette: structuredClone(presetPalette) } : {}),
+                    });
+                    setTheme(preset.theme);
                     setSelectedId('hero');
                     setPresetMenuAnchor(null);
                   }}
