@@ -1198,6 +1198,7 @@ export function createAdminServer({
   root = fileURLToPath(new URL('./dist/', import.meta.url)),
   apiUrl = process.env.ADMIN_API_URL,
   publicUrl = process.env.ADMIN_PUBLIC_URL,
+  storefrontPreviewUrl = process.env.ADMIN_STOREFRONT_PREVIEW_URL,
 } = {}) {
   let activePublicImages = 0,
     activeUploads = 0,
@@ -1220,6 +1221,30 @@ export function createAdminServer({
   )
     throw new Error('ADMIN_PUBLIC_URL must be HTTPS or the explicit loopback development origin.');
   const secureCookies = publicOrigin.protocol === 'https:';
+  // Visual storefront builder iframe. Development substitute: loopback storefront origins are
+  // allowed only outside production; production must configure an explicit HTTPS origin.
+  const previewFrameSources = [];
+  if (storefrontPreviewUrl) {
+    const previewOrigin = new URL(storefrontPreviewUrl);
+    if (
+      previewOrigin.username ||
+      previewOrigin.password ||
+      !(
+        previewOrigin.protocol === 'https:' ||
+        (previewOrigin.protocol === 'http:' &&
+          ['127.0.0.1', 'localhost', '[::1]'].includes(previewOrigin.hostname))
+      )
+    )
+      throw new Error(
+        'ADMIN_STOREFRONT_PREVIEW_URL must be HTTPS or a loopback development origin.',
+      );
+    previewFrameSources.push(previewOrigin.origin);
+  } else if (process.env.NODE_ENV !== 'production') {
+    previewFrameSources.push('http://127.0.0.1:3000', 'http://localhost:3000');
+  }
+  const frameSrc = previewFrameSources.length
+    ? `frame-src ${previewFrameSources.join(' ')}`
+    : "frame-src 'none'";
   const upstream = apiUrl ? new URL(apiUrl) : null;
   if (upstream && !['http:', 'https:'].includes(upstream.protocol))
     throw new Error('ADMIN_API_URL must use HTTP or HTTPS.');
@@ -2539,7 +2564,7 @@ export function createAdminServer({
         }
         response.setHeader(
           'Content-Security-Policy',
-          `default-src 'self'; script-src 'self'; style-src 'self' 'nonce-${styleNonce}'; style-src-attr 'unsafe-inline'; img-src 'self' data: https: blob:; media-src 'self' https:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'`,
+          `default-src 'self'; script-src 'self'; style-src 'self' 'nonce-${styleNonce}'; style-src-attr 'unsafe-inline'; img-src 'self' data: https: blob:; media-src 'self' https:; font-src 'self'; connect-src 'self'; ${frameSrc}; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'`,
         );
         response.setHeader('Content-Type', types[extension] ?? 'application/octet-stream');
         if (incoming.pathname.startsWith('/assets/'))

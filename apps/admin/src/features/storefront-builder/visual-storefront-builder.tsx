@@ -3,6 +3,7 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
+import CircularProgress from '@mui/material/CircularProgress';
 import Dialog from '@mui/material/Dialog';
 import Divider from '@mui/material/Divider';
 import FormControl from '@mui/material/FormControl';
@@ -25,6 +26,7 @@ import {
   Check,
   Copy,
   Download,
+  ExternalLink,
   Eye,
   EyeOff,
   GripVertical,
@@ -33,6 +35,7 @@ import {
   Moon,
   Plus,
   Redo2,
+  RefreshCw,
   Scan,
   Smartphone,
   Sparkles,
@@ -107,6 +110,20 @@ export function VisualStorefrontBuilder({
   const [history, setHistory] = useState<BuilderSnapshot[]>([]);
   const [future, setFuture] = useState<BuilderSnapshot[]>([]);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const [previewStatus, setPreviewStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [previewKey, setPreviewKey] = useState(0);
+  const previewUrl = `${STOREFRONT_ORIGIN}/${locale}/visual-preview`;
+
+  useEffect(() => {
+    if (!open || previewStatus !== 'loading') return;
+    const timer = window.setTimeout(() => setPreviewStatus('error'), 10000);
+    return () => window.clearTimeout(timer);
+  }, [open, previewStatus, previewKey]);
+
+  const reloadPreview = () => {
+    setPreviewStatus('loading');
+    setPreviewKey((k) => k + 1);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -248,6 +265,7 @@ export function VisualStorefrontBuilder({
         | null;
       if (!data || typeof data !== 'object') return;
       if (data.type === 'sayman:vb:ready') {
+        setPreviewStatus('ready');
         syncIframe();
         return;
       }
@@ -520,7 +538,7 @@ export function VisualStorefrontBuilder({
           sx={{
             flex: 1,
             display: 'grid',
-            gridTemplateColumns: { xs: '1fr', lg: '270px minmax(0, 1fr) 330px' },
+            gridTemplateColumns: { xs: '1fr', lg: '300px minmax(0, 1fr) 340px' },
             overflow: 'hidden',
           }}
         >
@@ -621,22 +639,41 @@ export function VisualStorefrontBuilder({
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     gap: 0.5,
+                    '& .vb-row-actions': {
+                      opacity: selectedId === block.id ? 1 : 0,
+                      transition: 'opacity 120ms ease',
+                    },
+                    '&:hover .vb-row-actions, &:focus-within .vb-row-actions': { opacity: 1 },
                   }}
                 >
-                  <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', minWidth: 0 }}>
+                  <Stack
+                    direction="row"
+                    spacing={0.5}
+                    sx={{ alignItems: 'center', minWidth: 0, flex: 1 }}
+                  >
                     <GripVertical size={14} style={{ flexShrink: 0, opacity: 0.6 }} />
                     <Box sx={{ minWidth: 0 }}>
-                      <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>
-                        {block.title || BLOCK_LABELS[block.kind]}
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary" noWrap>
+                      <Tooltip title={block.title || BLOCK_LABELS[block.kind]} placement="left">
+                        <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>
+                          {block.title || BLOCK_LABELS[block.kind]}
+                        </Typography>
+                      </Tooltip>
+                      <Typography variant="caption" color="text.secondary" noWrap component="div">
                         {BLOCK_LABELS[block.kind]}
+                        {!block.enabled ? ' · مخفی' : ''}
                       </Typography>
                     </Box>
                   </Stack>
-                  <Stack direction="row" spacing={0.25} onClick={(e) => e.stopPropagation()}>
+                  <Stack
+                    className="vb-row-actions"
+                    direction="row"
+                    spacing={0}
+                    sx={{ flexShrink: 0 }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <IconButton
                       size="small"
+                      aria-label="بالا بردن"
                       disabled={index === 0}
                       onClick={() => moveBlock(index, -1)}
                     >
@@ -644,18 +681,28 @@ export function VisualStorefrontBuilder({
                     </IconButton>
                     <IconButton
                       size="small"
+                      aria-label="پایین بردن"
                       disabled={index === blocks.length - 1}
                       onClick={() => moveBlock(index, 1)}
                     >
                       <ArrowDown size={13} />
                     </IconButton>
-                    <IconButton size="small" onClick={() => toggleBlock(index)}>
+                    <IconButton
+                      size="small"
+                      aria-label={block.enabled ? 'مخفی کردن' : 'نمایش'}
+                      onClick={() => toggleBlock(index)}
+                    >
                       {block.enabled ? <Eye size={13} /> : <EyeOff size={13} />}
                     </IconButton>
-                    <IconButton size="small" onClick={() => duplicateBlock(index)}>
+                    <IconButton size="small" aria-label="کپی" onClick={() => duplicateBlock(index)}>
                       <Copy size={13} />
                     </IconButton>
-                    <IconButton size="small" color="error" onClick={() => deleteBlock(index)}>
+                    <IconButton
+                      size="small"
+                      color="error"
+                      aria-label="حذف"
+                      onClick={() => deleteBlock(index)}
+                    >
                       <Trash2 size={13} />
                     </IconButton>
                   </Stack>
@@ -672,14 +719,16 @@ export function VisualStorefrontBuilder({
               overflow: 'auto',
               display: 'flex',
               justifyContent: 'center',
-              alignItems: 'flex-start',
+              alignItems: 'stretch',
             }}
           >
             <Box
               sx={{
+                position: 'relative',
                 width: VIEWPORT_WIDTHS[viewport],
                 maxWidth: '100%',
-                height: 'calc(100vh - 96px)',
+                height: '100%',
+                minHeight: 420,
                 borderRadius: 2.5,
                 overflow: 'hidden',
                 boxShadow: 4,
@@ -690,12 +739,71 @@ export function VisualStorefrontBuilder({
               }}
             >
               <iframe
+                key={previewKey}
                 ref={iframeRef}
                 title="پیش‌نمایش زنده فروشگاه"
-                src={`${STOREFRONT_ORIGIN}/${locale}/visual-preview`}
+                src={previewUrl}
                 onLoad={syncIframe}
-                style={{ width: '100%', height: '100%', border: 0 }}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  border: 0,
+                  visibility: previewStatus === 'error' ? 'hidden' : 'visible',
+                }}
               />
+              {previewStatus !== 'ready' ? (
+                <Stack
+                  spacing={1.5}
+                  sx={{
+                    position: 'absolute',
+                    inset: 0,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    textAlign: 'center',
+                    p: 3,
+                    bgcolor: 'background.paper',
+                  }}
+                >
+                  {previewStatus === 'loading' ? (
+                    <>
+                      <CircularProgress size={28} />
+                      <Typography variant="body2">
+                        در حال اتصال به پیش‌نمایش زندهٔ فروشگاه…
+                      </Typography>
+                    </>
+                  ) : (
+                    <>
+                      <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+                        پیش‌نمایش فروشگاه بارگیری نشد
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 420 }}>
+                        مطمئن شوید فروشگاه روی «{STOREFRONT_ORIGIN}» در حال اجراست. تغییرات شما در
+                        این مدت حفظ می‌شود و با اتصال دوباره نمایش داده می‌شود.
+                      </Typography>
+                      <Stack direction="row" spacing={1}>
+                        <Button
+                          size="small"
+                          variant="contained"
+                          startIcon={<RefreshCw size={14} />}
+                          onClick={reloadPreview}
+                        >
+                          تلاش دوباره
+                        </Button>
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          startIcon={<ExternalLink size={14} />}
+                          href={previewUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          باز کردن در برگهٔ جدید
+                        </Button>
+                      </Stack>
+                    </>
+                  )}
+                </Stack>
+              ) : null}
             </Box>
           </Box>
 

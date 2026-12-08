@@ -79,6 +79,12 @@ export function VisualPreviewCanvas({
   }, [theme]);
 
   useEffect(() => {
+    if (!selectedId) return;
+    const target = document.querySelector<HTMLElement>(`[data-vb-id="${CSS.escape(selectedId)}"]`);
+    target?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [selectedId]);
+
+  useEffect(() => {
     function onMessage(event: MessageEvent) {
       if (!ALLOWED_ADMIN_ORIGINS.has(event.origin) && event.origin !== window.location.origin) {
         return;
@@ -130,6 +136,7 @@ export function VisualPreviewCanvas({
     >
       {/* Hero Section */}
       <section
+        data-vb-id="hero"
         role="button"
         tabIndex={0}
         onClick={() => notifySelect('hero')}
@@ -261,6 +268,7 @@ export function VisualPreviewCanvas({
         return (
           <section
             key={block.id}
+            data-vb-id={block.id}
             role="button"
             tabIndex={0}
             onClick={() => notifySelect(block.id)}

@@ -1167,6 +1167,10 @@ test('admin runtime serves SPA safely and proxies only to its configured API', a
     assert.equal(response.status, 200);
     assert.match(await response.text(), /Admin test/);
     assert.match(response.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+    assert.match(
+      response.headers.get('content-security-policy'),
+      /frame-src http:\/\/127\.0\.0\.1:3000 http:\/\/localhost:3000;/,
+    );
     response = await fetch(base + '/missing.js');
     assert.equal(response.status, 404);
     response = await fetch(base + '/%2e%2e%2foutside.txt');
