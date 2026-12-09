@@ -105,7 +105,7 @@ export const CMS_PAGE_PRESETS: Array<{
                 heading: 'مسیرهای سریع خرید',
                 links: [
                   { label: 'مشاهدهٔ همهٔ کالاهای تخفیف‌دار', href: '/catalog' },
-                  { label: 'راهنمای خرید چکی', href: '/cheque' },
+                  { label: 'راهنمای خرید اقساطی و چکی', href: '/installments' },
                 ],
               },
             ],
@@ -220,7 +220,7 @@ export const CMS_PAGE_PRESETS: Array<{
                 visibility: 'All',
                 heading: 'شروع خرید',
                 links: [
-                  { label: 'شرایط و ثبت خرید چکی', href: '/cheque' },
+                  { label: 'شرایط و ثبت خرید اقساطی و چکی', href: '/installments' },
                   { label: 'مشاهدهٔ کاتالوگ', href: '/catalog' },
                 ],
               },
@@ -242,7 +242,7 @@ export const CMS_PAGE_PRESETS: Array<{
                 kind: 'Links',
                 visibility: 'All',
                 heading: 'Get started',
-                links: [{ label: 'Cheque details', href: '/cheque' }],
+                links: [{ label: 'Installments & cheque details', href: '/installments' }],
               },
             ],
           },

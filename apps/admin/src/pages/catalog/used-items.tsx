@@ -458,10 +458,20 @@ function InspectionEditor({
   const [customVal, setCustomVal] = useState('');
   const [videoUrl, setVideoUrl] = useState(facts.videoUrl ?? '');
 
+  const normalizeDigits = (val: string) =>
+    val
+      .normalize('NFKC')
+      .replace(/[۰-۹٠-٩]/g, (c) =>
+        String('۰۱۲۳۴۵۶۷۸۹'.includes(c) ? '۰۱۲۳۴۵۶۷۸۹'.indexOf(c) : '٠١٢٣٤٥٦٧٨٩'.indexOf(c)),
+      );
+  const normalizedPercent = normalizeDigits(percent).trim();
+
   const updatePercent = (val: string) => {
-    setPercent(val);
-    const num = Number(val);
-    if (val !== '' && Number.isInteger(num) && num >= 0 && num <= 100) {
+    const clean = normalizeDigits(val);
+    setPercent(clean);
+    const trimmed = clean.trim();
+    const num = Number(trimmed);
+    if (trimmed !== '' && Number.isInteger(num) && num >= 0 && num <= 100) {
       editFacts((v) => ({ ...v, batteryState: 'measured' }));
     }
   };
@@ -482,10 +492,10 @@ function InspectionEditor({
   const batteryInvalid =
     submitted &&
     facts.batteryState === 'measured' &&
-    (percent === '' ||
-      !Number.isInteger(Number(percent)) ||
-      Number(percent) < 0 ||
-      Number(percent) > 100);
+    (normalizedPercent === '' ||
+      !Number.isInteger(Number(normalizedPercent)) ||
+      Number(normalizedPercent) < 0 ||
+      Number(normalizedPercent) > 100);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState<unknown>(null),
     [uncertain, setUncertain] = useState(false),
@@ -535,10 +545,10 @@ function InspectionEditor({
     setSubmitted(true);
     if (
       facts.batteryState === 'measured' &&
-      (percent === '' ||
-        !Number.isInteger(Number(percent)) ||
-        Number(percent) < 0 ||
-        Number(percent) > 100)
+      (normalizedPercent === '' ||
+        !Number.isInteger(Number(normalizedPercent)) ||
+        Number(normalizedPercent) < 0 ||
+        Number(normalizedPercent) > 100)
     ) {
       document.getElementById('used-battery-percent')?.focus();
       return;
@@ -564,7 +574,9 @@ function InspectionEditor({
           inspectionId: crypto.randomUUID().replaceAll('-', ''),
           inspectedAt: inspectedTime.toISOString(),
           batteryHealthPercent:
-            facts.batteryState === 'measured' && percent !== '' ? Number(percent) : null,
+            facts.batteryState === 'measured' && normalizedPercent !== ''
+              ? Number(normalizedPercent)
+              : null,
         },
       });
       if (Date.parse(input.inspection.inspectedAt) > Date.now())
@@ -584,7 +596,11 @@ function InspectionEditor({
       <Field label={label}>
         <select
           value={facts[key]}
-          onChange={(e) => editFacts((v) => ({ ...v, [key]: e.target.value }))}
+          onChange={(e) => {
+            const nextVal = e.target.value;
+            editFacts((v) => ({ ...v, [key]: nextVal }));
+            if (key === 'batteryState' && nextVal !== 'measured') setPercent('');
+          }}
         >
           {values.map((v) => (
             <option key={v} value={v}>
@@ -794,6 +810,23 @@ function InspectionEditor({
               پاک کردن ویدیو
             </button>
           </div>
+          {/^(\/media\/|https?:\/\/)/i.test(videoUrl.trim()) && (
+            <div style={{ marginTop: '10px' }}>
+              {/* eslint-disable-next-line jsx-a11y/media-has-caption -- Staff-only verification preview of inspection video */}
+              <video
+                src={videoUrl.trim()}
+                controls
+                preload="metadata"
+                style={{
+                  maxWidth: '100%',
+                  maxHeight: '220px',
+                  borderRadius: '8px',
+                  border: '1px solid var(--border)',
+                  background: '#000',
+                }}
+              />
+            </div>
+          )}
         </div>
 
         <div className="field">
@@ -828,10 +861,6 @@ function InspectionEditor({
           این عکس‌ها عمومی و مخصوص همین دستگاه و همین نسخهٔ گزارش‌اند. IMEI، سریال، برچسب مشتری،
           اطلاعات حساب، چهره، آدرس و مدارک شخصی را قبل از بارگذاری از تصویر حذف کنید. حذف عکس از
           نسخهٔ تازه، عکس‌های ثبت‌شده در سفارش یا گزارش قبلی را تغییر نمی‌دهد.
-        </p>
-        <p className="notice">
-          برای ویدیوی همین دستگاه، از ویرایش کالا و بخش «ویدیوهای محصول» استفاده کنید و ویدیو را به
-          همین SKU وصل کنید. فقط MP4 یا WebM آماده و بررسی‌شده نمایش عمومی می‌گیرد.
         </p>
         <ImageEditor
           label="عکس‌های عمومی همین دستگاه"

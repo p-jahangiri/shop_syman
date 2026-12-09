@@ -95,8 +95,8 @@
   padding: 12px;
   border: 1px solid var(--border, #dce3d5);
   border-radius: 10px;
-  background: var(--background, #fff);
-  color: inherit;
+  background: var(--surface, var(--background, #fff));
+  color: var(--ink, inherit);
   font: inherit;
 }
 .ticket-field textarea {
@@ -121,7 +121,7 @@
 }
 .ticket-list button[aria-current='page'] {
   border-color: var(--primary, #506749);
-  box-shadow: inset 3px 0 0 var(--primary, #506749);
+  border-inline-start: 3px solid var(--primary, #506749);
 }
 .ticket-list span,
 .ticket-list small {

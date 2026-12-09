@@ -396,9 +396,20 @@ export function OrderShipmentManager({
     setReason('');
     setOccurred('');
   }, [action, data?.orderVersion, data?.shipment?.version, data?.inventoryFingerprint]);
+  const occurredValid =
+    !action ||
+    action === 'pack' ||
+    action === 'repack' ||
+    (occurred !== 'invalid-date' && Number.isFinite(Date.parse(occurred)));
   function submit() {
     if (!data || !action || !writable || locked) return;
+    if (!occurredValid) {
+      setError(new Error('تاریخ و زمان معتبر برای ثبت این مرحله وارد کنید.'));
+      return;
+    }
     try {
+      const occurredIso =
+        action === 'pack' || action === 'repack' ? null : new Date(occurred).toISOString();
       const input = shipmentInputSchema.parse({
         ownerId,
         commandId: crypto.randomUUID().replaceAll('-', ''),
@@ -411,8 +422,7 @@ export function OrderShipmentManager({
         carrierNameFa: action === 'dispatch' ? fa.trim() : null,
         carrierNameEn: action === 'dispatch' ? en.trim() : null,
         trackingNumber: action === 'dispatch' && tracking.trim() ? tracking.trim() : null,
-        occurredAt:
-          action === 'pack' || action === 'repack' ? null : new Date(occurred).toISOString(),
+        occurredAt: occurredIso,
       });
       setError(null);
       void sendShipment(viewerId, { orderId, input, before: structuredClone(data) }, true);
@@ -540,7 +550,9 @@ export function OrderShipmentManager({
                 <ErrorBox error={error} />
                 <button
                   className="primary"
-                  disabled={locked || !writable || !ack || !reason.trim() || query.isFetching}
+                  disabled={
+                    locked || !writable || !ack || !reason.trim() || !occurredValid || query.isFetching
+                  }
                 >
                   {names[action]}
                 </button>

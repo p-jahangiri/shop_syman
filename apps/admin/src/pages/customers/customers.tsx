@@ -12,12 +12,17 @@ import {
   UsersRound,
   X,
 } from 'lucide-react';
-import { DynamicFieldCell } from '../../components/forms/dynamic-fields-form';
+import {
+  DynamicFieldCell,
+  formatDynamicFieldDisplay,
+} from '../../components/forms/dynamic-fields-form';
 import {
   GridLayoutBar,
   type GridLayoutColumnOption,
 } from '../../components/tables/grid-layout-bar';
 import { useDynamicEntityWorkspace } from '../../hooks/use-dynamic-entity-workspace';
+import { downloadCsv } from '../../utils/dynamic-csv';
+import { notifyAdmin } from '../../components/admin-toast';
 import { api } from '../../api/api';
 import { Busy, ErrorBox, Field, Modal } from '../../components/ui';
 import {
@@ -42,9 +47,22 @@ const joinDate = new Intl.DateTimeFormat('fa-IR', {
   timeZone: 'Asia/Tehran',
 });
 
-export function CustomersPage({ viewerId }: { viewerId: string }) {
-  const [search, setSearch] = useState('');
-  const [query, setQuery] = useState('');
+export function CustomersPage({
+  viewerId,
+  initialSearch = '',
+}: {
+  viewerId: string;
+  initialSearch?: string;
+}) {
+  const [search, setSearch] = useState(initialSearch);
+  const [query, setQuery] = useState(initialSearch.trim());
+  useEffect(() => {
+    const trimmed = initialSearch.trim();
+    if (!trimmed) return;
+    setSearch(trimmed);
+    setQuery(trimmed);
+    setPages([null]);
+  }, [initialSearch]);
   const [kind, setKind] = useState<CustomerFilters['kind']>(emptyCustomerFilters.kind);
   const [active, setActive] = useState<CustomerFilters['active']>(emptyCustomerFilters.active);
   const [pages, setPages] = useState<(string | null)[]>([null]);
@@ -135,6 +153,47 @@ export function CustomersPage({ viewerId }: { viewerId: string }) {
             hiddenColumns={hiddenColumns}
             onToggleColumn={toggleCol}
             onResetColumns={() => setHiddenColumns(new Set())}
+            onExportCsv={
+              dynamic.filteredRows.length
+                ? () => {
+                    const visibleCols = customerColumns.filter((c) => showCol(c.key));
+                    downloadCsv(
+                      'sayman-customers',
+                      visibleCols.map((c) => c.label),
+                      dynamic.filteredRows.map(({ account, orders, support }) =>
+                        visibleCols.map((col) => {
+                          if (col.key === 'identity')
+                            return `${account.displayName || account.userName} (${account.userName})`;
+                          if (col.key === 'status') return account.isActive ? 'فعال' : 'غیرفعال';
+                          if (col.key === 'orders')
+                            return orders
+                              ? `${orders.confirmedPurchases} خرید / ${orders.totalOrders} سفارش`
+                              : '—';
+                          if (col.key === 'support')
+                            return support
+                              ? `${support.totalTickets} تیکت (${support.openTickets} باز)`
+                              : '—';
+                          if (col.key === 'createdAt')
+                            return joinDate.format(new Date(account.createdAt));
+                          const field = dynamic.tableFields.find(
+                            (f) => `dyn_${f.fieldKey}` === col.key,
+                          );
+                          return field
+                            ? formatDynamicFieldDisplay(
+                                field,
+                                dynamic.valuesByRecord[account.id]?.[field.fieldKey],
+                              )
+                            : '';
+                        }),
+                      ),
+                    );
+                    notifyAdmin(
+                      `فایل CSV برای ${dynamic.filteredRows.length.toLocaleString('fa-IR')} مشتری آماده شد.`,
+                      'success',
+                    );
+                  }
+                : undefined
+            }
             currentLayout={{
               visibleColumns: customerColumns
                 .map((c) => c.key)
@@ -226,7 +285,9 @@ export function CustomersPage({ viewerId }: { viewerId: string }) {
       <div className="customer-directory-summary">
         <p role="status">
           {list.data
-            ? `${list.data.items.length.toLocaleString('fa-IR')} حساب در این صفحه`
+            ? dynamic.filteredRows.length !== list.data.items.length
+              ? `${dynamic.filteredRows.length.toLocaleString('fa-IR')} از ${list.data.items.length.toLocaleString('fa-IR')} حساب در این صفحه`
+              : `${list.data.items.length.toLocaleString('fa-IR')} حساب در این صفحه`
             : 'فهرست حساب‌ها'}
           {showingPreviousSearch && <> · نتایج جست‌وجوی پیشین</>}
         </p>
@@ -247,7 +308,7 @@ export function CustomersPage({ viewerId }: { viewerId: string }) {
             تلاش دوباره
           </button>
         </div>
-      ) : list.data.items.length ? (
+      ) : dynamic.filteredRows.length ? (
         <div className="customer-directory-results">
           {/* eslint-disable jsx-a11y/no-redundant-roles, jsx-a11y/no-interactive-element-to-noninteractive-role -- Keep table semantics in the accessibility tree when mobile CSS changes the native table display roles. */}
           <table className="customer-directory-table" role="table">

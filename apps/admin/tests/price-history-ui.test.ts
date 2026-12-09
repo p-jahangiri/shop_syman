@@ -329,6 +329,7 @@ test('retry is explicit and a read-only catalogue viewer can open the dedicated 
       '../../features/catalog/product-column-filter-model': productColumnModel,
       '../../components/tables/workspace-data-table': { WorkspaceDataTable: 'WorkspaceDataTable' },
       '../../components/tables/grid-layout-bar': { GridLayoutBar: 'GridLayoutBar' },
+      '../../components/admin-toast': { notifyAdmin() {} },
       '../../hooks/use-dynamic-entity-workspace': {
         useDynamicEntityWorkspace: () => ({
           fields: [],

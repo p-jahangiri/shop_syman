@@ -259,15 +259,22 @@ export function Login({ onSession }: { onSession: (session: Session) => void }) 
               role="alert"
               style={{
                 marginBottom: '1rem',
-                border: '1px solid #f59e0b',
-                backgroundColor: '#fffbeb',
-                color: '#92400e',
+                border: '1px solid var(--warning)',
+                backgroundColor: 'color-mix(in oklch, var(--warning) 14%, var(--surface))',
+                color: 'var(--ink)',
                 padding: '0.85rem 1rem',
                 borderRadius: '8px',
                 textAlign: 'center',
               }}
             >
-              <strong style={{ display: 'block', fontSize: '0.95rem', marginBottom: '0.35rem' }}>
+              <strong
+                style={{
+                  display: 'block',
+                  fontSize: '0.95rem',
+                  marginBottom: '0.35rem',
+                  color: 'var(--warning)',
+                }}
+              >
                 ⚠️ حساب کاربری موقتاً قفل شده است
               </strong>
               <p style={{ margin: '0 0 0.5rem', fontSize: '0.85rem' }}>
@@ -280,7 +287,7 @@ export function Login({ onSession }: { onSession: (session: Session) => void }) 
                   fontSize: '1.4rem',
                   direction: 'ltr',
                   fontFamily: 'monospace',
-                  color: '#b45309',
+                  color: 'var(--warning)',
                   letterSpacing: '1px',
                 }}
               >

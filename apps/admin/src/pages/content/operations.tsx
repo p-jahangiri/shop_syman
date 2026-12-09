@@ -13,12 +13,13 @@ import { useCmsImageUploads } from '../../features/content/cms-image-uploads';
 import { SupportContentPreview } from '../../features/content/support-content-preview';
 import { SupportContentEditor } from '../../features/content/support-content-editor';
 import { CategoryReturnEditor } from '../../features/content/category-return-editor';
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Pencil, RotateCcw, ArrowUp, ArrowDown, Trash2, Layers } from 'lucide-react';
 
 import { api, save } from '../../api/api';
 import { Busy, Check, ErrorBox, Field, Modal } from '../../components/ui';
+import { notifyAdmin } from '../../components/admin-toast';
 import { DataTable } from '../../components/tables/ui-table';
 import { ProductPicker } from '../../features/catalog/product-picker';
 import { Area, Text } from '../../components/forms/forms';
@@ -250,9 +251,11 @@ function ContentSettings({
         ...(section && { section }),
       });
       await client.invalidateQueries({ queryKey: ['admin'] });
-      setSuccess(
-        section ? 'شبکه‌های اجتماعی هر دو زبان فروشگاه به‌روز شد.' : 'نسخهٔ عمومی سند به‌روز شد.',
-      );
+      const msg = section
+        ? 'شبکه‌های اجتماعی هر دو زبان فروشگاه به‌روز شد.'
+        : 'نسخهٔ عمومی سند به‌روز شد.';
+      setSuccess(msg);
+      notifyAdmin(msg, 'success');
       setReview(null);
     } catch (e) {
       setError(e);
@@ -944,15 +947,21 @@ function ContentForm({
       ? { ...draft, nav: filterRetiredSourcingMenu(draft.nav) }
       : draft;
   });
+  const [docVersion, setDocVersion] = useState(document.version);
+  useEffect(() => {
+    setDocVersion((prev) => (document.version > prev ? document.version : prev));
+  }, [document.version]);
   const client = useQueryClient();
   const mutation = useMutation({
     mutationFn: () =>
       api(`/admin/content/${document.key}/${document.locale}`, {
         method: 'PUT',
-        body: JSON.stringify({ content: value, version: document.version }),
+        body: JSON.stringify({ content: value, version: docVersion }),
       }),
     onSuccess: async () => {
+      setDocVersion((v) => v + 1);
       await client.invalidateQueries({ queryKey: ['admin'] });
+      notifyAdmin('پیش‌نویس سند ذخیره شد.', 'success');
       onClose();
     },
   });
@@ -1419,8 +1428,9 @@ function ContentForm({
               };
               await api(`/admin/content/${document.key}/${document.locale}`, {
                 method: 'PUT',
-                body: JSON.stringify({ content: nextSite, version: document.version }),
+                body: JSON.stringify({ content: nextSite, version: docVersion }),
               });
+              setDocVersion((v) => v + 1);
               set(nextSite);
               await client.invalidateQueries({ queryKey: ['admin'] });
             }}

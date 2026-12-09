@@ -1301,11 +1301,11 @@ dialog::backdrop {
 .password-control-row input {
   width: 100%;
   min-width: 0;
-  padding-right: 52px;
+  padding-inline-end: 52px;
 }
 .password-control-row .password-visibility {
   position: absolute;
-  right: 4px;
+  inset-inline-end: 4px;
   display: inline-flex;
   align-items: center;
   justify-content: center;

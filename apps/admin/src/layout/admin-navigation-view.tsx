@@ -3,12 +3,13 @@ import { ChevronLeft, LogOut, Search, ShieldCheck, X } from 'lucide-react';
 import Tooltip from '@mui/material/Tooltip';
 import { filteredNavigationGroups, type Page } from './admin-navigation';
 import type { DynamicMenuConfigData } from '../api/contracts/dynamic-workspace';
-import { AdminBrandIdentity } from './admin-brand';
+import { AdminBrandIdentity, type AdminBrandInfo } from './admin-brand';
 
 type Props = {
   selected: Page;
   permissions: readonly string[];
   menuConfig?: DynamicMenuConfigData | null;
+  brand?: AdminBrandInfo;
   open: boolean;
   compact: boolean;
   onClose: () => void;
@@ -76,6 +77,7 @@ function NavigationContent({
   selected,
   permissions,
   menuConfig,
+  brand,
   displayName,
   onNavigate,
   onLogout,
@@ -93,10 +95,10 @@ function NavigationContent({
         <button
           type="button"
           className="admin-brand"
-          aria-label="سایمان؛ نمای کلی"
+          aria-label={`${brand?.name?.trim() || 'سایمان'}؛ نمای کلی`}
           onClick={() => onNavigate('dashboard')}
         >
-          <AdminBrandIdentity />
+          <AdminBrandIdentity brand={brand} />
         </button>
         {mobile && (
           <button type="button" className="icon" aria-label="بستن منو" onClick={onClose}>

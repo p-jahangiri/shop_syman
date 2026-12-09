@@ -67,9 +67,12 @@ import { resolveAppearance } from '@sayman/web-shared/lib/content/appearance.ts'
 import {
   designTemplateIds,
   designTemplates,
+  editableSiteDesign,
+  resolveSiteDesign,
   type DesignTemplateId,
   type SiteDesign,
 } from '@sayman/web-shared/lib/content/site-design.ts';
+import { updateAppearance } from '../content/cms-design-draft';
 import { palettePresets } from '@sayman/web-shared/lib/content/palette-presets.ts';
 import type {
   HomeBlock,
@@ -106,6 +109,20 @@ const VIEWPORT_WIDTHS = {
   tablet: '768px',
   mobile: '390px',
 } as const;
+
+function isoToLocalInput(iso?: string): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function localInputToIso(value: string): string | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
+}
 
 const STOREFRONT_ORIGIN =
   typeof window !== 'undefined' && window.location.hostname === 'localhost'
@@ -157,13 +174,19 @@ export function VisualStorefrontBuilder({
 }) {
   const [hero, setHero] = useState<SiteContent['hero']>(initialHero);
   const [blocks, setBlocks] = useState<HomeBlock[]>(() => migrateHomeBlocks(initialBlocks));
+  const initialResolved = resolveSiteDesign({
+    design: initialDesign,
+    appearance: initialAppearance,
+    font: initialFont,
+  });
   const [announcement, setAnnouncement] = useState<string>(initialAnnouncement);
-  const [appearance, setAppearance] = useState<SiteAppearance>(initialAppearance ?? {});
+  const [appearance, setAppearance] = useState<SiteAppearance>(initialResolved.appearance);
   const [palette, setPalette] = useState<SitePalette | undefined>(initialPalette);
   const [design, setDesign] = useState<SiteDesign | undefined>(initialDesign);
-  const [font, setFont] = useState<'vazirmatn' | 'noto-arabic' | 'system'>(initialFont);
+  const [font, setFont] = useState<'vazirmatn' | 'noto-arabic' | 'system'>(initialResolved.font);
   const [selectedId, setSelectedId] = useState<string>('hero');
   const [inspectorTab, setInspectorTab] = useState<'content' | 'style'>('content');
+  const [mobilePane, setMobilePane] = useState<'tree' | 'preview' | 'inspector'>('preview');
   const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [fullscreenPreview, setFullscreenPreview] = useState(false);
@@ -207,13 +230,18 @@ export function VisualStorefrontBuilder({
   const wasOpenRef = useRef(false);
   useEffect(() => {
     if (open && !wasOpenRef.current) {
+      const nextResolved = resolveSiteDesign({
+        design: initialDesign,
+        appearance: initialAppearance,
+        font: initialFont,
+      });
       setHero(initialHero);
       setBlocks(migrateHomeBlocks(initialBlocks));
       setAnnouncement(initialAnnouncement);
-      setAppearance(initialAppearance ?? {});
+      setAppearance(nextResolved.appearance);
       setPalette(initialPalette);
       setDesign(initialDesign);
-      setFont(initialFont);
+      setFont(nextResolved.font);
       setFullscreenPreview(false);
       setSelectedId('hero');
       setHistory([]);
@@ -288,6 +316,44 @@ export function VisualStorefrontBuilder({
     setTheme(templateId === 'technology' ? 'dark' : 'light');
   };
 
+  const commitAppearancePatch = useCallback(
+    (patch: SiteAppearance, extra?: Partial<BuilderSnapshot>) => {
+      const nextAppearance = { ...appearance, ...patch };
+      if (!design) {
+        commitSnapshot({ ...extra, appearance: nextAppearance });
+        return;
+      }
+      const synced = updateAppearance({ design, appearance, font }, patch);
+      commitSnapshot({
+        ...extra,
+        appearance: nextAppearance,
+        design: synced.design ?? design,
+      });
+    },
+    [appearance, design, font, commitSnapshot],
+  );
+
+  const commitFontChange = useCallback(
+    (nextFont: 'vazirmatn' | 'noto-arabic' | 'system') => {
+      if (!design) {
+        commitSnapshot({ font: nextFont });
+        return;
+      }
+      const baseDesign = editableSiteDesign({ design, appearance, font });
+      commitSnapshot({
+        font: nextFont,
+        design: {
+          ...baseDesign,
+          overrides: {
+            ...baseDesign.overrides,
+            typography: { font: nextFont },
+          },
+        },
+      });
+    },
+    [appearance, design, font, commitSnapshot],
+  );
+
   const applyGlobalCardStyleToAllBlocks = (cardStyle: NonNullable<SiteAppearance['cards']>) => {
     const nextBlocks = blocks.map((b) =>
       b.kind === 'products' ||
@@ -297,10 +363,7 @@ export function VisualStorefrontBuilder({
         ? { ...b, style: { ...(b.style ?? {}), cardStyle } }
         : b,
     );
-    commitSnapshot({
-      appearance: { ...appearance, cards: cardStyle },
-      blocks: nextBlocks,
-    });
+    commitAppearancePatch({ cards: cardStyle }, { blocks: nextBlocks });
   };
 
   const undo = useCallback(() => {
@@ -919,6 +982,29 @@ export function VisualStorefrontBuilder({
           </Alert>
         ) : null}
 
+        {/* Mobile / Tablet Pane Switcher */}
+        {!fullscreenPreview && (
+          <Box
+            sx={{
+              display: { xs: 'block', lg: 'none' },
+              borderBottom: '1px solid',
+              borderColor: 'divider',
+              bgcolor: 'background.paper',
+            }}
+          >
+            <Tabs
+              value={mobilePane}
+              onChange={(_, next: 'tree' | 'preview' | 'inspector') => setMobilePane(next)}
+              variant="fullWidth"
+              aria-label="جابه‌جایی پنل‌های صفحه‌ساز"
+            >
+              <Tab value="tree" label="ساختار بخش‌ها" />
+              <Tab value="preview" label="پیش‌نمایش زنده" />
+              <Tab value="inspector" label="تنظیمات بخش" />
+            </Tabs>
+          </Box>
+        )}
+
         {/* 3-Column Studio Body */}
         <Box
           sx={{
@@ -933,7 +1019,9 @@ export function VisualStorefrontBuilder({
           {/* Right Panel (RTL first column): Section Tree */}
           <Box
             sx={{
-              display: fullscreenPreview ? 'none' : 'block',
+              display: fullscreenPreview
+                ? 'none'
+                : { xs: mobilePane === 'tree' ? 'block' : 'none', lg: 'block' },
               borderInlineEnd: '1px solid',
               borderColor: 'divider',
               bgcolor: 'background.paper',
@@ -1192,7 +1280,9 @@ export function VisualStorefrontBuilder({
               bgcolor: theme === 'dark' ? '#0b0e0c' : '#e9ece8',
               p: 2,
               overflow: 'auto',
-              display: 'flex',
+              display: fullscreenPreview
+                ? 'flex'
+                : { xs: mobilePane === 'preview' ? 'flex' : 'none', lg: 'flex' },
               justifyContent: 'center',
               alignItems: 'stretch',
             }}
@@ -1285,7 +1375,9 @@ export function VisualStorefrontBuilder({
           {/* Left Panel (RTL last column): Inspector */}
           <Box
             sx={{
-              display: fullscreenPreview ? 'none' : 'block',
+              display: fullscreenPreview
+                ? 'none'
+                : { xs: mobilePane === 'inspector' ? 'block' : 'none', lg: 'block' },
               borderInlineStart: '1px solid',
               borderColor: 'divider',
               bgcolor: 'background.paper',
@@ -1421,11 +1513,8 @@ export function VisualStorefrontBuilder({
                     label="چیدمان بنر اصلی (Hero)"
                     value={appearance.heroLayout ?? 'split'}
                     onChange={(e) =>
-                      commitSnapshot({
-                        appearance: {
-                          ...appearance,
-                          heroLayout: e.target.value as SiteAppearance['heroLayout'],
-                        },
+                      commitAppearancePatch({
+                        heroLayout: e.target.value as SiteAppearance['heroLayout'],
                       })
                     }
                   >
@@ -1457,11 +1546,8 @@ export function VisualStorefrontBuilder({
                     label="گردی گوشه‌ها"
                     value={appearance.corners ?? 'rounded'}
                     onChange={(e) =>
-                      commitSnapshot({
-                        appearance: {
-                          ...appearance,
-                          corners: e.target.value as SiteAppearance['corners'],
-                        },
+                      commitAppearancePatch({
+                        corners: e.target.value as SiteAppearance['corners'],
                       })
                     }
                   >
@@ -1475,9 +1561,7 @@ export function VisualStorefrontBuilder({
                     label="فونت فروشگاه"
                     value={font}
                     onChange={(e) =>
-                      commitSnapshot({
-                        font: e.target.value as 'vazirmatn' | 'noto-arabic' | 'system',
-                      })
+                      commitFontChange(e.target.value as 'vazirmatn' | 'noto-arabic' | 'system')
                     }
                   >
                     <MenuItem value="vazirmatn">وزیرمتن (مدرن و خوانا — پیش‌فرض)</MenuItem>
@@ -1491,11 +1575,8 @@ export function VisualStorefrontBuilder({
                     label="سطح انیمیشن و جلوه‌های حرکتی"
                     value={appearance.motion ?? 'full'}
                     onChange={(e) =>
-                      commitSnapshot({
-                        appearance: {
-                          ...appearance,
-                          motion: e.target.value as SiteAppearance['motion'],
-                        },
+                      commitAppearancePatch({
+                        motion: e.target.value as SiteAppearance['motion'],
                       })
                     }
                   >
@@ -1510,11 +1591,8 @@ export function VisualStorefrontBuilder({
                     label="تراکم چیدمان"
                     value={appearance.density ?? 'comfortable'}
                     onChange={(e) =>
-                      commitSnapshot({
-                        appearance: {
-                          ...appearance,
-                          density: e.target.value as SiteAppearance['density'],
-                        },
+                      commitAppearancePatch({
+                        density: e.target.value as SiteAppearance['density'],
                       })
                     }
                   >
@@ -1988,8 +2066,8 @@ export function VisualStorefrontBuilder({
                     <TextField
                       size="small"
                       type="datetime-local"
-                      label="شروع نمایش (اختیاری)"
-                      value={selectedBlock.startsAt ? selectedBlock.startsAt.slice(0, 16) : ''}
+                      label="شروع نمایش (اختیاری، زمان محلی شما)"
+                      value={isoToLocalInput(selectedBlock.startsAt)}
                       slotProps={{ inputLabel: { shrink: true }, htmlInput: { dir: 'ltr' } }}
                       helperText={
                         selectedBlock.startsAt
@@ -1998,15 +2076,15 @@ export function VisualStorefrontBuilder({
                       }
                       onChange={(e) =>
                         updateSelectedBlock({
-                          startsAt: e.target.value ? `${e.target.value}:00Z` : undefined,
+                          startsAt: localInputToIso(e.target.value),
                         })
                       }
                     />
                     <TextField
                       size="small"
                       type="datetime-local"
-                      label="پایان نمایش (اختیاری)"
-                      value={selectedBlock.endsAt ? selectedBlock.endsAt.slice(0, 16) : ''}
+                      label="پایان نمایش (اختیاری، زمان محلی شما)"
+                      value={isoToLocalInput(selectedBlock.endsAt)}
                       slotProps={{ inputLabel: { shrink: true }, htmlInput: { dir: 'ltr' } }}
                       helperText={
                         selectedBlock.endsAt
@@ -2015,7 +2093,7 @@ export function VisualStorefrontBuilder({
                       }
                       onChange={(e) =>
                         updateSelectedBlock({
-                          endsAt: e.target.value ? `${e.target.value}:00Z` : undefined,
+                          endsAt: localInputToIso(e.target.value),
                         })
                       }
                     />

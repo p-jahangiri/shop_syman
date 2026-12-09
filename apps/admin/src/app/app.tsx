@@ -2,10 +2,13 @@ import { adminRmaJournal } from '@sayman/web-shared/lib/orders/rma-journal.ts';
 import { RmaCommandGuard } from '@sayman/web-shared/components/orders/rma-command-guard';
 import type { HolooSource } from '../api/contracts/accounting/accounting-reconciliation-contract';
 import type { CmsWorkspaceSection } from '../features/content/cms-workspace-sections';
-import { navigation, type Page } from '../layout/admin-navigation';
+import { navigation, resolveAdminPageMeta, type Page } from '../layout/admin-navigation';
 import { AdminModuleHeader } from '../layout/admin-module-header';
 import { AdminNavigation } from '../layout/admin-navigation-view';
 import { AdminQuickAccess } from '../layout/admin-quick-access';
+import { AdminNotificationCenter } from '../layout/admin-notification-center';
+import type { AdminBrandInfo } from '../layout/admin-brand';
+import { AdminToastHost, notifyAdmin } from '../components/admin-toast';
 import { useAdminColorMode } from '../hooks/admin-color-mode';
 import {
   readAdminDashboardPreferences,
@@ -202,13 +205,75 @@ function refreshSession() {
     initialRefresh = null;
   }));
 }
+const validPages = new Set<string>(navigation.map((item) => item.id));
+const validCmsSections = new Set<CmsWorkspaceSection>([
+  'articles',
+  'pages',
+  'redirects',
+  'settings',
+  'history',
+]);
+
+type AdminRouteParams = { ref?: string; q?: string };
+
+function readInitialUrlLocation(): {
+  page: Page;
+  cmsSection: CmsWorkspaceSection;
+  params: AdminRouteParams;
+} {
+  if (typeof window === 'undefined')
+    return { page: 'dashboard', cmsSection: 'articles', params: {} };
+  const params = new URLSearchParams(window.location.search);
+  const rawPage = params.get('page');
+  const rawSection = params.get('section') as CmsWorkspaceSection | null;
+  return {
+    page: rawPage && validPages.has(rawPage) ? (rawPage as Page) : 'dashboard',
+    cmsSection: rawSection && validCmsSections.has(rawSection) ? rawSection : 'articles',
+    params: {
+      ref: params.get('ref') || undefined,
+      q: params.get('q') || undefined,
+    },
+  };
+}
+
+function syncAdminUrl(
+  page: Page,
+  cmsSection: CmsWorkspaceSection,
+  mode: 'push' | 'replace',
+  params?: AdminRouteParams,
+) {
+  if (typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  if (page === 'dashboard') {
+    url.searchParams.delete('page');
+    url.searchParams.delete('section');
+    url.searchParams.delete('ref');
+    url.searchParams.delete('q');
+  } else {
+    url.searchParams.set('page', page);
+    if (page === 'content') url.searchParams.set('section', cmsSection);
+    else url.searchParams.delete('section');
+    if (params?.ref) url.searchParams.set('ref', params.ref);
+    else url.searchParams.delete('ref');
+    if (params?.q) url.searchParams.set('q', params.q);
+    else url.searchParams.delete('q');
+  }
+  const next = url.pathname + (url.search ? url.search : '') + url.hash;
+  const current = window.location.pathname + window.location.search + window.location.hash;
+  if (next === current) return;
+  if (mode === 'push') window.history.pushState({ page, cmsSection, params }, '', next);
+  else window.history.replaceState({ page, cmsSection, params }, '', next);
+}
+
 export function App() {
+  const initialLocation = useMemo(readInitialUrlLocation, []);
   const [session, setSession] = useState<Session | null>(null);
   const [restoring, setRestoring] = useState(true);
   const [verificationUnavailable, setVerificationUnavailable] = useState(false),
     [useLogin, setUseLogin] = useState(false);
-  const [page, setPage] = useState<Page>('dashboard');
-  const [cmsSection, setCmsSection] = useState<CmsWorkspaceSection>('articles');
+  const [page, setPage] = useState<Page>(initialLocation.page);
+  const [cmsSection, setCmsSection] = useState<CmsWorkspaceSection>(initialLocation.cmsSection);
+  const [routeParams, setRouteParams] = useState<AdminRouteParams>(initialLocation.params);
   const [unitSource, setUnitSource] = useState<HolooSource>();
   const [menu, setMenu] = useState(false);
   const [finderOwner, setFinderOwner] = useState<string | null>(null);
@@ -449,6 +514,7 @@ export function App() {
   function openCms(section: CmsWorkspaceSection) {
     setCmsSection(section);
     setPage('content');
+    syncAdminUrl('content', section, 'push');
   }
   const enabled = !!session;
   const visiblePage = allowedAdminPage(page, navigation, permissions, 'dashboard');
@@ -477,11 +543,28 @@ export function App() {
     setFinderOwner(null);
     requestAnimationFrame(() => finderOpener.current?.focus({ preventScroll: true }));
   }
-  function navigate(next: Page) {
+  function navigate(next: Page, params: AdminRouteParams = {}) {
     setUnitSource(undefined);
-    setPage(allowedAdminPage(next, navigation, permissions, visiblePage));
+    const resolved = allowedAdminPage(next, navigation, permissions, visiblePage);
+    setPage(resolved);
+    setRouteParams(params);
+    syncAdminUrl(resolved, cmsSection, 'push', params);
     setMenu(false);
   }
+  useEffect(() => {
+    const onPopState = () => {
+      const next = readInitialUrlLocation();
+      setPage(next.page);
+      setCmsSection(next.cmsSection);
+      setRouteParams(next.params);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+  useEffect(() => {
+    if (!hasSession) return;
+    syncAdminUrl(visiblePage, cmsSection, 'replace', routeParams);
+  }, [hasSession, visiblePage, cmsSection, routeParams]);
   useEffect(() => {
     if (!ownerId || visiblePage === 'dashboard') return;
     rememberAdminPage(ownerId, visiblePage);
@@ -489,11 +572,10 @@ export function App() {
   useEffect(() => {
     if (!ownerId || menu || finderOpen) return;
     function openWithShortcut(event: KeyboardEvent) {
+      const isAltK = event.code === 'KeyK' && event.altKey && !event.ctrlKey && !event.metaKey;
+      const isModK = event.code === 'KeyK' && (event.ctrlKey || event.metaKey) && !event.altKey;
       if (
-        event.code !== 'KeyK' ||
-        !event.altKey ||
-        event.ctrlKey ||
-        event.metaKey ||
+        (!isAltK && !isModK) ||
         event.shiftKey ||
         event.repeat ||
         event.isComposing ||
@@ -550,14 +632,37 @@ export function App() {
   const content = useQuery({
     queryKey: ['admin', 'content'],
     queryFn: () => api<Content>('/admin/content'),
-    enabled: enabled && can('cms.read') && viewingCmsSettings,
+    enabled: enabled && can('cms.read'),
+    staleTime: 5 * 60_000,
   });
+  const brand = useMemo<AdminBrandInfo | undefined>(() => {
+    const doc = content.data?.documents.find((d) => d.key === 'site' && d.locale === 'fa');
+    const raw = doc?.publishedJson ?? doc?.draftJson;
+    if (!raw) return undefined;
+    try {
+      const parsed = JSON.parse(raw) as { name?: string; latinName?: string; logoUrl?: string };
+      return {
+        name: parsed.name,
+        latinName: parsed.latinName,
+        logoUrl: parsed.logoUrl,
+      };
+    } catch {
+      return undefined;
+    }
+  }, [content.data]);
   const dynamicMenu = useQuery({
     queryKey: ['admin', 'dynamic', 'menu'],
     queryFn: readDynamicMenuConfig,
     enabled,
     staleTime: 60_000,
   });
+  const currentMeta = resolveAdminPageMeta(visiblePage, dynamicMenu.data?.config);
+  useEffect(() => {
+    const siteName = brand?.name?.trim() || 'سایمان';
+    document.title = currentMeta
+      ? `${currentMeta.label} — پنل مدیریت ${siteName}`
+      : `پنل مدیریت ${siteName}`;
+  }, [currentMeta, brand]);
   async function logout() {
     setFinderOwner(null);
     logoutSync.current?.publish();
@@ -691,9 +796,10 @@ export function App() {
         />
       </>
     );
-  const current = navigation.find((n) => n.id === visiblePage)!;
+  const current = currentMeta ?? navigation.find((n) => n.id === visiblePage)!;
   return (
     <div className={compact ? 'app admin-shell admin-shell-compact' : 'app admin-shell'}>
+      <AdminToastHost />
       <Suspense fallback={null}>
         {can('cms.read') && (
           <CmsRedirectCommandGuard viewerId={session.user.id} onOpen={() => openCms('redirects')} />
@@ -733,6 +839,7 @@ export function App() {
         selected={visiblePage}
         permissions={permissions}
         menuConfig={dynamicMenu.data?.config}
+        brand={brand}
         open={menu}
         compact={compact}
         onClose={() => setMenu(false)}
@@ -745,6 +852,7 @@ export function App() {
           key={session.user.id}
           accountId={session.user.id}
           permissions={permissions}
+          menuConfig={dynamicMenu.data?.config}
           selected={visiblePage}
           pins={preferences.shortcuts}
           onTogglePin={(next) => {
@@ -793,7 +901,7 @@ export function App() {
               {compact ? <PanelRightOpen size={19} /> : <PanelRightClose size={19} />}
             </button>
             <nav aria-label="مسیر فعلی" className="admin-breadcrumb">
-              <button type="button" onClick={() => setPage('dashboard')}>
+              <button type="button" onClick={() => navigate('dashboard')}>
                 مدیریت
               </button>
               <span aria-hidden="true">/</span>
@@ -806,7 +914,7 @@ export function App() {
               className="admin-finder-trigger"
               aria-label="رفتن به بخش"
               aria-haspopup="dialog"
-              aria-keyshortcuts="Alt+K"
+              aria-keyshortcuts="Alt+K Control+K Meta+K"
               onClick={openFinder}
             >
               <Search size={19} aria-hidden="true" />
@@ -816,6 +924,12 @@ export function App() {
               </kbd>
             </button>
             <span className="environment">محیط محلی</span>
+            <AdminNotificationCenter
+              accountId={session.user.id}
+              permissions={permissions}
+              stockLimit={preferences.stockLimit}
+              onNavigate={navigate}
+            />
             <button
               type="button"
               className="icon"
@@ -829,7 +943,10 @@ export function App() {
               className="icon"
               aria-label="تازه‌سازی اطلاعات"
               title="تازه‌سازی اطلاعات"
-              onClick={() => client.invalidateQueries({ queryKey: ['admin'] })}
+              onClick={() => {
+                void client.invalidateQueries({ queryKey: ['admin'] });
+                notifyAdmin('اطلاعات پنل به‌روزرسانی شد.', 'info', 2200);
+              }}
             >
               <RefreshCw size={17} />
             </button>
@@ -850,6 +967,7 @@ export function App() {
               key={visiblePage}
               page={visiblePage}
               permissions={permissions}
+              menuConfig={dynamicMenu.data?.config}
               onNavigate={navigate}
             />
           )}
@@ -860,6 +978,7 @@ export function App() {
                   accountId={session.user.id}
                   displayName={session.user.displayName ?? 'مدیر فروشگاه'}
                   permissions={permissions}
+                  menuConfig={dynamicMenu.data?.config}
                   preferences={preferences}
                   onSavePreferences={savePreferences}
                   onOpenFinder={openFinder}
@@ -927,7 +1046,10 @@ export function App() {
                   onAccounting={can('catalog.read') ? () => setPage('accounting') : undefined}
                 />
               ) : visiblePage === 'inventory' ? (
-                <InventoryPage writable={can('inventory.write')} />
+                <InventoryPage
+                  writable={can('inventory.write')}
+                  initialSearch={routeParams.q ?? ''}
+                />
               ) : visiblePage === 'finance' ? (
                 <FinancePage catalog={catalog.data} writable={can('finance.write')} />
               ) : visiblePage === 'credit-schedules' ? (
@@ -959,6 +1081,10 @@ export function App() {
                     viewerId={session.user.id}
                     inventoryReadable={can('inventory.read')}
                     inventoryWritable={can('inventory.write')}
+                    initialReference={routeParams.ref ?? ''}
+                    onOpenCustomer={
+                      can('customers.read') ? (q) => navigate('customers', { q }) : undefined
+                    }
                   />
                 </Suspense>
               ) : visiblePage === 'reviews' ? (
@@ -975,11 +1101,17 @@ export function App() {
                   writable={can('cms.write')}
                   draftWritable={can('cms.write') || can('cms.editor')}
                   activeSection={cmsSection}
-                  onSectionChange={setCmsSection}
+                  onSectionChange={(nextSection) => {
+                    setCmsSection(nextSection);
+                    syncAdminUrl('content', nextSection, 'push');
+                  }}
                   catalog={catalog.data}
                 />
               ) : visiblePage === 'customers' ? (
-                <CustomersPage viewerId={session.user.id} />
+                <CustomersPage
+                  viewerId={session.user.id}
+                  initialSearch={routeParams.q ?? ''}
+                />
               ) : visiblePage === 'staff' ? (
                 <StaffPage viewerId={session.user.id} writable={can('staff.write')} />
               ) : visiblePage === 'dynamic-studio' ? (

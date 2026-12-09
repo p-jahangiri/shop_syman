@@ -120,6 +120,11 @@ function setup(
       '../media/media': { ImageEditor: 'ImageEditor' },
       './product-help-command': helpCommand,
       './product-picker': { ProductPicker: 'ProductPicker' },
+      './product-description-editor': { ProductDescriptionEditor: 'ProductTextField' },
+      '../../api/contracts/catalog/products-contract': {
+        productLookupPath: () => '/admin/products/lookup',
+        readProductLookup: () => [],
+      },
       './product-videos': { ProductVideos: 'ProductVideos' },
       './product-editor-fields': {
         ProductTextField: 'ProductTextField',

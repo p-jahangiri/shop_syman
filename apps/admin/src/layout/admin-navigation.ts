@@ -246,3 +246,29 @@ export function filteredNavigationGroups(
     }))
     .filter((group) => group.items.length);
 }
+
+export function resolveAdminPageMeta(page: Page, menuConfig?: DynamicMenuConfigData | null) {
+  const base = navigation.find((item) => item.id === page);
+  const baseGroup = navigationGroups.find((group) =>
+    (group.pages as readonly Page[]).includes(page),
+  );
+  if (!base) return null;
+  if (menuConfig?.groups?.length) {
+    for (const group of menuConfig.groups) {
+      const override = group.pages.find((entry) => entry.id === page);
+      if (override) {
+        return {
+          ...base,
+          label: override.label?.trim() || base.label,
+          groupId: baseGroup?.id ?? group.id,
+          groupLabel: group.label?.trim() || baseGroup?.label || '',
+        };
+      }
+    }
+  }
+  return {
+    ...base,
+    groupId: baseGroup?.id ?? 'management',
+    groupLabel: baseGroup?.label ?? '',
+  };
+}

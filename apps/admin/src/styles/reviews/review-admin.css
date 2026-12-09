@@ -58,7 +58,7 @@
   background: var(--surface);
 }
 .review-queue-item[data-reported='true'] {
-  border-inline-start: 3px solid #bc7920;
+  border-inline-start: 3px solid var(--warning);
 }
 .review-queue-copy,
 .review-queue-meta,
@@ -118,8 +118,8 @@
   color: var(--muted);
 }
 .review-admin-stars [data-filled='true'] {
-  fill: #e6a841;
-  color: #b47414;
+  fill: var(--warning);
+  color: var(--warning);
 }
 .review-staff-photo {
   margin-block: 0.75rem;

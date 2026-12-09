@@ -169,6 +169,26 @@ export function ChargesPage({ writable }: { writable: boolean }) {
   );
 }
 
+function rialToTomanHint(raw: string): string | undefined {
+  const clean = raw
+    .trim()
+    .replace(/[۰-۹٠-٩]/g, (c) =>
+      String('۰۱۲۳۴۵۶۷۸۹'.includes(c) ? '۰۱۲۳۴۵۶۷۸۹'.indexOf(c) : '٠١٢٣٤٥٦٧٨٩'.indexOf(c)),
+    )
+    .replace(/[,٬\s]/g, '');
+  if (!/^[0-9]+$/.test(clean) || !clean) return undefined;
+  try {
+    const rial = BigInt(clean);
+    const toman = rial / 10n;
+    const rem = rial % 10n;
+    return rem === 0n
+      ? `معادل: ${toman.toLocaleString('fa-IR')} تومان`
+      : `معادل: ${toman.toLocaleString('fa-IR')} تومان و ${rem.toLocaleString('fa-IR')} ریال`;
+  } catch {
+    return undefined;
+  }
+}
+
 const fieldNames = [
   ['shippingNameFa', 'نام روش فارسی', 'rtl'],
   ['shippingNameEn', 'نام روش انگلیسی', 'ltr'],
@@ -347,7 +367,12 @@ function ChargeForm({
             )}
             {draft.shippingMode === 'flat' && (
               <div className="form-grid">
-                <Field label="هزینهٔ هر سفارش (ریال)" error={fieldErrors.fee} required>
+                <Field
+                  label="هزینهٔ هر سفارش (ریال)"
+                  hint={rialToTomanHint(draft.fee) ?? 'مبلغ را به ریال وارد کنید.'}
+                  error={fieldErrors.fee}
+                  required
+                >
                   <input
                     name="fee"
                     inputMode="numeric"
@@ -359,7 +384,11 @@ function ChargeForm({
                 </Field>
                 <Field
                   label="ارسال رایگان از مبلغ (ریال، اختیاری)"
-                  hint="مبنای آستانه، جمع اصل کالاهاست."
+                  hint={
+                    rialToTomanHint(draft.threshold)
+                      ? `${rialToTomanHint(draft.threshold)} · مبنای آستانه جمع اصل کالاهاست.`
+                      : 'مبنای آستانه، جمع اصل کالاهاست.'
+                  }
                   error={fieldErrors.threshold}
                 >
                   <input

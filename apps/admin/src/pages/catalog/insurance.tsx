@@ -2,6 +2,7 @@ import { upsertCategoryTemplate } from '../../features/catalog/template-library'
 import { TemplateCategories } from '../../features/catalog/template-categories';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import Dialog from '@mui/material/Dialog';
@@ -186,7 +187,7 @@ export function InsurancePage({ catalog, writable }: { catalog?: Catalog; writab
       key: 'actions',
       label: 'عملیات',
       type: 'custom',
-      width: 110,
+      width: 176,
       sticky: 'end',
       formatter: (row) => (
         <Stack direction="row" spacing={1}>
@@ -388,9 +389,9 @@ function InsuranceDialog({
         <DialogContent dividers>
           <ErrorBox error={serverError} />
           {error && (
-            <p className="error" role="alert">
+            <Alert severity="error" sx={{ mb: 2 }}>
               {error}
-            </p>
+            </Alert>
           )}
           <fieldset disabled={busy} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
             <Stack spacing={2.5}>

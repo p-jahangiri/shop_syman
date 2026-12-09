@@ -30,6 +30,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { GridLayoutBar } from '../../components/tables/grid-layout-bar';
+import { notifyAdmin } from '../../components/admin-toast';
 import { useDynamicEntityWorkspace } from '../../hooks/use-dynamic-entity-workspace';
 import { api } from '../../api/api';
 import { PriceHistory } from './price-history';
@@ -427,7 +428,7 @@ export function ProductsPage({
     refetchOnWindowFocus: false,
     retry: false,
   });
-  const items = query.isPlaceholderData ? [] : (query.data?.items ?? []);
+  const items = query.data?.items ?? [];
   const dynamic = useDynamicEntityWorkspace('product', items, rowId);
   const allCatalogColumns = useMemo<readonly WorkspaceColumn<WorkspaceProductRow, string>[]>(
     () => [...catalogColumns, ...dynamic.dynamicColumns],
@@ -671,15 +672,94 @@ export function ProductsPage({
         onRetry={() => void query.refetch()}
         selected={selected}
         onSelectionChange={setSelected}
-        renderBulkActions={(ids) => (
-          <Button
-            size="small"
-            startIcon={<Download size={16} />}
-            onClick={() => exportCatalogRows(items.filter((row) => ids.has(row.id)))}
-          >
-            خروجی CSV انتخاب‌شده‌ها
-          </Button>
-        )}
+        renderBulkActions={(ids) => {
+          const pickedRows = items.filter((row) => ids.has(row.id));
+          const activePicked = pickedRows.filter((row) => !row.archived);
+          const archivedPicked = pickedRows.filter((row) => row.archived);
+          return (
+            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+              <Button
+                size="small"
+                startIcon={<Download size={16} />}
+                onClick={() => {
+                  exportCatalogRows(pickedRows);
+                  notifyAdmin(
+                    `فایل CSV برای ${pickedRows.length.toLocaleString('fa-IR')} کالا آماده شد.`,
+                    'success',
+                  );
+                }}
+              >
+                خروجی CSV انتخاب‌شده‌ها
+              </Button>
+              {writable && activePicked.length > 0 && (
+                <Button
+                  size="small"
+                  color="warning"
+                  variant="outlined"
+                  disabled={command.blocked}
+                  onClick={async () => {
+                    let ok = 0;
+                    for (const row of activePicked) {
+                      try {
+                        await command.send(
+                          'archive',
+                          row.id,
+                          { productId: row.id, version: row.version, restore: false },
+                          'archive',
+                        );
+                        ok++;
+                      } catch {
+                        break;
+                      }
+                    }
+                    if (ok > 0) {
+                      setSelected(new Set());
+                      notifyAdmin(
+                        `${ok.toLocaleString('fa-IR')} کالا به بایگانی منتقل شد.`,
+                        'success',
+                      );
+                    }
+                  }}
+                >
+                  بایگانی گروهی ({activePicked.length.toLocaleString('fa-IR')})
+                </Button>
+              )}
+              {writable && archivedPicked.length > 0 && (
+                <Button
+                  size="small"
+                  color="success"
+                  variant="outlined"
+                  disabled={command.blocked}
+                  onClick={async () => {
+                    let ok = 0;
+                    for (const row of archivedPicked) {
+                      try {
+                        await command.send(
+                          'restore',
+                          row.id,
+                          { productId: row.id, version: row.version, restore: true },
+                          'archive',
+                        );
+                        ok++;
+                      } catch {
+                        break;
+                      }
+                    }
+                    if (ok > 0) {
+                      setSelected(new Set());
+                      notifyAdmin(
+                        `${ok.toLocaleString('fa-IR')} کالا از بایگانی بازگردانی شد.`,
+                        'success',
+                      );
+                    }
+                  }}
+                >
+                  بازگردانی گروهی ({archivedPicked.length.toLocaleString('fa-IR')})
+                </Button>
+              )}
+            </Stack>
+          );
+        }}
         hiddenColumns={view.hidden as Set<string>}
         onHiddenColumnsChange={(hidden) =>
           setView((old) => ({ ...old, hidden: hidden as Set<CatalogColumn> }))

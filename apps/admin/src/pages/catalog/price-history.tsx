@@ -30,6 +30,14 @@ const date = (value: string) =>
   new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium', timeStyle: 'short' }).format(
     new Date(value),
   );
+const tomanFromRial = (value: string | bigint) => {
+  const rial = typeof value === 'bigint' ? value : BigInt(value);
+  const abs = rial < 0n ? -rial : rial;
+  const toman = abs / 10n;
+  const rem = abs % 10n;
+  const formatted = toman.toLocaleString('fa-IR') + ' تومان';
+  return rem === 0n ? formatted : `${formatted} (+${rem.toLocaleString('fa-IR')} ریال)`;
+};
 const blankDraft = { variantId: '', direction: 'all', fromLocal: '', toLocal: '' };
 
 export function PriceHistory({
@@ -261,7 +269,8 @@ export function PriceHistory({
                   {!selected.isActive && <span className="badge">غیرفعال</span>}
                 </span>
                 <span>
-                  قیمت فعلی: <strong>{priceHistoryMoney(selected.currentPriceRial)}</strong>
+                  قیمت فعلی: <strong>{tomanFromRial(selected.currentPriceRial)}</strong>{' '}
+                  <small className="muted">({priceHistoryMoney(selected.currentPriceRial)})</small>
                 </span>
               </div>
             )}
@@ -286,9 +295,9 @@ export function PriceHistory({
                 <thead>
                   <tr>
                     <th>رویداد / SKU فعلی</th>
-                    <th>قیمت قبلی (ریال)</th>
-                    <th>قیمت جدید (ریال)</th>
-                    <th>تغییر (ریال)</th>
+                    <th>قیمت قبلی</th>
+                    <th>قیمت جدید</th>
+                    <th>تغییر</th>
                     <th>عامل ثبت (شناسه)</th>
                     <th>زمان رویداد</th>
                   </tr>
@@ -296,6 +305,7 @@ export function PriceHistory({
                 <tbody>
                   {query.data.items.map((row) => {
                     const delta = BigInt(row.newPriceRial) - BigInt(row.oldPriceRial);
+                    const absDelta = delta > 0n ? delta : -delta;
                     const variant = query.data.variants.find(
                       (v) => v.id.toLowerCase() === row.variantId.toLowerCase(),
                     );
@@ -308,10 +318,16 @@ export function PriceHistory({
                           </small>
                         </td>
                         <td data-sort-value={row.oldPriceRial}>
-                          {priceHistoryMoney(row.oldPriceRial)}
+                          <strong>{tomanFromRial(row.oldPriceRial)}</strong>
+                          <small style={{ display: 'block', color: 'var(--muted)' }}>
+                            {priceHistoryMoney(row.oldPriceRial)}
+                          </small>
                         </td>
                         <td data-sort-value={row.newPriceRial}>
-                          {priceHistoryMoney(row.newPriceRial)}
+                          <strong>{tomanFromRial(row.newPriceRial)}</strong>
+                          <small style={{ display: 'block', color: 'var(--muted)' }}>
+                            {priceHistoryMoney(row.newPriceRial)}
+                          </small>
                         </td>
                         <td data-sort-value={delta.toString()}>
                           <span
@@ -325,8 +341,11 @@ export function PriceHistory({
                               <ArrowDownRight size={15} aria-hidden="true" />
                             )}
                             {delta > 0n ? 'افزایش ' : 'کاهش '}
-                            {(delta > 0n ? delta : -delta).toLocaleString('fa-IR')} ریال
+                            {absDelta.toLocaleString('fa-IR')} ریال
                           </span>
+                          <small style={{ display: 'block', color: 'var(--muted)' }}>
+                            ({tomanFromRial(absDelta)})
+                          </small>
                         </td>
                         <td>
                           <bdi>{row.changedBy || 'ثبت‌کننده مشخص نشده'}</bdi>

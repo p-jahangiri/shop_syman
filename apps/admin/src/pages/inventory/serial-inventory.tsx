@@ -71,6 +71,8 @@ export function SerialInventoryPanel({
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const cursor = cursors.at(-1)!;
   const [choice, setChoice] = useState<SerialMode | ''>('');
+  const [scanInput, setScanInput] = useState('');
+  const [scanWarning, setScanWarning] = useState('');
   const [receipt, setReceipt] = useState('');
   const [receiptReason, setReceiptReason] = useState('');
   const [retireReason, setRetireReason] = useState('');
@@ -403,6 +405,53 @@ export function SerialInventoryPanel({
                     }}
                   >
                     <fieldset disabled={blocked || stock.mode === 'none'}>
+                      <Field
+                        label="اسکن سریع با بارکدخوان (با Enter به فهرست اضافه می‌شود)"
+                        hint={
+                          scanWarning ||
+                          `${receipt
+                            .split(/\r?\n/)
+                            .map((line) => line.trim())
+                            .filter(Boolean)
+                            .length.toLocaleString('fa-IR')} دستگاه در فهرست آمادهٔ ثبت`
+                        }
+                      >
+                        <input
+                          dir="ltr"
+                          value={scanInput}
+                          placeholder={
+                            stock.mode === 'imei'
+                              ? 'بارکد IMEI را اسکن کرده و Enter بزنید…'
+                              : 'بارکد سریال را اسکن کرده و Enter بزنید…'
+                          }
+                          onChange={(e) => {
+                            setScanInput(e.target.value);
+                            setScanWarning('');
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key !== 'Enter') return;
+                            e.preventDefault();
+                            const code = scanInput.trim();
+                            if (!code) return;
+                            const existing = receipt
+                              .split(/\r?\n/)
+                              .map((line) => line.trim())
+                              .filter(Boolean);
+                            if (existing.some((line) => line.toLowerCase() === code.toLowerCase())) {
+                              setScanWarning(`شناسهٔ «${code}» قبلاً در این فهرست اضافه شده است.`);
+                              setScanInput('');
+                              return;
+                            }
+                            if (existing.length >= 100) {
+                              setScanWarning('حداکثر ۱۰۰ دستگاه در هر ثبت دریافت مجاز است.');
+                              return;
+                            }
+                            setReceipt(existing.length ? `${existing.join('\n')}\n${code}` : code);
+                            setScanInput('');
+                            setScanWarning('');
+                          }}
+                        />
+                      </Field>
                       <Field
                         label={
                           stock.mode === 'imei' ? 'شناسه‌های IMEI دستگاه‌ها' : 'سریال دستگاه‌ها'

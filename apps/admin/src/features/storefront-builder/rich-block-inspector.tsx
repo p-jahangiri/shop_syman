@@ -8,8 +8,23 @@ import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { Plus } from 'lucide-react';
+import { formatJalaliTehran } from '@sayman/web-shared/lib/content/home-blocks-contract.ts';
 import type { HomeBlock, TrustBadgeItem } from '@sayman/web-shared/lib/shared/types.ts';
 import { BuilderImagePicker } from './builder-image-picker';
+
+function isoToLocalInput(iso?: string): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function localInputToIso(value: string): string | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
+}
 
 export function RichBlockInspector({
   block,
@@ -110,17 +125,21 @@ export function RichBlockInspector({
   }
 
   if (block.kind === 'flash_sale') {
-    const localValue = block.endsAt ? block.endsAt.slice(0, 16) : '';
+    const localValue = isoToLocalInput(block.endsAt);
     return (
       <TextField
         size="small"
         type="datetime-local"
-        label="زمان پایان شمارش معکوس (UTC)"
+        label="زمان پایان شمارش معکوس (زمان محلی)"
         value={localValue}
         slotProps={{ inputLabel: { shrink: true }, htmlInput: { dir: 'ltr' } }}
+        helperText={
+          block.endsAt
+            ? `معادل شمسی (تهران): ${formatJalaliTehran(block.endsAt)}`
+            : 'تاریخ به زمان محلی دستگاه شما انتخاب و به UTC ذخیره می‌شود.'
+        }
         onChange={(e) => {
-          const val = e.target.value;
-          onUpdate({ endsAt: val ? `${val}:00Z` : undefined });
+          onUpdate({ endsAt: localInputToIso(e.target.value) });
         }}
       />
     );

@@ -3,12 +3,14 @@ import { ArrowUpLeft, Clock3, Search, Star, X } from 'lucide-react';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import { filteredNavigationGroups, type Page } from './admin-navigation';
+import type { DynamicMenuConfigData } from '../api/contracts/dynamic-workspace';
 import { readRecentAdminPages, type AdminDashboardShortcut } from '../state/admin-ui-preferences';
 import '../styles/admin-quick-access.css';
 
 type Props = {
   accountId: string;
   permissions: readonly string[];
+  menuConfig?: DynamicMenuConfigData | null;
   selected: Page;
   pins: readonly AdminDashboardShortcut[];
   onTogglePin: (page: AdminDashboardShortcut) => void;
@@ -19,6 +21,7 @@ type Props = {
 export function AdminQuickAccess({
   accountId,
   permissions,
+  menuConfig,
   selected,
   pins,
   onTogglePin,
@@ -30,7 +33,7 @@ export function AdminQuickAccess({
   const title = useId();
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const groups = filteredNavigationGroups(permissions, query);
+  const groups = filteredNavigationGroups(permissions, query, menuConfig);
   const items = new Map(
     groups.flatMap((group) =>
       group.items.map((item) => [item.id, { ...item, group: group.label }]),

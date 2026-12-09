@@ -36,6 +36,11 @@ import {
   Plus,
 } from 'lucide-react';
 import { ProductPicker } from './product-picker';
+import { ProductDescriptionEditor } from './product-description-editor';
+import {
+  productLookupPath,
+  readProductLookup,
+} from '../../api/contracts/catalog/products-contract';
 import { api, ApiError } from '../../api/api';
 import { ImageEditor } from '../media/media';
 import { ProductVideos } from './product-videos';
@@ -138,7 +143,7 @@ function sectionForError(path: string): EditorSection {
   if (path === 'variants' || path.startsWith('variants.')) return 'variants';
   if (path.startsWith('attribute.') || path === 'attributes') return 'specifications';
   if (/^(images|imageUrls|videos)(\.|$)/.test(path)) return 'media';
-  if (/^(questions|buyingGuide)(\.|$)/.test(path)) return 'buying-guide';
+  if (/^(questions|buyingGuide|buyingGuideQuestions)(\.|$)/.test(path)) return 'buying-guide';
   if (/^(accessories|compatibleProducts)(\.|$)/.test(path)) return 'compatible-products';
   if (
     /^(status|purchaseMethods|purchaseMethodIds|chequePlanIds|featured|isDigital|returnPolicy)(\.|$)/.test(
@@ -301,6 +306,18 @@ function ProductEditorForm({
     content: ReturnType<typeof productHelpContent>;
   } | null>(null);
   const [helpSaving, setHelpSaving] = useState(false);
+  const compatibleIds = value.compatibleProductIds ?? [];
+  const compatibleLookup = useQuery({
+    queryKey: ['admin', 'compatible-products-lookup', compatibleIds],
+    queryFn: async ({ signal }) =>
+      readProductLookup(
+        await api<unknown>(productLookupPath(compatibleIds), { signal }),
+        compatibleIds,
+      ),
+    enabled: compatibleIds.length > 0,
+    staleTime: 60_000,
+    retry: false,
+  });
   const returnDefaults = useQuery({
     queryKey: ['admin', 'return-defaults', 'fa'],
     queryFn: ({ signal }) =>
@@ -905,19 +922,29 @@ function ProductEditorForm({
                     );
                   if (config.key === 'description')
                     return (
-                      <Box key={config.key} sx={{ gridColumn: '1 / -1' }}>
+                      <Stack key={config.key} spacing={2} sx={{ gridColumn: '1 / -1' }}>
                         <ProductTextField
-                          key={config.key}
-                          {...props}
+                          label="نشان ویژه روی کارت کالا (اختیاری)"
+                          help="برچسب کوتاه تبلیغاتی مثل «پیشنهاد ویژه»، «جدید» یا «موجود محدود» که روی کارت محصول در فروشگاه نمایش داده می‌شود."
+                          path="badgeFa"
+                          disabled={disabled}
+                          error={errors.badgeFa}
+                          value={value.badgeFa}
+                          onChange={(e) => change({ badgeFa: e.target.value })}
+                          placeholder="مثلاً: پیشنهاد ویژه، جدید، پرچمدار"
+                          slotProps={{ htmlInput: { maxLength: 60 } }}
+                        />
+                        <ProductDescriptionEditor
+                          label={props.label}
+                          help={props.help}
                           path="descriptionFa"
+                          locale="fa"
+                          disabled={disabled}
                           error={errors.descriptionFa}
                           value={value.descriptionFa}
-                          onChange={(e) => change({ descriptionFa: e.target.value })}
-                          multiline
-                          minRows={3}
-                          slotProps={{ htmlInput: { maxLength: 8000 } }}
+                          onChange={(next) => change({ descriptionFa: next })}
                         />
-                      </Box>
+                      </Stack>
                     );
                   return (
                     <Box
@@ -955,16 +982,24 @@ function ProductEditorForm({
                           }}
                           slotProps={{ htmlInput: { dir: 'ltr', maxLength: 250 } }}
                         />
-                        <ProductTextField
+                        <ProductDescriptionEditor
                           label="توضیح انگلیسی"
                           path="descriptionEn"
+                          locale="en"
                           value={value.descriptionEn}
                           disabled={disabled}
                           error={errors.descriptionEn}
-                          multiline
-                          minRows={3}
-                          onChange={(e) => change({ descriptionEn: e.target.value })}
-                          slotProps={{ htmlInput: { dir: 'ltr', maxLength: 8000 } }}
+                          onChange={(next) => change({ descriptionEn: next })}
+                        />
+                        <ProductTextField
+                          label="نشان انگلیسی کارت کالا (Badge)"
+                          path="badgeEn"
+                          value={value.badgeEn}
+                          disabled={disabled}
+                          error={errors.badgeEn}
+                          placeholder="e.g. Featured, New, Flagship"
+                          onChange={(e) => change({ badgeEn: e.target.value })}
+                          slotProps={{ htmlInput: { dir: 'ltr', maxLength: 60 } }}
                         />
                       </Stack>
                     </Box>
@@ -1416,22 +1451,30 @@ function ProductEditorForm({
                     کالاهای انتخاب‌شده ({value.compatibleProductIds.length} مورد):
                   </Typography>
                   <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
-                    {value.compatibleProductIds.map((pId) => (
-                      <Chip
-                        key={pId}
-                        label={`کد کالا: ${pId.slice(0, 8)}…`}
-                        color="primary"
-                        variant="outlined"
-                        disabled={helpDisabled}
-                        onDelete={() => {
-                          change({
-                            compatibleProductIds: (value.compatibleProductIds ?? []).filter(
-                              (id) => id !== pId,
-                            ),
-                          });
-                        }}
-                      />
-                    ))}
+                    {value.compatibleProductIds.map((pId) => {
+                      const matched = compatibleLookup.data?.find(
+                        (p) => p.id.toLowerCase() === pId.toLowerCase(),
+                      );
+                      const chipLabel = matched
+                        ? matched.nameFa || matched.slug
+                        : `کد کالا: ${pId.slice(0, 8)}…`;
+                      return (
+                        <Chip
+                          key={pId}
+                          label={chipLabel}
+                          color="primary"
+                          variant="outlined"
+                          disabled={helpDisabled}
+                          onDelete={() => {
+                            change({
+                              compatibleProductIds: (value.compatibleProductIds ?? []).filter(
+                                (id) => id !== pId,
+                              ),
+                            });
+                          }}
+                        />
+                      );
+                    })}
                   </Stack>
                 </Box>
               )}

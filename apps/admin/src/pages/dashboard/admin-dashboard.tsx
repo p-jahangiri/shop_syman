@@ -32,7 +32,13 @@ import {
   readDashboardTickets,
 } from '../../features/dashboard/admin-dashboard-data';
 import { orderDashboardSummary, orderWindow } from '../../features/dashboard/admin-dashboard-model';
-import { navigation, navigationGroups, type Page } from '../../layout/admin-navigation';
+import {
+  navigation,
+  navigationGroups,
+  resolveAdminPageMeta,
+  type Page,
+} from '../../layout/admin-navigation';
+import type { DynamicMenuConfigData } from '../../api/contracts/dynamic-workspace';
 import { canAccessAdminPage } from '../../auth/admin-page-access';
 import {
   adminDashboardShortcuts,
@@ -52,10 +58,11 @@ type Props = {
   accountId: string;
   displayName: string;
   permissions: readonly string[];
+  menuConfig?: DynamicMenuConfigData | null;
   preferences: AdminDashboardPreferences;
   onSavePreferences: (value: AdminDashboardPreferences) => void;
   onOpenFinder: () => void;
-  onNavigate: (page: Page) => void;
+  onNavigate: (page: Page, params?: { ref?: string; q?: string }) => void;
 };
 
 const widgetInfo = {
@@ -110,6 +117,7 @@ export function AdminDashboard({
   accountId,
   displayName,
   permissions,
+  menuConfig,
   preferences,
   onSavePreferences,
   onOpenFinder,
@@ -166,15 +174,17 @@ export function AdminDashboard({
             <div className="dashboard-shortcut-grid">
               {visibleShortcuts.map((page) => {
                 const item = destinations.get(page)!;
+                const meta = resolveAdminPageMeta(page, menuConfig);
                 return (
                   <button type="button" key={page} onClick={() => onNavigate(page)}>
                     <span className="dashboard-shortcut-icon">
                       <item.icon size={19} aria-hidden="true" />
                     </span>
                     <span className="dashboard-shortcut-text">
-                      <strong>{item.label}</strong>
+                      <strong>{meta?.label ?? item.label}</strong>
                       <small>
                         {shortcutDescription[page] ??
+                          meta?.groupLabel ??
                           navigationGroups.find((group) => group.pages.some((id) => id === page))
                             ?.label}
                       </small>
@@ -242,7 +252,7 @@ function DashboardWidget({
   widget: Exclude<AdminDashboardWidget, 'shortcuts'>;
   accountId: string;
   stockLimit: number;
-  onNavigate: (page: Page) => void;
+  onNavigate: Props['onNavigate'];
 }) {
   const context = { accountId, onNavigate };
   switch (widget) {
@@ -282,12 +292,26 @@ function DashboardWidget({
                 />
                 {low.length > 0 && (
                   <ul className="dashboard-stock-list" aria-label="اولویت‌های تأمین موجودی">
-                    {low.slice(0, 2).map((row) => (
+                    {low.slice(0, 3).map((row) => (
                       <li key={row.variantId}>
-                        <span title={row.name + ' · ' + row.sku}>{row.name}</span>
-                        <strong aria-label={fa.format(row.available) + ' واحد آزاد'}>
-                          {fa.format(row.available)}
-                        </strong>
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('inventory', { q: row.sku })}
+                          style={{
+                            all: 'unset',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            width: '100%',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '0.5rem',
+                          }}
+                        >
+                          <span title={row.name + ' · ' + row.sku}>{row.name}</span>
+                          <strong aria-label={fa.format(row.available) + ' واحد آزاد'}>
+                            {fa.format(row.available)}
+                          </strong>
+                        </button>
                       </li>
                     ))}
                   </ul>
@@ -465,6 +489,16 @@ function OrdersWidget({ accountId, onNavigate }: Pick<Props, 'accountId' | 'onNa
                   <dd>{fa.format(value)}</dd>
                 </div>
               ))}
+              <div data-tone="olive">
+                <dt>فروش قطعی ({fa.format(days)} روز)</dt>
+                <dd style={{ fontSize: '0.95rem' }}>{moneyLabel(summary.confirmedRevenueRial)}</dd>
+              </div>
+              <div data-tone="blue">
+                <dt>میانگین سبد خرید</dt>
+                <dd style={{ fontSize: '0.95rem' }}>
+                  {summary.averageOrderRial ? moneyLabel(summary.averageOrderRial) : '—'}
+                </dd>
+              </div>
             </dl>
             <div className="dashboard-order-split">
               <figure className="dashboard-chart">
@@ -552,16 +586,30 @@ function OrdersWidget({ accountId, onNavigate }: Pick<Props, 'accountId' | 'onNa
                       const [label, tone] = stateCopy[order.state];
                       return (
                         <li key={order.id}>
-                          <div>
-                            <bdi>{order.reference}</bdi>
-                            <small>{shortDay.format(new Date(order.createdAt))}</small>
-                          </div>
-                          <div>
-                            <span className="dashboard-status" data-tone={tone}>
-                              {label}
-                            </span>
-                            <small>{moneyLabel(order.payableTotalRial)}</small>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onNavigate('orders', { ref: order.reference })}
+                            style={{
+                              all: 'unset',
+                              cursor: 'pointer',
+                              display: 'flex',
+                              width: '100%',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: '0.75rem',
+                            }}
+                          >
+                            <div>
+                              <bdi>{order.reference}</bdi>
+                              <small>{shortDay.format(new Date(order.createdAt))}</small>
+                            </div>
+                            <div style={{ textAlign: 'end' }}>
+                              <span className="dashboard-status" data-tone={tone}>
+                                {label}
+                              </span>
+                              <small>{moneyLabel(order.payableTotalRial)}</small>
+                            </div>
+                          </button>
                         </li>
                       );
                     })}
@@ -804,52 +852,50 @@ function ActionRequiredCards({
 }: Pick<Props, 'accountId' | 'permissions' | 'onNavigate'> & { stockLimit: number }) {
   const cards = [
     {
-      widget: 'orders',
-      page: 'orders',
+      widget: 'orders' as const,
+      page: 'orders' as const,
       title: 'سفارش‌های در صف تکمیل',
       detail: 'سفارش‌های ثبت‌شده در ۱۴ روز اخیر',
-      read: async (signal: AbortSignal) => {
-        const d = await readDashboardOrders(signal);
-        return {
-          count: d.items.filter((o) => o.state === 'Paid' || o.state === 'CreditApproved').length,
-          complete: d.complete,
-        };
-      },
+      fetch: readDashboardOrders,
+      select: (d: Awaited<ReturnType<typeof readDashboardOrders>>) => ({
+        count: d.items.filter((o) => o.state === 'Paid' || o.state === 'CreditApproved').length,
+        complete: d.complete,
+      }),
     },
     {
-      widget: 'tickets',
-      page: 'tickets',
+      widget: 'tickets' as const,
+      page: 'tickets' as const,
       title: 'تیکت‌های نیازمند پاسخ',
       detail: 'تیکت‌های باز صندوق پشتیبانی',
-      read: async (signal: AbortSignal) => {
-        const d = await readDashboardTickets(signal);
-        return { count: d.open, complete: d.complete };
-      },
+      fetch: readDashboardTickets,
+      select: (d: Awaited<ReturnType<typeof readDashboardTickets>>) => ({
+        count: d.open,
+        complete: d.complete,
+      }),
     },
     {
-      widget: 'inventory',
-      page: 'inventory',
+      widget: 'inventory' as const,
+      page: 'inventory' as const,
       title: 'تنوع‌های کم‌موجود یا ناموجود',
       detail: 'موجودی آزاد تا ' + fa.format(stockLimit) + ' واحد',
-      read: async (signal: AbortSignal) => {
-        const d = await readDashboardStock(signal);
-        return {
-          count: d.items.filter((i) => i.available <= stockLimit).length,
-          complete: d.complete,
-        };
-      },
+      fetch: readDashboardStock,
+      select: (d: Awaited<ReturnType<typeof readDashboardStock>>) => ({
+        count: d.items.filter((i) => i.available <= stockLimit).length,
+        complete: d.complete,
+      }),
     },
     {
-      widget: 'cheques',
-      page: 'credit-schedules',
+      widget: 'cheques' as const,
+      page: 'credit-schedules' as const,
       title: 'چک‌های سررسیدشده',
       detail: 'بازهٔ ۳۰ روزهٔ سررسید',
-      read: async (signal: AbortSignal) => {
-        const d = await readDashboardCheques(signal);
-        return { count: d.overdue, complete: d.complete };
-      },
+      fetch: readDashboardCheques,
+      select: (d: Awaited<ReturnType<typeof readDashboardCheques>>) => ({
+        count: d.overdue,
+        complete: d.complete,
+      }),
     },
-  ] as const;
+  ];
   const allowed = cards.filter((card) => canOpen(card.page, permissions));
   if (!allowed.length) return null;
   return (
@@ -857,7 +903,17 @@ function ActionRequiredCards({
       <h3>نیازمند اقدام</h3>
       <div className="action-required-grid">
         {allowed.map((card) => (
-          <ActionCard key={card.widget} accountId={accountId} card={card} onNavigate={onNavigate} />
+          <ActionCard
+            key={card.widget}
+            accountId={accountId}
+            widget={card.widget}
+            page={card.page}
+            title={card.title}
+            detail={card.detail}
+            fetcher={card.fetch as (signal: AbortSignal) => Promise<unknown>}
+            select={card.select as (data: unknown) => { count: number; complete: boolean }}
+            onNavigate={onNavigate}
+          />
         ))}
       </div>
     </section>
@@ -865,37 +921,43 @@ function ActionRequiredCards({
 }
 function ActionCard({
   accountId,
-  card,
+  widget,
+  page,
+  title,
+  detail,
+  fetcher,
+  select,
   onNavigate,
 }: {
   accountId: string;
-  card: {
-    widget: string;
-    page: Page;
-    title: string;
-    detail: string;
-    read: (signal: AbortSignal) => Promise<{ count: number; complete: boolean }>;
-  };
+  widget: DataWidget;
+  page: Page;
+  title: string;
+  detail: string;
+  fetcher: (signal: AbortSignal) => Promise<unknown>;
+  select: (data: unknown) => { count: number; complete: boolean };
   onNavigate: Props['onNavigate'];
 }) {
   const query = useQuery({
-    queryKey: ['admin', 'dashboard-actions', accountId, adminViewRevision(), card.widget],
-    queryFn: ({ signal }) => card.read(signal),
+    queryKey: ['admin', 'dashboard', accountId, adminViewRevision(), widget],
+    queryFn: ({ signal }) => fetcher(signal),
+    select,
     staleTime: 60_000,
     refetchInterval: 120_000,
+    gcTime: 60_000,
   });
   return (
     <button
       type="button"
       className="action-card"
       style={{ textAlign: 'start' }}
-      onClick={() => onNavigate(card.page)}
+      onClick={() => onNavigate(page)}
     >
       <strong>
         {query.data ? fa.format(query.data.count) : query.isError ? 'دریافت ناموفق' : '…'}
       </strong>
-      <h4>{card.title}</h4>
-      <p>{card.detail}</p>
+      <h4>{title}</h4>
+      <p>{detail}</p>
       {query.data && !query.data.complete && <small>شمارش محدود به داده‌های دریافت‌شده است.</small>}
       {query.isRefetchError && <small>به‌روزرسانی ناموفق؛ آخرین داده نمایش داده می‌شود.</small>}
       <span className="action-card-link">بازکردن بخش ←</span>

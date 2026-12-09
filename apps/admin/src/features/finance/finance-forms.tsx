@@ -8,6 +8,25 @@ import { methodInputSchema, planInputSchema } from '../../api/contracts/finance/
 import { FinanceReviewBox } from './finance-review-box';
 import { basisPoints, displayPercent, displayRial, percentInput } from '../../utils/finance-inputs';
 import { adminViewRevision } from '../../auth/admin-view-authority';
+function rialToTomanHint(raw: string): string | undefined {
+  const clean = raw
+    .trim()
+    .replace(/[۰-۹٠-٩]/g, (c) =>
+      String('۰۱۲۳۴۵۶۷۸۹'.includes(c) ? '۰۱۲۳۴۵۶۷۸۹'.indexOf(c) : '٠١٢٣٤٥٦٧٨٩'.indexOf(c)),
+    )
+    .replace(/[,٬\s]/g, '');
+  if (!/^[0-9]+$/.test(clean) || !clean) return undefined;
+  try {
+    const rial = BigInt(clean);
+    const toman = rial / 10n;
+    const rem = rial % 10n;
+    return rem === 0n
+      ? `معادل: ${toman.toLocaleString('fa-IR')} تومان`
+      : `معادل: ${toman.toLocaleString('fa-IR')} تومان و ${rem.toLocaleString('fa-IR')} ریال`;
+  } catch {
+    return undefined;
+  }
+}
 function MissingCatalog({ catalog }: { catalog?: Catalog }) {
   const client = useQueryClient();
   return catalog ? null : (
@@ -365,7 +384,11 @@ export function MethodForm({
               <option value="installment">اقساط ارائه‌دهنده</option>
             </select>
           </Field>
-          <Field label="حداقل مبلغ ریال (اختیاری)" error={errors.minAmountRial}>
+          <Field
+            label="حداقل مبلغ ریال (اختیاری)"
+            hint={rialToTomanHint(v.minAmountRial)}
+            error={errors.minAmountRial}
+          >
             <input
               name="minAmountRial"
               maxLength={32}
@@ -378,7 +401,11 @@ export function MethodForm({
               }}
             />
           </Field>
-          <Field label="حداکثر مبلغ ریال (اختیاری)" error={errors.maxAmountRial}>
+          <Field
+            label="حداکثر مبلغ ریال (اختیاری)"
+            hint={rialToTomanHint(v.maxAmountRial)}
+            error={errors.maxAmountRial}
+          >
             <input
               name="maxAmountRial"
               maxLength={32}
@@ -652,7 +679,11 @@ export function PlanForm({
               }}
             />
           </Field>
-          <Field label="حداقل مبلغ ریال" error={errors.minAmountRial}>
+          <Field
+            label="حداقل مبلغ ریال"
+            hint={rialToTomanHint(v.minAmountRial)}
+            error={errors.minAmountRial}
+          >
             <input
               name="minAmountRial"
               maxLength={32}
@@ -665,7 +696,11 @@ export function PlanForm({
               }}
             />
           </Field>
-          <Field label="حداکثر مبلغ ریال" error={errors.maxAmountRial}>
+          <Field
+            label="حداکثر مبلغ ریال"
+            hint={rialToTomanHint(v.maxAmountRial)}
+            error={errors.maxAmountRial}
+          >
             <input
               name="maxAmountRial"
               maxLength={32}

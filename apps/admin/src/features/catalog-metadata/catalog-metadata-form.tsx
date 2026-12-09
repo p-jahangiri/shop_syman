@@ -520,7 +520,7 @@ function QuickAttributeDialog({
     setSaving(true);
     setError(undefined);
     try {
-      await api('/admin/attributes', {
+      const created = await api<{ id: string }>('/admin/attributes', {
         method: 'POST',
         body: JSON.stringify({
           key: finalKey,
@@ -534,7 +534,7 @@ function QuickAttributeDialog({
         }),
       });
       await client.invalidateQueries({ queryKey: ['admin', 'catalog'] });
-      onCreated(finalKey, groupName);
+      onCreated(created.id, groupName);
       onClose();
     } catch (e) {
       setError(e);
@@ -671,7 +671,7 @@ function CategoryIconPicker({
                 alignItems: 'center',
                 gap: '6px',
                 padding: '4px 8px',
-                border: '1px solid var(--border-color, #ccc)',
+                border: '1px solid var(--border)',
                 borderRadius: '6px',
               }}
             >
@@ -679,7 +679,7 @@ function CategoryIconPicker({
               <bdi style={{ fontSize: '0.85rem' }}>{value}</bdi>
             </div>
           ) : (
-            <span style={{ fontSize: '0.85rem', color: 'var(--text-muted, #777)' }}>
+            <span style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
               بدون آیکون
             </span>
           )}
@@ -747,7 +747,7 @@ function CategoryIconPicker({
           maxHeight: '200px',
           overflowY: 'auto',
           padding: '8px',
-          border: '1px solid var(--border-color, #e0e0e0)',
+          border: '1px solid var(--border)',
           borderRadius: '8px',
         }}
       >
@@ -766,7 +766,12 @@ function CategoryIconPicker({
         ))}
         {filteredIcons.length === 0 && (
           <div
-            style={{ gridColumn: '1 / -1', padding: '12px', textAlign: 'center', color: '#888' }}
+            style={{
+              gridColumn: '1 / -1',
+              padding: '12px',
+              textAlign: 'center',
+              color: 'var(--muted)',
+            }}
           >
             آیکونی با این عنوان پیدا نشد. می‌توانید شناسه دلخواه Iconify را در کادر بالا وارد کنید.
           </div>
@@ -807,15 +812,25 @@ function CategoryRules({
     onChange([...sorted]);
   }
 
-  const matching = attributes.filter((a) => {
-    const rule = indexed.get(a.id);
-    if (linkedOnly && !rule) return false;
-    if (groupFilter && rule?.groupName !== groupFilter) return false;
-    return adminListMatches(
-      [a.key, attributeTypeLabels[a.dataType], ...a.translations.map((tr) => tr.name)],
-      search,
-    );
-  });
+  const sortedRules = [...rules].sort((a, b) => a.sortOrder - b.sortOrder);
+  const matching = attributes
+    .filter((a) => {
+      const rule = indexed.get(a.id);
+      if (linkedOnly && !rule) return false;
+      if (groupFilter && rule?.groupName !== groupFilter) return false;
+      return adminListMatches(
+        [a.key, attributeTypeLabels[a.dataType], ...a.translations.map((tr) => tr.name)],
+        search,
+      );
+    })
+    .sort((a, b) => {
+      const ruleA = indexed.get(a.id);
+      const ruleB = indexed.get(b.id);
+      if (ruleA && ruleB) return ruleA.sortOrder - ruleB.sortOrder;
+      if (ruleA) return -1;
+      if (ruleB) return 1;
+      return 0;
+    });
   return (
     <section className="catalog-rule-section" aria-label="ویژگی‌های دسته">
       <div className="catalog-option-heading">
@@ -884,7 +899,7 @@ function CategoryRules({
         {matching.map((a) => {
           const rule = indexed.get(a.id);
           const title = metadataName(a, a.key);
-          const ruleIndex = rules.findIndex((r) => r.attributeId === a.id);
+          const ruleIndex = sortedRules.findIndex((r) => r.attributeId === a.id);
           return (
             <div className="catalog-rule" key={a.id}>
               <div className="catalog-option-heading">
@@ -958,8 +973,8 @@ function CategoryRules({
                       <span
                         style={{
                           fontSize: '0.8rem',
-                          color: 'var(--text-muted, #777)',
-                          marginRight: '6px',
+                          color: 'var(--muted)',
+                          marginInlineStart: '6px',
                         }}
                       >
                         ترتیب: {rule.sortOrder}

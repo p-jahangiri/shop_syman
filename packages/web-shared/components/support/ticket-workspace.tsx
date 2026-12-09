@@ -165,17 +165,24 @@ export function TicketWorkspace({
       () => null,
     ),
     unresolved = entry?.state === 'pending' || entry?.state === 'unknown';
-  const select = (id: string | null) => {
-    if (id === selected) return;
-    if (
-      staff &&
-      hasDraft.current &&
-      !window.confirm(text('پاسخ ارسال‌نشده کنار گذاشته شود؟', 'Discard the unsent reply?'))
-    )
-      return;
+  const [pendingSelect, setPendingSelect] = useState<{ hasTarget: boolean; id: string | null }>({
+    hasTarget: false,
+    id: null,
+  });
+  const applySelect = (id: string | null) => {
+    setPendingSelect({ hasTarget: false, id: null });
+    hasDraft.current = false;
     if (staff && !id) focusInbox.current = true;
     if (onSelect) onSelect(id);
     else setSelected(id);
+  };
+  const select = (id: string | null) => {
+    if (id === selected) return;
+    if (staff && hasDraft.current) {
+      setPendingSelect({ hasTarget: true, id });
+      return;
+    }
+    applySelect(id);
   };
   const load = useCallback(
     async (
@@ -649,6 +656,43 @@ export function TicketWorkspace({
           )}
         </div>
       </section>
+      {pendingSelect.hasTarget && (
+        <div
+          className="ticket-notice"
+          role="alertdialog"
+          aria-label={text('تأیید خروج از پیش‌نویس پاسخ', 'Confirm discard unsent reply')}
+          style={{
+            gridColumn: '1 / -1',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.75rem',
+          }}
+        >
+          <span>
+            {text(
+              'پاسخ ارسال‌نشده در این تیکت دارید. آیا پیش‌نویس کنار گذاشته شود؟',
+              'You have an unsent reply in this ticket. Discard the draft?',
+            )}
+          </span>
+          <div className="ticket-actions">
+            <button
+              type="button"
+              onClick={() => setPendingSelect({ hasTarget: false, id: null })}
+            >
+              {text('ادامهٔ ویرایش پاسخ', 'Keep editing')}
+            </button>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => applySelect(pendingSelect.id)}
+            >
+              {text('کنار گذاشتن و تغییر گفت‌وگو', 'Discard and switch')}
+            </button>
+          </div>
+        </div>
+      )}
       {selected ? (
         <TicketConversation
           key={owner + ':' + selected}
@@ -1165,6 +1209,58 @@ function TicketConversation({
             </p>
           ) : (
             <form onSubmit={(event) => void reply(event)}>
+              {staff && writable && (
+                <div
+                  className="ticket-canned-replies"
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: '0.45rem',
+                    marginBottom: '0.75rem',
+                    alignItems: 'center',
+                  }}
+                >
+                  <small style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>پاسخ‌های آماده:</small>
+                  {[
+                    [
+                      'پیگیری ارسال',
+                      'سلام و وقت بخیر. سفارش شما در مرحلهٔ آماده‌سازی است و پس از تحویل به شرکت حمل، کد رهگیری در حساب کاربری شما ثبت می‌شود.',
+                    ],
+                    [
+                      'راهنمای گارانتی',
+                      'سلام و وقت بخیر. تمام کالاهای ارائه‌شده با گارانتی معتبر شرکتی عرضه می‌شوند و جزئیات پوشش گارانتی روی کارت و صفحهٔ محصول درج شده است.',
+                    ],
+                    [
+                      'خرید چکی',
+                      'سلام و وقت بخیر. برای بررسی درخواست خرید چکی لطفاً تصویر واضح مدارک و برگ چک را از بخش حساب کاربری ← خرید چکی بارگذاری فرمایید.',
+                    ],
+                    [
+                      'نیاز به اطلاعات بیشتر',
+                      'سلام و وقت بخیر. برای بررسی دقیق‌تر، لطفاً شمارهٔ سفارش (SM-...) یا تصویر واضحی از مورد مطرح‌شده را در همین تیکت ارسال فرمایید.',
+                    ],
+                    [
+                      'پایان‌بندی',
+                      'سپاس از همراهی شما. در صورت نیاز به راهنمایی بیشتر، در همین گفت‌وگو در خدمت شما هستیم.',
+                    ],
+                  ].map(([label, snippet]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      disabled={busy || failed || hashing}
+                      style={{
+                        fontSize: '0.78rem',
+                        padding: '0.28rem 0.65rem',
+                        minHeight: '30px',
+                      }}
+                      onClick={() =>
+                        setBody((prev) => (prev.trim() ? `${prev.trim()}\n\n${snippet}` : snippet))
+                      }
+                    >
+                      + {label}
+                    </button>
+                  ))}
+                </div>
+              )}
               <label className="ticket-field">
                 <span>{text('پاسخ تازه', 'New reply')}</span>
                 <textarea

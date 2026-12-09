@@ -331,6 +331,7 @@ function StaffPhoto({ id, revision, slot }: { id: string; revision: string; slot
   const [attempt, setAttempt] = useState(0);
   const [src, setSrc] = useState('');
   const [error, setError] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
   useEffect(() => {
     if (!attempt) return;
     const controller = new AbortController();
@@ -358,7 +359,43 @@ function StaffPhoto({ id, revision, slot }: { id: string; revision: string; slot
   return (
     <div className="review-staff-photo">
       {src ? (
-        <img src={src} alt={'عکس ' + slot.toLocaleString('fa-IR') + ' این دیدگاه'} />
+        <>
+          <button
+            type="button"
+            onClick={() => setZoomed(true)}
+            style={{
+              padding: 0,
+              border: '1px solid var(--border)',
+              borderRadius: '0.75rem',
+              background: 'transparent',
+              overflow: 'hidden',
+              cursor: 'zoom-in',
+            }}
+            title="بزرگ‌نمایی عکس"
+            aria-label={'بزرگ‌نمایی عکس ' + slot.toLocaleString('fa-IR')}
+          >
+            <img src={src} alt={'عکس ' + slot.toLocaleString('fa-IR') + ' این دیدگاه'} />
+          </button>
+          {zoomed && (
+            <Modal
+              title={'عکس ' + slot.toLocaleString('fa-IR') + ' دیدگاه'}
+              onClose={() => setZoomed(false)}
+            >
+              <div style={{ display: 'flex', justifyContent: 'center', padding: '0.5rem 0' }}>
+                <img
+                  src={src}
+                  alt={'عکس ' + slot.toLocaleString('fa-IR') + ' این دیدگاه'}
+                  style={{
+                    maxWidth: '100%',
+                    maxHeight: '75vh',
+                    borderRadius: '0.75rem',
+                    objectFit: 'contain',
+                  }}
+                />
+              </div>
+            </Modal>
+          )}
+        </>
       ) : attempt && !error ? (
         <span role="status">در حال دریافت عکس…</span>
       ) : (

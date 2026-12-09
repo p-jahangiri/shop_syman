@@ -223,10 +223,27 @@ function StockFilter({
   );
 }
 
-export function InventoryPage({ writable }: { writable: boolean }) {
-  const [search, setSearch] = useState('');
+export function InventoryPage({
+  writable,
+  initialSearch = '',
+}: {
+  writable: boolean;
+  initialSearch?: string;
+}) {
+  const [search, setSearch] = useState(initialSearch);
   const [groupByProduct, setGroupByProduct] = useState(false);
-  const [filters, setFilters] = useState(emptyInventoryWorkspace);
+  const [filters, setFilters] = useState(() => ({
+    ...emptyInventoryWorkspace,
+    query: initialSearch.trim(),
+  }));
+  useEffect(() => {
+    const trimmed = initialSearch.trim();
+    if (!trimmed) return;
+    setSearch(trimmed);
+    setFilters((current) =>
+      current.query === trimmed ? current : { ...current, query: trimmed, page: 0 },
+    );
+  }, [initialSearch]);
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
   const [selected, setSelected] = useState<InventoryRow | null>(null);
   const [history, setHistory] = useState<{ row: InventoryRow | null; key: number }>({
@@ -868,11 +885,17 @@ function StockForm({
                 size="small"
                 sx={{ minWidth: 44, height: 48, fontWeight: 700 }}
                 onClick={() => {
+                  const raw = input
+                    .trim()
+                    .replace(/[۰-۹٠-٩]/g, (c) =>
+                      String(
+                        '۰۱۲۳۴۵۶۷۸۹'.includes(c)
+                          ? '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)
+                          : '٠١٢٣٤٥٦٧٨٩'.indexOf(c),
+                      ),
+                    );
                   const cur =
-                    parseInt(
-                      input.trim() || (mode === 'count' ? String(stock.data.onHand) : '0'),
-                      10,
-                    ) || 0;
+                    parseInt(raw || (mode === 'count' ? String(stock.data.onHand) : '0'), 10) || 0;
                   if (mode === 'count') {
                     if (cur > 0) setInput(String(cur - 1));
                   } else {
@@ -916,11 +939,17 @@ function StockForm({
                 size="small"
                 sx={{ minWidth: 44, height: 48, fontWeight: 700 }}
                 onClick={() => {
+                  const raw = input
+                    .trim()
+                    .replace(/[۰-۹٠-٩]/g, (c) =>
+                      String(
+                        '۰۱۲۳۴۵۶۷۸۹'.includes(c)
+                          ? '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)
+                          : '٠١٢٣٤٥٦٧٨٩'.indexOf(c),
+                      ),
+                    );
                   const cur =
-                    parseInt(
-                      input.trim() || (mode === 'count' ? String(stock.data.onHand) : '0'),
-                      10,
-                    ) || 0;
+                    parseInt(raw || (mode === 'count' ? String(stock.data.onHand) : '0'), 10) || 0;
                   setInput(String(cur + 1));
                 }}
                 title="افزایش یک واحد"
@@ -936,11 +965,18 @@ function StockForm({
                   variant="text"
                   sx={{ fontSize: 12, px: 1 }}
                   onClick={() => {
+                    const raw = input
+                      .trim()
+                      .replace(/[۰-۹٠-٩]/g, (c) =>
+                        String(
+                          '۰۱۲۳۴۵۶۷۸۹'.includes(c)
+                            ? '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)
+                            : '٠١٢٣٤٥٦٧٨٩'.indexOf(c),
+                        ),
+                      );
                     const cur =
-                      parseInt(
-                        input.trim() || (mode === 'count' ? String(stock.data.onHand) : '0'),
-                        10,
-                      ) || 0;
+                      parseInt(raw || (mode === 'count' ? String(stock.data.onHand) : '0'), 10) ||
+                      0;
                     setInput(String(cur + step));
                   }}
                 >

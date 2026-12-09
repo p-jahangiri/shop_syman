@@ -351,22 +351,21 @@ export function StaffPage({ viewerId, writable }: { viewerId: string; writable: 
                               >
                                 پرونده <ArrowLeft size={15} aria-hidden="true" />
                               </button>
-                              {writable && row.id.toLowerCase() !== viewerId.toLowerCase() && (
-                                <button
-                                  type="button"
-                                  className="row-action danger-action"
-                                  style={{
-                                    color: 'var(--danger, #ef4444)',
-                                    borderColor:
-                                      'color-mix(in oklch, var(--danger, #ef4444) 35%, var(--border))',
-                                  }}
-                                  onClick={() => setDeletingStaff(row)}
-                                  title="حذف همکار"
-                                  aria-label={'حذف همکار ' + (row.displayName || row.userName)}
-                                >
-                                  <Trash2 size={14} aria-hidden="true" />
-                                </button>
-                              )}
+                              {writable &&
+                                row.isActive &&
+                                row.id.toLowerCase() !== viewerId.toLowerCase() && (
+                                  <button
+                                    type="button"
+                                    className="row-action danger"
+                                    onClick={() => setDeletingStaff(row)}
+                                    title="غیرفعال‌سازی و حذف همکار"
+                                    aria-label={
+                                      'غیرفعال‌سازی همکار ' + (row.displayName || row.userName)
+                                    }
+                                  >
+                                    <Trash2 size={14} aria-hidden="true" />
+                                  </button>
+                                )}
                             </div>
                           </td>
                         </tr>
@@ -452,9 +451,9 @@ export function StaffPage({ viewerId, writable }: { viewerId: string; writable: 
                 type="button"
                 className="danger"
                 style={{
-                  backgroundColor: 'var(--danger, #ef4444)',
-                  color: '#ffffff',
-                  border: 'none',
+                  backgroundColor: 'var(--danger)',
+                  color: 'var(--bg)',
+                  borderColor: 'var(--danger)',
                 }}
                 disabled={deleteBusy}
                 onClick={() => void confirmDeleteStaff()}

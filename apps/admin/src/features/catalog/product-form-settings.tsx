@@ -394,6 +394,7 @@ function CategoryFieldsEditor({
           slug: category.slug,
           parentId: category.parentId ?? null,
           imageUrl: category.imageUrl,
+          icon: category.icon ?? null,
           sortOrder: category.sortOrder,
           isActive: category.isActive,
           version: category.version,

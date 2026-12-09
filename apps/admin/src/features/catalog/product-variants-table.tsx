@@ -304,7 +304,7 @@ export function ProductVariantsTable({
       {
         field: 'referencePrice',
         headerName: 'پیش از تخفیف (تومان)',
-        ...(pricingOnly ? { flex: 1, minWidth: 174 } : { width: 182 }),
+        ...(pricingOnly ? { flex: 1, minWidth: 224 } : { width: 232 }),
         sortComparator: compareAmounts,
         renderHeader: () => heading('discount', 'پیش از تخفیف · تومان'),
         renderCell: (p) => {
@@ -481,6 +481,7 @@ export function ProductVariantsTable({
       labelFa: 'axes',
       price: 'price',
       referencePrice: 'discount',
+      discountPercent: 'discount',
       warrantyFa: 'warranty',
     };
     const configured = result
@@ -488,9 +489,15 @@ export function ProductVariantsTable({
         if (pricingOnly && ['actions', 'warrantyFa', 'isActive'].includes(column.field))
           return false;
         const config = fields.find((f) => f.key === keys[column.field]);
-        return !config || config.visible || (column.field === 'referencePrice' && hasReference);
+        return (
+          !config ||
+          config.visible ||
+          ((column.field === 'referencePrice' || column.field === 'discountPercent') &&
+            hasReference)
+        );
       })
       .map((column) => {
+        if (column.field === 'discountPercent') return column;
         const config = fields.find((f) => f.key === keys[column.field]);
         return config
           ? {

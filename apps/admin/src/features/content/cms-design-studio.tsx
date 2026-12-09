@@ -351,10 +351,19 @@ export function CmsDesignStudio({
                   type="button"
                   key={group}
                   onClick={() =>
-                    selectDesign((design) => {
-                      const next = { ...design.overrides };
-                      delete next[group];
-                      return { ...design, overrides: next };
+                    update((current) => {
+                      const currentDesign = editableSiteDesign(current);
+                      const nextOverrides = { ...currentDesign.overrides };
+                      delete nextOverrides[group];
+                      const nextPatch: Partial<DesignDraft> = {
+                        design: { ...currentDesign, overrides: nextOverrides },
+                      };
+                      if (group === 'layout' && current.appearance?.categoryCardStyles) {
+                        const nextAppearance = { ...current.appearance };
+                        delete nextAppearance.categoryCardStyles;
+                        nextPatch.appearance = nextAppearance;
+                      }
+                      return nextPatch;
                     })
                   }
                 >

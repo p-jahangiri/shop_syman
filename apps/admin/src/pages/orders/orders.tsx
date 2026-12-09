@@ -16,7 +16,16 @@ import {
   unitemizedTaxNotice,
 } from '@sayman/web-shared/lib/checkout/checkout-shipping.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Clock3, Package, RotateCw, Search, Settings2, SlidersHorizontal, X } from 'lucide-react';
+import {
+  Clock3,
+  Package,
+  Printer,
+  RotateCw,
+  Search,
+  Settings2,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import {
   DynamicFieldCell,
   formatDynamicFieldDisplay,
@@ -64,8 +73,135 @@ const dateTime = new Intl.DateTimeFormat('fa-IR', {
   timeZone: 'Asia/Tehran',
 });
 const date = (v: string) => dateTime.format(new Date(v));
-const amount = (v: string | null) =>
-  v === null ? 'تفکیک نشده' : new Intl.NumberFormat('fa-IR').format(BigInt(v)) + ' ریال';
+const amount = (v: string | null) => {
+  if (v === null) return 'تفکیک نشده';
+  const rial = BigInt(v);
+  const abs = rial < 0n ? -rial : rial;
+  const toman = abs / 10n;
+  const rem = abs % 10n;
+  const tomanStr =
+    (rial < 0n ? '−' : '') +
+    toman.toLocaleString('fa-IR') +
+    ' تومان' +
+    (rem !== 0n ? ` (+${rem.toLocaleString('fa-IR')} ریال)` : '');
+  return `${tomanStr} (${rial.toLocaleString('fa-IR')} ریال)`;
+};
+
+function escapeHtml(value: string) {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function printOrderInvoice(o: OrderDetail, stateLabel: string) {
+  const popup = window.open('', '_blank', 'width=860,height=920');
+  if (!popup) return;
+  const rowsHtml = o.lines
+    .map(
+      (line, idx) => `
+      <tr>
+        <td>${(idx + 1).toLocaleString('fa-IR')}</td>
+        <td><strong>${escapeHtml(line.name)}</strong><br/><small>${escapeHtml(line.label)}${line.warranty ? ' · ' + escapeHtml(line.warranty) : ''}</small></td>
+        <td dir="ltr">${escapeHtml(line.sku)}</td>
+        <td>${line.quantity.toLocaleString('fa-IR')}</td>
+        <td>${escapeHtml(amount(line.lineTotalRial))}</td>
+      </tr>`,
+    )
+    .join('');
+  const addressHtml = o.delivery
+    ? `ایران، ${escapeHtml(o.delivery.province)}، ${escapeHtml(o.delivery.city)}<br/>${escapeHtml(o.delivery.address)}<br/>کد پستی: <bdi>${escapeHtml(o.delivery.postalCode)}</bdi>`
+    : 'سفارش دیجیتال (بدون ارسال فیزیکی)';
+  popup.document.write(`<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <title>فاکتور و برچسب ارسال ${escapeHtml(o.summary.reference)}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Vazirmatn, Tahoma, sans-serif; color: #1a1f1b; margin: 24px; line-height: 1.7; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #2f4226; padding-bottom: 14px; margin-bottom: 18px; }
+    .header h1 { margin: 0 0 4px; font-size: 20px; }
+    .meta { font-size: 13px; color: #4a554c; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 18px; }
+    .box { border: 1px solid #d5dcd3; border-radius: 10px; padding: 12px 14px; font-size: 13px; }
+    .box h2 { margin: 0 0 6px; font-size: 14px; color: #2f4226; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 18px; font-size: 13px; }
+    th, td { border: 1px solid #d5dcd3; padding: 8px 10px; text-align: right; vertical-align: top; }
+    th { background: #f4f6f2; font-weight: 700; }
+    .summary { display: flex; justify-content: flex-end; }
+    .summary-box { min-width: 280px; border: 1px solid #2f4226; border-radius: 10px; padding: 12px 14px; font-size: 13px; }
+    .summary-row { display: flex; justify-content: space-between; margin-bottom: 4px; }
+    .summary-total { border-top: 1px solid #d5dcd3; margin-top: 8px; padding-top: 8px; font-weight: 700; font-size: 14px; }
+    .slip { margin-top: 24px; border: 2px dashed #4a554c; border-radius: 12px; padding: 16px; page-break-inside: avoid; }
+    .slip h2 { margin: 0 0 8px; font-size: 15px; }
+    .print-bar { margin-bottom: 16px; display: flex; gap: 8px; }
+    .print-bar button { padding: 8px 16px; border-radius: 8px; border: 1px solid #2f4226; background: #2f4226; color: #fff; font: inherit; cursor: pointer; }
+    @media print { .print-bar { display: none; } body { margin: 8mm; } }
+  </style>
+</head>
+<body>
+  <div class="print-bar">
+    <button onclick="window.print()">چاپ فاکتور و برچسب ارسال</button>
+  </div>
+  <div class="header">
+    <div>
+      <h1>فاکتور فروش و برگهٔ آماده‌سازی</h1>
+      <div class="meta">شمارهٔ سفارش: <strong dir="ltr">${escapeHtml(o.summary.reference)}</strong> · وضعیت: ${escapeHtml(stateLabel)}</div>
+    </div>
+    <div class="meta" style="text-align:left">
+      <div>تاریخ ثبت: ${escapeHtml(date(o.summary.createdAt))}</div>
+      <div>روش خرید: ${escapeHtml(o.methodName)}</div>
+    </div>
+  </div>
+  <div class="grid">
+    <div class="box">
+      <h2>مشخصات گیرنده</h2>
+      <div><strong>${escapeHtml(o.contactName)}</strong></div>
+      <div>تلفن تماس: <bdi>${escapeHtml(o.contactPhone)}</bdi></div>
+      ${o.note ? `<div>یادداشت: ${escapeHtml(o.note)}</div>` : ''}
+    </div>
+    <div class="box">
+      <h2>نشانی ارسال</h2>
+      <div>${addressHtml}</div>
+    </div>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>ردیف</th>
+        <th>شرح کالا و تنوع</th>
+        <th>کد SKU</th>
+        <th>تعداد</th>
+        <th>جمع ردیف</th>
+      </tr>
+    </thead>
+    <tbody>${rowsHtml}</tbody>
+  </table>
+  <div class="summary">
+    <div class="summary-box">
+      <div class="summary-row"><span>جمع کالاها:</span><span>${escapeHtml(amount(o.itemsSubtotalRial))}</span></div>
+      <div class="summary-row"><span>هزینهٔ ارسال:</span><span>${escapeHtml(amount(o.shippingRial))}</span></div>
+      <div class="summary-row"><span>مالیات:</span><span>${escapeHtml(amount(o.taxRial))}</span></div>
+      <div class="summary-row summary-total"><span>مبلغ قابل پرداخت:</span><span>${escapeHtml(amount(o.payableTotalRial))}</span></div>
+    </div>
+  </div>
+  ${
+    o.delivery
+      ? `<div class="slip">
+    <h2>برچسب پستی / ارسال (Packing Slip)</h2>
+    <div><strong>گیرنده:</strong> ${escapeHtml(o.contactName)} · <strong>تلفن:</strong> <bdi>${escapeHtml(o.contactPhone)}</bdi></div>
+    <div><strong>نشانی:</strong> ${addressHtml}</div>
+    <div style="margin-top:6px"><strong>شمارهٔ سفارش:</strong> <bdi>${escapeHtml(o.summary.reference)}</bdi> · <strong>تعداد اقلام:</strong> ${o.summary.itemCount.toLocaleString('fa-IR')}</div>
+  </div>`
+      : ''
+  }
+</body>
+</html>`);
+  popup.document.close();
+}
 const digits = (v: string) =>
   v
     .normalize('NFKC')
@@ -114,21 +250,46 @@ const eventLabels: Record<string, string> = {
   parcel_deliver: 'ثبت تحویل بسته',
 };
 
+function parseCanonicalReference(raw: string): string {
+  const input = digits(raw).trim();
+  const value = input.replace(/^SM-/i, '');
+  if (
+    !value ||
+    !/^[0-9]{1,19}$/.test(value) ||
+    BigInt(value) === 0n ||
+    BigInt(value) > 9_223_372_036_854_775_807n
+  ) {
+    return '';
+  }
+  return BigInt(value).toString();
+}
+
 export default function OrdersPage({
   writable,
   inventoryReadable,
   inventoryWritable,
   viewerId,
+  initialReference = '',
+  onOpenCustomer,
 }: {
   writable: boolean;
   inventoryReadable: boolean;
   inventoryWritable: boolean;
   viewerId: string;
+  initialReference?: string;
+  onOpenCustomer?: (query: string) => void;
 }) {
   const [state, setState] = useState<AdminOrderState | undefined>();
-  const [search, setSearch] = useState('');
-  const [reference, setReference] = useState('');
+  const [search, setSearch] = useState(initialReference);
+  const [reference, setReference] = useState(() => parseCanonicalReference(initialReference));
   const [searchError, setSearchError] = useState('');
+  useEffect(() => {
+    const canonical = parseCanonicalReference(initialReference);
+    if (!canonical) return;
+    setSearch(initialReference);
+    setReference(canonical);
+    setSearchError('');
+  }, [initialReference]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settings = useQuery({
     queryKey: ['admin', 'order-settings'],
@@ -155,6 +316,7 @@ export default function OrdersPage({
   );
   const getOrderId = useCallback((o: Summary) => o.id, []);
   const dynamic = useDynamicEntityWorkspace('order', items, getOrderId, { writable });
+  const visibleItems = dynamic.filteredRows ?? items;
   const [hiddenColumns, setHiddenColumns] = useState<Set<string>>(() => new Set());
   const orderColumns = useMemo<GridLayoutColumnOption[]>(
     () => [
@@ -201,16 +363,16 @@ export default function OrdersPage({
               onToggleColumn={toggleCol}
               onResetColumns={() => setHiddenColumns(new Set())}
               onExportCsv={
-                items.length
+                visibleItems.length
                   ? () => {
                       const visibleCols = orderColumns.filter((c) => showCol(c.key));
                       downloadCsv(
                         'sayman-orders',
                         visibleCols.map((c) => c.label),
-                        items.map((o) =>
+                        visibleItems.map((o) =>
                           visibleCols.map((col) => {
                             if (col.key === 'reference') return o.reference;
-                            if (col.key === 'state') return o.state;
+                            if (col.key === 'state') return stateNames[effectiveOrderState(o, now)];
                             if (col.key === 'createdAt') return date(o.createdAt);
                             if (col.key === 'expiresAt')
                               return o.expiresAt ? date(o.expiresAt) : '';
@@ -252,6 +414,35 @@ export default function OrdersPage({
             </button>
           </div>
         </header>
+        <div
+          className="row-buttons"
+          role="tablist"
+          aria-label="صف‌های سریع سفارش"
+          style={{ marginBottom: '0.85rem', flexWrap: 'wrap' }}
+        >
+          {(
+            [
+              [undefined, 'همهٔ سفارش‌ها'],
+              ['Paid', 'پرداخت‌شده (صف تکمیل)'],
+              ['CreditApproved', 'تأیید مالی چکی'],
+              ['AwaitingPayment', 'در انتظار پرداخت'],
+              ['Fulfilled', 'تحویل‌شده'],
+              ['Cancelled', 'لغوشده'],
+              ['Expired', 'منقضی‌شده'],
+            ] as const
+          ).map(([tabState, tabLabel]) => (
+            <button
+              key={tabState ?? 'all'}
+              type="button"
+              role="tab"
+              aria-selected={state === tabState}
+              className={state === tabState ? 'primary' : undefined}
+              onClick={() => setState(tabState)}
+            >
+              {tabLabel}
+            </button>
+          ))}
+        </div>
         <form
           className="sales-queue-filters sales-search"
           role="search"
@@ -314,7 +505,9 @@ export default function OrdersPage({
               ? 'در حال دریافت سفارش‌ها…'
               : orders.isError && !orders.data
                 ? 'دریافت فهرست با خطا روبه‌رو شد.'
-                : `${items.length.toLocaleString('fa-IR')} سفارش دریافت‌شده`}
+                : visibleItems.length !== items.length
+                  ? `${visibleItems.length.toLocaleString('fa-IR')} از ${items.length.toLocaleString('fa-IR')} سفارش`
+                  : `${items.length.toLocaleString('fa-IR')} سفارش دریافت‌شده`}
             {state && <> · {stateNames[state]}</>}
             {reference && (
               <>
@@ -356,8 +549,8 @@ export default function OrdersPage({
                   </tr>
                 </thead>
                 <tbody>
-                  {(dynamic.filteredRows ?? items).map((o) => {
-                    const current = o.state;
+                  {visibleItems.map((o) => {
+                    const current = effectiveOrderState(o, now);
                     return (
                       <tr key={o.id}>
                         {showCol('reference') && (
@@ -432,11 +625,11 @@ export default function OrdersPage({
               </AdminTable>
             )}
             {dynamic.drawerElement}
-            {!items.length && !orders.error && (
+            {!visibleItems.length && !orders.error && (
               <div className="sales-empty">
                 <Package aria-hidden="true" />
                 <p>
-                  {state || reference
+                  {state || reference || visibleItems.length !== items.length
                     ? 'سفارشی با این فیلترها پیدا نشد.'
                     : 'هنوز سفارشی ثبت نشده است.'}
                 </p>
@@ -539,6 +732,7 @@ export default function OrdersPage({
             now={now}
             inventoryReadable={inventoryReadable}
             inventoryWritable={inventoryWritable}
+            onOpenCustomer={onOpenCustomer}
           />
         </Modal>
       )}
@@ -636,12 +830,14 @@ function OrderDetails({
   viewerId,
   inventoryReadable,
   inventoryWritable,
+  onOpenCustomer,
 }: {
   summary: Summary;
   now: number;
   viewerId: string;
   inventoryReadable: boolean;
   inventoryWritable: boolean;
+  onOpenCustomer?: (query: string) => void;
 }) {
   const client = useQueryClient();
   const [confirm, setConfirm] = useState(false);
@@ -669,16 +865,36 @@ function OrderDetails({
   return (
     <div className="sales-order-detail">
       <ErrorBox error={query.error ?? mutation.error} />
-      <button
-        disabled={query.isFetching || mutation.isPending}
-        onClick={() => {
-          setConfirm(false);
-          mutation.reset();
-          void query.refetch();
-        }}
-      >
-        دریافت وضعیت تازه
-      </button>
+      <div className="row-buttons" style={{ marginBottom: '0.75rem' }}>
+        <button
+          type="button"
+          disabled={query.isFetching || mutation.isPending}
+          onClick={() => {
+            setConfirm(false);
+            mutation.reset();
+            void query.refetch();
+          }}
+        >
+          دریافت وضعیت تازه
+        </button>
+        {o && state && (
+          <button
+            type="button"
+            className="primary"
+            onClick={() => printOrderInvoice(o, stateNames[state])}
+          >
+            <Printer size={16} aria-hidden="true" /> چاپ فاکتور و برچسب ارسال
+          </button>
+        )}
+        {o && onOpenCustomer && (
+          <button
+            type="button"
+            onClick={() => onOpenCustomer(o.contactPhone || o.contactName)}
+          >
+            پروندهٔ مشتری
+          </button>
+        )}
+      </div>
       {o && state && (
         <>
           <section className="sales-section">

@@ -1,6 +1,7 @@
 import { ArrowUpLeft } from 'lucide-react';
 import { AdminPageHelp } from './admin-page-help';
-import { navigation, navigationGroups, type Page } from './admin-navigation';
+import { navigation, resolveAdminPageMeta, type Page } from './admin-navigation';
+import type { DynamicMenuConfigData } from '../api/contracts/dynamic-workspace';
 import { canAccessAdminPage } from '../auth/admin-page-access';
 import '../styles/admin-module-header.css';
 
@@ -42,30 +43,35 @@ const groupCopy = {
 export function AdminModuleHeader({
   page,
   permissions,
+  menuConfig,
   onNavigate,
 }: {
   page: Page;
   permissions: readonly string[];
+  menuConfig?: DynamicMenuConfigData | null;
   onNavigate: (page: Page) => void;
 }) {
-  const current = navigation.find((item) => item.id === page);
-  const group = navigationGroups.find((item) => (item.pages as readonly Page[]).includes(page));
-  if (!current || !group) return null;
+  const current = resolveAdminPageMeta(page, menuConfig);
+  if (!current) return null;
   const Icon = current.icon;
   const related = (shortcuts[page] ?? []).flatMap((id) => {
     const entry = navigation.find((item) => item.id === id);
-    return entry && canAccessAdminPage(entry, permissions) ? [entry] : [];
+    if (!entry || !canAccessAdminPage(entry, permissions)) return [];
+    const meta = resolveAdminPageMeta(id, menuConfig);
+    return [{ ...entry, label: meta?.label ?? entry.label }];
   });
+  const contextText =
+    groupCopy[current.groupId as keyof typeof groupCopy] ?? 'مدیریت بخش‌های فروشگاه';
   return (
-    <header className="admin-module-header" data-module={group.id}>
+    <header className="admin-module-header" data-module={current.groupId}>
       <div className="admin-module-main">
         <div className="admin-module-icon">
           <Icon size={24} aria-hidden="true" />
         </div>
         <div className="admin-module-copy">
-          <p className="admin-module-kicker">{group.label}</p>
+          <p className="admin-module-kicker">{current.groupLabel}</p>
           <h1 id="admin-workspace-title">{current.label}</h1>
-          <p className="admin-module-context">{groupCopy[group.id]}</p>
+          <p className="admin-module-context">{contextText}</p>
         </div>
         <AdminPageHelp page={page} title={current.label} />
       </div>

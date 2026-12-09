@@ -18,8 +18,10 @@ import { adminChequeLedgerJournal } from '../../state/finance/admin-cheque-ledge
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
-import { CalendarDays, FileStack, RefreshCw, Settings2, X } from 'lucide-react';
+import { CalendarDays, Download, FileStack, RefreshCw, Settings2, X } from 'lucide-react';
 import { api, ApiError } from '../../api/api';
+import { downloadCsv } from '../../utils/dynamic-csv';
+import { notifyAdmin } from '../../components/admin-toast';
 import { adminViewRevision } from '../../auth/admin-view-authority';
 import { adminCreditScheduleJournal as journal } from '../../state/finance/admin-credit-schedule-journal';
 import { CreditScheduleCopy } from '@sayman/web-shared/components/credit/credit-schedule-copy';
@@ -168,7 +170,7 @@ export function CreditSchedulesPage({
   useEffect(() => {
     if (view !== 'orders') return;
     setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
   }, [view]);
   useEffect(() => {
@@ -361,13 +363,40 @@ export function CreditSchedulesPage({
               </h2>
               <p>وضعیت جاری مجوز ارسال را از پروندهٔ مالی هر سفارش بررسی کنید.</p>
             </div>
-            <button
-              type="button"
-              disabled={orders.isFetching || unresolved}
-              onClick={() => void orders.refetch()}
-            >
-              <RefreshCw size={15} aria-hidden="true" /> تازه‌سازی
-            </button>
+            <div className="row-buttons">
+              {visibleRows.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadCsv(
+                      'sayman-cheque-orders',
+                      ['شمارهٔ سفارش', 'شناسهٔ سفارش', 'مبلغ (تومان)', 'مبلغ (ریال)', 'زمان ثبت', 'وضعیت'],
+                      visibleRows.map((row) => [
+                        row.reference,
+                        row.orderId,
+                        (BigInt(row.payableTotalRial) / 10n).toString(),
+                        row.payableTotalRial,
+                        date(row.createdAt),
+                        orderStates[row.state] ?? row.state,
+                      ]),
+                    );
+                    notifyAdmin(
+                      `فایل CSV برای ${visibleRows.length.toLocaleString('fa-IR')} سفارش چکی آماده شد.`,
+                      'success',
+                    );
+                  }}
+                >
+                  <Download size={15} aria-hidden="true" /> خروجی CSV
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={orders.isFetching || unresolved}
+                onClick={() => void orders.refetch()}
+              >
+                <RefreshCw size={15} aria-hidden="true" /> تازه‌سازی
+              </button>
+            </div>
           </div>
           <div className="cheque-queue-filters">
             <label className="cheque-control">
@@ -416,7 +445,12 @@ export function CreditSchedulesPage({
                           <bdi>{row.reference}</bdi>
                         </td>
                         <td className="cheque-money" data-sort-value={row.payableTotalRial}>
-                          <bdi>{BigInt(row.payableTotalRial).toLocaleString('fa-IR')}</bdi>
+                          <bdi>
+                            {(BigInt(row.payableTotalRial) / 10n).toLocaleString('fa-IR')} تومان
+                          </bdi>
+                          <small style={{ display: 'block', color: 'var(--muted)' }}>
+                            <bdi>{BigInt(row.payableTotalRial).toLocaleString('fa-IR')} ریال</bdi>
+                          </small>
                         </td>
                         <td data-sort-value={row.createdAt}>{date(row.createdAt)}</td>
                         <td>

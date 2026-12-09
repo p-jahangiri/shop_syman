@@ -1,7 +1,13 @@
+import { useState } from 'react';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import Chip from '@mui/material/Chip';
+import Dialog from '@mui/material/Dialog';
+import DialogActions from '@mui/material/DialogActions';
+import DialogContent from '@mui/material/DialogContent';
+import DialogTitle from '@mui/material/DialogTitle';
 import FormControl from '@mui/material/FormControl';
 import IconButton from '@mui/material/IconButton';
 import InputLabel from '@mui/material/InputLabel';
@@ -13,6 +19,7 @@ import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
+import Typography from '@mui/material/Typography';
 import { Trash2 } from 'lucide-react';
 import type { AdminGridLayoutRecord } from '../../api/contracts/dynamic-workspace';
 
@@ -39,6 +46,20 @@ export function DynamicLayoutsTab({
   onSelectGridKey: (gridKey: string) => void;
   onDeleteLayout: (id: string) => Promise<void>;
 }) {
+  const [confirmLayout, setConfirmLayout] = useState<AdminGridLayoutRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  async function handleConfirmDelete() {
+    if (!confirmLayout || deleting) return;
+    setDeleting(true);
+    try {
+      await onDeleteLayout(confirmLayout.id);
+      setConfirmLayout(null);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   return (
     <Card variant="outlined">
       <CardContent>
@@ -92,7 +113,7 @@ export function DynamicLayoutsTab({
                         size="small"
                         color="error"
                         aria-label={`حذف نمای ${layout.layoutName}`}
-                        onClick={() => void onDeleteLayout(layout.id)}
+                        onClick={() => setConfirmLayout(layout)}
                       >
                         <Trash2 size={15} />
                       </IconButton>
@@ -104,6 +125,32 @@ export function DynamicLayoutsTab({
           </Table>
         </Box>
       </CardContent>
+      <Dialog
+        open={Boolean(confirmLayout)}
+        onClose={() => !deleting && setConfirmLayout(null)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle>حذف نمای ذخیره‌شده</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2">
+            آیا از حذف نمای «{confirmLayout?.layoutName}» مطمئن هستید؟
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmLayout(null)} disabled={deleting}>
+            انصراف
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={deleting}
+            onClick={() => void handleConfirmDelete()}
+          >
+            {deleting ? 'در حال حذف…' : 'تأیید و حذف'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Card>
   );
 }

@@ -1,9 +1,11 @@
 import { useId, useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { CircleAlert, ClipboardList, Clock3, RefreshCw, Search } from 'lucide-react';
+import { CircleAlert, ClipboardList, Clock3, Download, RefreshCw, Search } from 'lucide-react';
 import { api, ApiError } from '../../api/api';
 import { adminViewRevision } from '../../auth/admin-view-authority';
 import { Busy, ErrorBox, Field, Modal } from '../../components/ui';
+import { downloadCsv } from '../../utils/dynamic-csv';
+import { notifyAdmin } from '../../components/admin-toast';
 import {
   paymentOrderFilter,
   paymentReasonLabel,
@@ -33,10 +35,21 @@ const time = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
 });
 
 function Rial({ value }: { value: bigint | string }) {
+  const rial = BigInt(value);
+  const abs = rial < 0n ? -rial : rial;
+  const toman = abs / 10n;
+  const rem = abs % 10n;
   return (
-    <bdi className="payment-rial">
-      {number.format(BigInt(value))} <small>ریال</small>
-    </bdi>
+    <span style={{ display: 'inline-flex', flexDirection: 'column', gap: '2px' }}>
+      <bdi className="payment-rial">
+        {rial < 0n ? '−' : ''}
+        {number.format(toman)} <small>تومان</small>
+        {rem !== 0n ? <small> (+{number.format(rem)} ریال)</small> : null}
+      </bdi>
+      <small style={{ color: 'var(--muted)', fontSize: '0.75rem' }}>
+        <bdi>{number.format(rial)} ریال</bdi>
+      </small>
+    </span>
   );
 }
 
@@ -219,18 +232,57 @@ export function PaymentsPage({ viewerId }: { viewerId: string }) {
           <h2>تلاش‌های پرداخت آنلاین</h2>
           <p>مبلغ درخواست، تأیید درگاه و نتیجهٔ اعمال آن به سفارش را کنار هم بررسی کنید.</p>
         </div>
-        <button
-          type="button"
-          className="payment-button"
-          disabled={query.isFetching}
-          onClick={() => {
-            setOpenId(null);
-            void query.refetch();
-          }}
-        >
-          <RefreshCw size={16} aria-hidden="true" />
-          بازخوانی سوابق
-        </button>
+        <div className="row-buttons">
+          {items.length > 0 && (
+            <button
+              type="button"
+              className="payment-button"
+              onClick={() => {
+                downloadCsv(
+                  'sayman-payments',
+                  [
+                    'شناسهٔ تلاش',
+                    'شناسهٔ سفارش',
+                    'وضعیت',
+                    'مبلغ (تومان)',
+                    'مبلغ (ریال)',
+                    'مبلغ تأیید درگاه (ریال)',
+                    'دلیل / یادداشت',
+                    'زمان ثبت',
+                  ],
+                  items.map((item) => [
+                    item.id,
+                    item.orderId,
+                    paymentStateLabels[item.state],
+                    (BigInt(item.amountRial) / 10n).toString(),
+                    item.amountRial,
+                    item.verifiedAmountRial ?? '',
+                    item.verificationReason ? paymentReasonLabel(item.verificationReason) : '',
+                    time.format(new Date(item.createdAt)),
+                  ]),
+                );
+                notifyAdmin(
+                  `فایل CSV برای ${number.format(items.length)} تراکنش آماده شد.`,
+                  'success',
+                );
+              }}
+            >
+              <Download size={16} aria-hidden="true" /> خروجی CSV
+            </button>
+          )}
+          <button
+            type="button"
+            className="payment-button"
+            disabled={query.isFetching}
+            onClick={() => {
+              setOpenId(null);
+              void query.refetch();
+            }}
+          >
+            <RefreshCw size={16} aria-hidden="true" />
+            بازخوانی سوابق
+          </button>
+        </div>
       </header>
       <div className="payment-info">
         <CircleAlert size={18} aria-hidden="true" />

@@ -1,23 +1,15 @@
 import { Text } from '../../components/forms/forms';
-import type { HomeBlock, PromoContent } from '@sayman/web-shared/lib/shared/types.ts';
+import type { HomeBlock } from '@sayman/web-shared/lib/shared/types.ts';
 import type { CmsMenuItem } from './cms-menu-editor';
+import {
+  bannerFields,
+  blockFields,
+  translatedBlocks,
+  translatedMenu,
+} from './site-translation-model';
 
-export function translatedMenu(shared: CmsMenuItem[], existing: CmsMenuItem[] = []): CmsMenuItem[] {
-  return shared.map((item, index) => {
-    const match =
-      existing[index]?.href === item.href
-        ? existing[index]
-        : existing.find((entry) => entry.href === item.href);
-    return {
-      ...item,
-      label: match?.label || item.label,
-      ...(item.children && { children: translatedMenu(item.children, match?.children) }),
-    };
-  });
-}
+export { translatedBlocks, translatedMenu };
 
-const blockFields = ['eyebrow', 'title', 'description', 'action'] as const;
-const bannerFields = ['eyebrow', 'title', 'action', 'watermark'] as const;
 const labels = {
   eyebrow: 'Eyebrow',
   title: 'Title',
@@ -25,29 +17,6 @@ const labels = {
   action: 'Button label',
   watermark: 'Decorative text',
 };
-
-export function translatedBlocks(
-  shared: HomeBlock[] = [],
-  existing: HomeBlock[] = [],
-): HomeBlock[] {
-  return shared.map((block) => {
-    const previous = existing.find((entry) => entry.id === block.id && entry.kind === block.kind);
-    const result = { ...block };
-    for (const field of blockFields)
-      if (block[field] !== undefined && previous?.[field]) result[field] = previous[field];
-    result.items = block.items?.map((banner, index) => {
-      const match =
-        previous?.items?.[index]?.href === banner.href
-          ? previous.items[index]
-          : previous?.items?.find((entry) => entry.href === banner.href);
-      const copy: PromoContent = { ...banner };
-      for (const field of bannerFields)
-        if (banner[field] !== undefined && match?.[field]) copy[field] = match[field];
-      return copy;
-    });
-    return result;
-  });
-}
 
 function MenuLabels({
   items,
@@ -96,7 +65,13 @@ export function SiteTranslationFields({
         <legend>متن انگلیسی بخش‌های خانه</legend>
         {blocks.map((block, blockIndex) => {
           const fields = blockFields.filter((field) => block[field] !== undefined);
-          if (!fields.length && !block.items?.length) return null;
+          const hasRichItems = Boolean(
+            block.items?.length ||
+              block.slides?.length ||
+              block.badges?.length ||
+              block.faqs?.length,
+          );
+          if (!fields.length && !hasRichItems) return null;
           const update = (change: Partial<HomeBlock>) =>
             onBlocksChange(
               blocks.map((entry, i) => (i === blockIndex ? { ...entry, ...change } : entry)),
@@ -131,6 +106,117 @@ export function SiteTranslationFields({
                         }
                       />
                     ))}
+                </fieldset>
+              ))}
+              {block.slides?.map((slide, slideIndex) => (
+                <fieldset key={`slide-${slideIndex}`}>
+                  <legend>Slide {slideIndex + 1}</legend>
+                  <Text
+                    label="Title"
+                    value={slide.title ?? ''}
+                    onChange={(value) =>
+                      update({
+                        slides: block.slides?.map((s, i) =>
+                          i === slideIndex ? { ...s, title: value } : s,
+                        ),
+                      })
+                    }
+                  />
+                  {slide.eyebrow !== undefined && (
+                    <Text
+                      label="Eyebrow"
+                      value={slide.eyebrow ?? ''}
+                      onChange={(value) =>
+                        update({
+                          slides: block.slides?.map((s, i) =>
+                            i === slideIndex ? { ...s, eyebrow: value } : s,
+                          ),
+                        })
+                      }
+                    />
+                  )}
+                  {slide.description !== undefined && (
+                    <Text
+                      label="Description"
+                      value={slide.description ?? ''}
+                      onChange={(value) =>
+                        update({
+                          slides: block.slides?.map((s, i) =>
+                            i === slideIndex ? { ...s, description: value } : s,
+                          ),
+                        })
+                      }
+                    />
+                  )}
+                  {slide.action !== undefined && (
+                    <Text
+                      label="Button label"
+                      value={slide.action ?? ''}
+                      onChange={(value) =>
+                        update({
+                          slides: block.slides?.map((s, i) =>
+                            i === slideIndex ? { ...s, action: value } : s,
+                          ),
+                        })
+                      }
+                    />
+                  )}
+                </fieldset>
+              ))}
+              {block.badges?.map((badge, badgeIndex) => (
+                <fieldset key={`badge-${badgeIndex}`}>
+                  <legend>Badge {badgeIndex + 1}</legend>
+                  <Text
+                    label="Title"
+                    value={badge.title ?? ''}
+                    onChange={(value) =>
+                      update({
+                        badges: block.badges?.map((b, i) =>
+                          i === badgeIndex ? { ...b, title: value } : b,
+                        ),
+                      })
+                    }
+                  />
+                  {badge.description !== undefined && (
+                    <Text
+                      label="Description"
+                      value={badge.description ?? ''}
+                      onChange={(value) =>
+                        update({
+                          badges: block.badges?.map((b, i) =>
+                            i === badgeIndex ? { ...b, description: value } : b,
+                          ),
+                        })
+                      }
+                    />
+                  )}
+                </fieldset>
+              ))}
+              {block.faqs?.map((faq, faqIndex) => (
+                <fieldset key={`faq-${faqIndex}`}>
+                  <legend>FAQ {faqIndex + 1}</legend>
+                  <Text
+                    label="Question"
+                    value={faq.question ?? ''}
+                    onChange={(value) =>
+                      update({
+                        faqs: block.faqs?.map((f, i) =>
+                          i === faqIndex ? { ...f, question: value } : f,
+                        ),
+                      })
+                    }
+                  />
+                  <Text
+                    label="Answer"
+                    value={faq.answer ?? ''}
+                    onChange={(value) =>
+                      update({
+                        faqs: block.faqs?.map((f, i) =>
+                          i === faqIndex ? { ...f, answer: value } : f,
+                        ),
+                      })
+                    }
+                  />
                 </fieldset>
               ))}
             </fieldset>

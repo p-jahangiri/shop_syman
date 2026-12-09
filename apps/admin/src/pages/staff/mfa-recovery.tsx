@@ -41,6 +41,7 @@ export function SecurityPage({ onPasswordChanged }: { onPasswordChanged: () => v
     setSection(next);
     setPassword('');
     setCode('');
+    setCodes([]);
     setReviewing(false);
   }
   async function generate(e: React.FormEvent) {

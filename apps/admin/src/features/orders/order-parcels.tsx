@@ -434,7 +434,15 @@ export function OrderParcelManager({
           carrierNameEn: action === 'dispatch' ? en.trim() : null,
           trackingNumber: action === 'dispatch' && tracking.trim() ? tracking.trim() : null,
           occurredAt:
-            action === 'dispatch' || action === 'deliver' ? new Date(occurred).toISOString() : null,
+            action === 'dispatch' || action === 'deliver'
+              ? (() => {
+                  const parsedDate =
+                    occurred !== 'invalid-date' ? new Date(occurred) : new Date(NaN);
+                  if (!Number.isFinite(parsedDate.getTime()))
+                    throw new Error('تاریخ و زمان معتبر برای ثبت این مرحله وارد کنید.');
+                  return parsedDate.toISOString();
+                })()
+              : null,
         },
         before: p,
         previous: action === 'pack' ? null : (previous ?? null),

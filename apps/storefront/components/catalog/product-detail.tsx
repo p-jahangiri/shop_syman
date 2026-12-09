@@ -1,6 +1,9 @@
 'use client';
 import { recordCatalogInteraction } from '@/lib/catalog/catalog-interaction';
 import { UsedConditionReport } from '@sayman/web-shared/components/catalog/used-condition';
+import { RichTextView } from '@sayman/web-shared/components/content/rich-text-view';
+import { richTextDocSchema } from '@sayman/web-shared/lib/content/rich-text-contract.ts';
+import '@sayman/web-shared/components/content/rich-text.css';
 import { ProductReviews } from './product-reviews';
 import { PhoneColorOptions, PhoneConfigurationOptions } from './phone-variant-picker';
 import { publicImageVariant } from '@sayman/web-shared/lib/media/media-paths.ts';
@@ -901,7 +904,27 @@ export function ProductDetail({
             ) : tab === 'description' ? (
               <>
                 <h2>{t(name)}</h2>
-                <p className="description-text">{t(description)}</p>
+                {(() => {
+                  const trimmed = description.trim();
+                  if (trimmed.startsWith('{')) {
+                    try {
+                      const parsed = richTextDocSchema.safeParse(JSON.parse(trimmed));
+                      if (parsed.success) {
+                        return (
+                          <RichTextView
+                            doc={parsed.data}
+                            locale={locale}
+                            link={(href, children) => <Link href={href}>{children}</Link>}
+                            resolveImageSrc={(src) => publicImageVariant(src, 'zoom')}
+                          />
+                        );
+                      }
+                    } catch {
+                      /* Fall back to plain text rendering. */
+                    }
+                  }
+                  return <p className="description-text">{t(description)}</p>;
+                })()}
                 <p className="small-note">
                   {fa
                     ? 'برای پرسش دربارهٔ گارانتی، سازگاری و تحویل کالا با پشتیبانی در ارتباط باشید.'

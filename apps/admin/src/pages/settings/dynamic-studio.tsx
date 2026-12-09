@@ -331,18 +331,20 @@ export function DynamicStudioPage({ onMenuSaved }: { onMenuSaved?: () => void })
     }
   };
 
-  const handleMoveField = async (index: number, delta: number) => {
-    const target = index + delta;
-    if (target < 0 || target >= fields.length) return;
-    const current = fields[index];
-    const swap = fields[target];
+  const handleMoveField = async (visibleIndex: number, delta: number) => {
+    const targetVisible = visibleIndex + delta;
+    if (targetVisible < 0 || targetVisible >= visibleFields.length) return;
+    const current = visibleFields[visibleIndex];
+    const swap = visibleFields[targetVisible];
+    if (!current || !swap) return;
     setSaving(true);
     setError(null);
     try {
-      const nextCurrentOrder =
-        swap.sortOrder === current.sortOrder ? current.sortOrder + delta : swap.sortOrder;
-      const nextSwapOrder =
-        swap.sortOrder === current.sortOrder ? current.sortOrder : current.sortOrder;
+      const sameOrder = swap.sortOrder === current.sortOrder;
+      const currentIdx = fields.findIndex((f) => f.id === current.id);
+      const swapIdx = fields.findIndex((f) => f.id === swap.id);
+      const nextCurrentOrder = sameOrder ? (swapIdx >= 0 ? swapIdx : visibleIndex + delta) : swap.sortOrder;
+      const nextSwapOrder = sameOrder ? (currentIdx >= 0 ? currentIdx : visibleIndex) : current.sortOrder;
       await Promise.all([
         saveDynamicField(current.id, {
           ...current,
@@ -606,7 +608,7 @@ export function DynamicStudioPage({ onMenuSaved }: { onMenuSaved?: () => void })
                               <IconButton
                                 size="small"
                                 aria-label="انتقال به پایین"
-                                disabled={saving || index === fields.length - 1}
+                                disabled={saving || index === visibleFields.length - 1}
                                 onClick={() => void handleMoveField(index, 1)}
                               >
                                 <ArrowDown size={14} />
@@ -736,8 +738,15 @@ export function DynamicStudioPage({ onMenuSaved }: { onMenuSaved?: () => void })
             loading={loading}
             onSelectGridKey={setSelectedGridKey}
             onDeleteLayout={async (id) => {
-              await deleteGridLayout(selectedGridKey, id);
-              await loadLayouts(selectedGridKey);
+              setError(null);
+              try {
+                await deleteGridLayout(selectedGridKey, id);
+                await loadLayouts(selectedGridKey);
+                setNotice('نمای ذخیره‌شده حذف شد.');
+              } catch (err) {
+                setError(err instanceof Error ? err.message : 'حذف نمای ذخیره‌شده ناموفق بود.');
+                throw err;
+              }
             }}
           />
         </Suspense>

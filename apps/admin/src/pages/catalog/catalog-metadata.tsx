@@ -126,7 +126,7 @@ function tableColumns(kind: MetadataKind): WorkspaceColumn<MetadataRow, Metadata
         >
           {kind === 'categories' && row.relationId && row.relationId !== 'root' && (
             <span
-              style={{ color: 'var(--text-muted, #777)', marginLeft: '4px', fontWeight: 'bold' }}
+              style={{ color: 'var(--muted)', marginInlineEnd: '4px', fontWeight: 'bold' }}
             >
               ↳
             </span>

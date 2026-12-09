@@ -10,6 +10,7 @@ import type {
   SiteContent,
 } from '@sayman/web-shared/lib/shared/types.ts';
 import type { SitePalette } from '@sayman/web-shared/lib/content/site-palette.ts';
+import { resolveStorefrontColors } from '@sayman/web-shared/lib/content/brand-colors.ts';
 import { ProductGrid } from '@/components/catalog/product-card';
 import { RichHomeBlock } from '@/components/content/home-rich-blocks';
 import {
@@ -94,21 +95,22 @@ export function VisualPreviewCanvas({
     root.dataset.shopCards = appearance.cards ?? 'classic';
     root.dataset.shopSurface = appearance.surface ?? 'glass';
     root.dataset.shopHero = appearance.heroLayout ?? 'split';
-    const primary =
-      theme === 'dark' ? (palette?.primaryDark ?? '#8dd1b6') : (palette?.primaryLight ?? '#405833');
-    root.style.setProperty('--primary', primary);
-    root.style.setProperty('--primary-fill', primary);
-    root.style.setProperty('--primary-foreground', theme === 'dark' ? '#0e1410' : '#ffffff');
+    root.dataset.shopFont = font;
+    root.dataset.shopMotion = appearance.motion ?? 'full';
+    const colors = resolveStorefrontColors(theme, palette);
+    root.style.setProperty('--primary', colors.brand.fill);
+    root.style.setProperty('--primary-fill', colors.brand.fill);
+    root.style.setProperty('--primary-foreground', colors.brand.text);
     root.style.setProperty('--sf-radius', appearance.corners === 'soft' ? '10px' : '20px');
-    root.style.setProperty('--surface', theme === 'dark' ? '#1a211d' : '#ffffff');
-    root.style.setProperty('--surface-soft', theme === 'dark' ? '#232c27' : '#f3f5f1');
+    root.style.setProperty('--surface', colors.regions.cards);
+    root.style.setProperty('--surface-soft', colors.regions.canvas);
     root.style.setProperty('--foreground', theme === 'dark' ? '#f1f4f0' : '#181c18');
     root.style.setProperty('--muted', theme === 'dark' ? '#a6b3aa' : '#5e6860');
     root.style.setProperty(
       '--border',
       theme === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(24,28,24,0.12)',
     );
-  }, [theme, appearance, palette]);
+  }, [theme, appearance, palette, font]);
 
   useEffect(() => {
     if (!selectedId) return;

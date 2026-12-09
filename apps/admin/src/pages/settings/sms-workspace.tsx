@@ -154,7 +154,19 @@ export function SmsWorkspacePage({
           </p>
         </details>
         {onManageAuth && (
-          <button type="button" className="link-button" onClick={onManageAuth}>
+          <button
+            type="button"
+            className="text-action"
+            style={{
+              background: 'transparent',
+              border: 0,
+              color: 'var(--primary)',
+              textDecoration: 'underline',
+              padding: '0.25rem 0',
+              cursor: 'pointer',
+            }}
+            onClick={onManageAuth}
+          >
             مدیریت روش‌های ورود مشتری در تنظیمات فروشگاه
           </button>
         )}
@@ -1305,18 +1317,44 @@ function SmsExplicitTest({ templates }: { templates: SmsTemplate[] }) {
       />
       <ErrorBox error={error} />
       {receipt ? (
-        <p role="status">
-          در صف ثبت شد. شناسه: <bdi>{receipt}</bdi>؛ نتیجه را با تازه‌سازی گزارش ببینید.
-        </p>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.75rem' }}>
+          <p role="status" style={{ margin: 0 }}>
+            در صف ثبت شد. شناسه: <bdi>{receipt}</bdi>؛ نتیجه را با تازه‌سازی گزارش ببینید.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setReceipt('');
+              setConfirmed(false);
+              setError(undefined);
+            }}
+          >
+            ارسال آزمایشی جدید
+          </button>
+        </div>
       ) : (
-        <button
-          type="button"
-          className="primary"
-          disabled={!confirmed || busy || uncertain}
-          onClick={() => void send()}
-        >
-          {busy ? 'در حال ثبت…' : 'ثبت یک ارسال آزمایشی'}
-        </button>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.75rem' }}>
+          <button
+            type="button"
+            className="primary"
+            disabled={!confirmed || busy || uncertain}
+            onClick={() => void send()}
+          >
+            {busy ? 'در حال ثبت…' : 'ثبت یک ارسال آزمایشی'}
+          </button>
+          {uncertain && (
+            <button
+              type="button"
+              onClick={() => {
+                setUncertain(false);
+                setConfirmed(false);
+                setError(undefined);
+              }}
+            >
+              تلاش دوباره
+            </button>
+          )}
+        </div>
       )}
       {uncertain && (
         <p role="status">درخواست تکرار نشده است؛ گزارش را بازخوانی و نتیجه را بررسی کنید.</p>

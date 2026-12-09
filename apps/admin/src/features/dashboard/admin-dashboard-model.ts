@@ -50,6 +50,8 @@ export function orderDashboardSummary(
   let ready = 0;
   let delivered = 0;
   let interrupted = 0;
+  let confirmedRevenueRial = 0n;
+  let confirmedCount = 0;
   const recent: AdminOrderSummaryV2[] = [];
   const completionQueue: AdminOrderSummaryV2[] = [];
   const exceptions: AdminOrderSummaryV2[] = [];
@@ -66,11 +68,19 @@ export function orderDashboardSummary(
       case 'CreditApproved':
         ready++;
         bucket.ready++;
+        if (order.payableTotalRial !== null && /^[0-9]+$/.test(order.payableTotalRial)) {
+          confirmedRevenueRial += BigInt(order.payableTotalRial);
+          confirmedCount++;
+        }
         if (completionQueue.length < 5) completionQueue.push(order);
         break;
       case 'Fulfilled':
         delivered++;
         bucket.ready++;
+        if (order.payableTotalRial !== null && /^[0-9]+$/.test(order.payableTotalRial)) {
+          confirmedRevenueRial += BigInt(order.payableTotalRial);
+          confirmedCount++;
+        }
         break;
       case 'Cancelled':
       case 'Expired':
@@ -79,6 +89,8 @@ export function orderDashboardSummary(
         break;
     }
   }
+  const averageOrderRial =
+    confirmedCount > 0 ? (confirmedRevenueRial / BigInt(confirmedCount)).toString() : null;
   return {
     series: [...buckets].map(([day, value]) => ({ day, ...value })),
     total: waiting + ready + delivered + interrupted,
@@ -86,6 +98,9 @@ export function orderDashboardSummary(
     ready,
     delivered,
     interrupted,
+    confirmedRevenueRial: confirmedRevenueRial.toString(),
+    confirmedCount,
+    averageOrderRial,
     recent,
     completionQueue,
     exceptions,

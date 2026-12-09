@@ -43,6 +43,7 @@ export function CmsAppearanceEditor({
   const catalogCategories = (catalogQuery.data as Catalog | undefined)?.categories ?? [];
   const categoryList = catalogCategories.map((c) => ({
     id: c.id,
+    slug: c.slug,
     name: c.translations.find((t) => t.locale === 'fa')?.name || c.slug,
   }));
   const [previewRun, setPreviewRun] = useState<{ appearance?: SiteAppearance; index: number }>({
@@ -133,7 +134,10 @@ export function CmsAppearanceEditor({
               }}
             >
               {categoryList.map((cat) => {
-                const currentStyle = appearance.categoryCardStyles?.[cat.id] ?? '';
+                const currentStyle =
+                  appearance.categoryCardStyles?.[cat.slug] ??
+                  appearance.categoryCardStyles?.[cat.id] ??
+                  '';
                 return (
                   <div
                     key={cat.id}
@@ -154,8 +158,9 @@ export function CmsAppearanceEditor({
                       onChange={(e) => {
                         const val = e.target.value as NonNullable<SiteAppearance['cards']> | '';
                         const next = { ...(appearance.categoryCardStyles ?? {}) };
-                        if (val) next[cat.id] = val;
-                        else delete next[cat.id];
+                        delete next[cat.id];
+                        if (val) next[cat.slug] = val;
+                        else delete next[cat.slug];
                         onChange({ categoryCardStyles: next });
                       }}
                     >
