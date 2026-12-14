@@ -1,0 +1,199 @@
+.order-list-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-block: 12px 16px;
+}
+.order-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.order-filter-pill {
+  min-height: 36px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.order-filter-pill:hover {
+  border-color: var(--primary);
+  color: var(--foreground);
+}
+.order-filter-pill.active {
+  background: var(--primary-fill);
+  color: var(--primary-foreground);
+  border-color: var(--primary);
+}
+.order-search-input {
+  min-height: 38px;
+  min-width: 190px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--foreground);
+  font-size: 0.82rem;
+}
+.order-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.order-status-pill.is-awaiting {
+  background: color-mix(in oklch, #d97706 16%, var(--surface));
+  color: #b45309;
+}
+.order-status-pill.is-paid,
+.order-status-pill.is-credit {
+  background: color-mix(in oklch, #0284c7 16%, var(--surface));
+  color: #0369a1;
+}
+.order-status-pill.is-fulfilled {
+  background: color-mix(in oklch, #16a34a 16%, var(--surface));
+  color: #15803d;
+}
+.order-status-pill.is-cancelled,
+.order-status-pill.is-expired {
+  background: var(--surface-soft);
+  color: var(--muted);
+}
+:root[data-theme='dark'] .order-status-pill.is-awaiting {
+  color: #fbbf24;
+}
+:root[data-theme='dark'] .order-status-pill.is-paid,
+:root[data-theme='dark'] .order-status-pill.is-credit {
+  color: #38bdf8;
+}
+:root[data-theme='dark'] .order-status-pill.is-fulfilled {
+  color: #4ade80;
+}
+
+.order-progress-stepper {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-block: 14px 16px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+  border: 1px solid var(--sf-rule, var(--border));
+}
+.order-step-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+.order-step-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  font-weight: 800;
+  font-size: 0.74rem;
+}
+.order-step-item.done,
+.order-step-item.active {
+  color: var(--foreground);
+  font-weight: 700;
+}
+.order-step-item.done .order-step-dot {
+  background: var(--primary-fill);
+  border-color: var(--primary);
+  color: var(--primary-foreground);
+}
+.order-step-item.active .order-step-dot {
+  border-color: var(--primary);
+  color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary) 18%, transparent);
+}
+
+.order-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 12px 4px;
+}
+.order-quick-actions .button {
+  min-height: 38px;
+  font-size: 0.8rem;
+  padding-inline: 12px;
+}
+.order-timeline-details {
+  margin-top: 14px;
+  border-top: 1px solid var(--sf-rule, var(--border));
+  padding-top: 10px;
+}
+.order-timeline-details summary {
+  cursor: pointer;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--foreground);
+}
+.order-timeline-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.order-timeline-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+.order-timeline-list time {
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+.tracking-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: 6px;
+  padding: 2px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--foreground);
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+.tracking-copy-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+@media (max-width: 600px) {
+  .order-progress-stepper {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .order-search-input {
+    width: 100%;
+  }
+}

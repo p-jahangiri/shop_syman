@@ -14,12 +14,23 @@ import {
   unitemizedTaxLabel,
   unitemizedTaxNotice,
 } from '@sayman/web-shared/lib/checkout/checkout-shipping.ts';
-import { useEffect, useRef, useState } from 'react';
-import { Package, RefreshCw } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  Copy,
+  Headphones,
+  Package,
+  Printer,
+  RefreshCw,
+  RotateCcw,
+} from 'lucide-react';
 import { useCustomerSession } from '../auth/auth-provider';
 import { useI18n, useStorefront } from '../navigation/locale-provider';
-import Link from '../navigation/localized-link';
+import Link, { useRouter } from '../navigation/localized-link';
+import { useShop } from '../providers/shop-provider';
 import { Button } from '../shared/ui';
+import { printCustomerInvoice } from '@/lib/orders/customer-invoice';
+import './customer-orders.css';
 import {
   cancelOrderV2 as cancelOrder,
   listOrdersV2 as listOrders,
@@ -40,6 +51,25 @@ const states = {
   Fulfilled: ['تحویل‌شده', 'Fulfilled'],
   CreditApproved: ['تأیید مالی چکی', 'Credit financially approved'],
 } as const;
+
+const stateClass: Record<keyof typeof states, string> = {
+  AwaitingPayment: 'is-awaiting',
+  Paid: 'is-paid',
+  CreditApproved: 'is-credit',
+  Fulfilled: 'is-fulfilled',
+  Cancelled: 'is-cancelled',
+  Expired: 'is-expired',
+};
+
+const eventReasonLabels: Record<string, [string, string]> = {
+  temporary_order_created: ['ثبت سفارش موقت و رزرو موجودی', 'Temporary order created & stock reserved'],
+  temporary_order_v2_created: ['ثبت سفارش و رزرو موجودی', 'Order created & stock reserved'],
+  unpaid_order_cancelled: ['لغو سفارش و آزادسازی موجودی', 'Order cancelled & stock released'],
+  reservation_expired: ['پایان مهلت رزرو و انقضا', 'Reservation expired'],
+  payment_verified: ['تأیید نهایی پرداخت', 'Payment verified'],
+  order_fulfilled: ['تحویل و تکمیل سفارش', 'Order fulfilled'],
+  credit_approved: ['تأیید مالی خرید چکی', 'Cheque credit approved'],
+};
 export function CustomerOrders({ id }: { id?: string }) {
   const auth = useCustomerSession();
   const { locale } = useI18n();
@@ -91,6 +121,9 @@ export function CustomerOrders({ id }: { id?: string }) {
 function OrdersView({ id }: { id?: string }) {
   const auth = useCustomerSession();
   const { locale, toman, t, digits } = useI18n();
+  const { site } = useStorefront();
+  const shop = useShop();
+  const router = useRouter();
   const text = (fa: string, en: string) => (locale === 'fa' ? fa : en);
   const [page, setPage] = useState<OrderPage | null>(null),
     [order, setOrder] = useState<OrderDetail | null>(null),
@@ -98,7 +131,11 @@ function OrdersView({ id }: { id?: string }) {
     [error, setError] = useState(''),
     [attempt, setAttempt] = useState(0),
     [confirm, setConfirm] = useState(false),
-    [now, setNow] = useState(0);
+    [now, setNow] = useState(0),
+    [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'paid' | 'done' | 'closed'>('all'),
+    [queryRef, setQueryRef] = useState(''),
+    [copiedRef, setCopiedRef] = useState(false),
+    [reordering, setReordering] = useState(false);
   const generation = useRef(0);
   const controller = useRef<AbortController | null>(null);
   const status = (value: keyof typeof states) => states[value][locale === 'fa' ? 0 : 1];
@@ -198,6 +235,36 @@ function OrdersView({ id }: { id?: string }) {
     }
   }
   const expired = order && orderExpired(order, now || Date.now());
+  const effectiveState = (o: { state: keyof typeof states; expiresAt: string }): keyof typeof states =>
+    o.state === 'AwaitingPayment' && Date.parse(o.expiresAt) <= (now || Date.now())
+      ? 'Expired'
+      : o.state;
+
+  const filteredItems = useMemo(() => {
+    const items = page?.items ?? [];
+    const term = queryRef.trim().toLowerCase();
+    return items.filter((o) => {
+      const st = effectiveState(o);
+      if (statusFilter === 'active' && st !== 'AwaitingPayment') return false;
+      if (statusFilter === 'paid' && st !== 'Paid' && st !== 'CreditApproved') return false;
+      if (statusFilter === 'done' && st !== 'Fulfilled') return false;
+      if (statusFilter === 'closed' && st !== 'Cancelled' && st !== 'Expired') return false;
+      if (term && !o.reference.toLowerCase().includes(term)) return false;
+      return true;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page?.items, statusFilter, queryRef, now]);
+
+  function reorderItems() {
+    if (!order || reordering) return;
+    setReordering(true);
+    const ordinary = order.lines.filter((l) => l.lineKind === 'ordinary');
+    for (const line of ordinary) {
+      shop.add(line.variantId, line.quantity);
+    }
+    setReordering(false);
+    router.push('/cart');
+  }
   return (
     <div className="container customer-orders">
       <div className="page-top">
@@ -256,27 +323,58 @@ function OrdersView({ id }: { id?: string }) {
               'A temporary order does not mean payment or a completed purchase.',
             )}
           </p>
-          {page.items.length ? (
-            <div className="customer-order-list">
-              {page.items.map((o) => (
-                <Link href={`/orders/${o.id}`} key={o.id} className="customer-order-row">
-                  <strong dir="ltr">{o.reference}</strong>
-                  <span>
-                    {status(
-                      o.state === 'AwaitingPayment' &&
-                        Date.parse(o.expiresAt) <= (now || Date.now())
-                        ? 'Expired'
-                        : o.state,
-                    )}
-                  </span>
-                  <time dateTime={o.createdAt}>{date(o.createdAt)}</time>
-                  <span>
-                    {digits(o.itemCount)} {text('عدد', 'items')}
-                  </span>
-                  <strong>{amount(o.payableTotalRial)}</strong>
-                </Link>
-              ))}
+          {page.items.length > 0 && (
+            <div className="order-list-toolbar">
+              <div className="order-filter-pills" role="group" aria-label={text('فیلتر وضعیت', 'Status filter')}>
+                {(
+                  [
+                    ['all', text('همه', 'All')],
+                    ['active', text('در انتظار پرداخت', 'Awaiting payment')],
+                    ['paid', text('پرداخت / تأییدشده', 'Paid / Approved')],
+                    ['done', text('تحویل‌شده', 'Fulfilled')],
+                    ['closed', text('لغو / منقضی', 'Cancelled / Expired')],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`order-filter-pill ${statusFilter === key ? 'active' : ''}`}
+                    onClick={() => setStatusFilter(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="search"
+                className="order-search-input"
+                placeholder={text('جست‌وجو شماره سفارش (مثلاً SM-100)', 'Search reference (e.g. SM-100)')}
+                value={queryRef}
+                onChange={(e) => setQueryRef(e.target.value)}
+              />
             </div>
+          )}
+          {filteredItems.length ? (
+            <div className="customer-order-list">
+              {filteredItems.map((o) => {
+                const st = effectiveState(o);
+                return (
+                  <Link href={`/orders/${o.id}`} key={o.id} className="customer-order-row">
+                    <strong dir="ltr">{o.reference}</strong>
+                    <span className={`order-status-pill ${stateClass[st]}`}>{status(st)}</span>
+                    <time dateTime={o.createdAt}>{date(o.createdAt)}</time>
+                    <span>
+                      {digits(o.itemCount)} {text('عدد', 'items')}
+                    </span>
+                    <strong>{amount(o.payableTotalRial)}</strong>
+                  </Link>
+                );
+              })}
+            </div>
+          ) : page.items.length > 0 ? (
+            <p className="small-note">
+              {text('سفارشی با این فیلتر پیدا نشد.', 'No orders match this filter.')}
+            </p>
           ) : (
             <div className="empty-state">
               <Package />
@@ -299,8 +397,90 @@ function OrdersView({ id }: { id?: string }) {
         <div className="checkout-layout">
           <div className="checkout-sections">
             <section className="card-panel">
-              <span className="eyebrow">{status(expired ? 'Expired' : order.summary.state)}</span>
-              <h2>{text('وضعیت سفارش', 'Order status')}</h2>
+              {(() => {
+                const curState = expired ? 'Expired' : order.summary.state;
+                const stepIndex =
+                  curState === 'Fulfilled'
+                    ? 4
+                    : curState === 'Paid' || curState === 'CreditApproved'
+                      ? 2
+                      : curState === 'AwaitingPayment'
+                        ? 1
+                        : 0;
+                const steps = [
+                  text('ثبت سفارش', 'Placed'),
+                  text('تأیید پرداخت', 'Payment'),
+                  text('بسته‌بندی و ارسال', 'Fulfillment'),
+                  text('تحویل به مشتری', 'Delivered'),
+                ];
+                return (
+                  <>
+                    <span className={`order-status-pill ${stateClass[curState]}`}>
+                      {status(curState)}
+                    </span>
+                    <h2>{text('وضعیت و پیگیری سفارش', 'Order status & tracking')}</h2>
+                    {stepIndex > 0 && (
+                      <div className="order-progress-stepper" aria-label={text('مراحل سفارش', 'Order progress')}>
+                        {steps.map((label, idx) => {
+                          const pos = idx + 1;
+                          const cls = pos < stepIndex ? 'done' : pos === stepIndex ? 'active' : '';
+                          return (
+                            <div className={`order-step-item ${cls}`} key={label}>
+                              <span className="order-step-dot">
+                                {pos < stepIndex ? <Check size={14} aria-hidden="true" /> : digits(pos)}
+                              </span>
+                              <span>{label}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
+              <div className="order-quick-actions">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() =>
+                    printCustomerInvoice(
+                      order,
+                      site.name || text('سایمان', 'Sayman'),
+                      status(expired ? 'Expired' : order.summary.state),
+                      locale,
+                    )
+                  }
+                >
+                  <Printer size={15} aria-hidden="true" />
+                  {text('چاپ / دانلود فاکتور', 'Print / PDF invoice')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(order.summary.reference);
+                    setCopiedRef(true);
+                    setTimeout(() => setCopiedRef(false), 1800);
+                  }}
+                >
+                  {copiedRef ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+                  {copiedRef
+                    ? text('کپی شد', 'Copied')
+                    : text('کپی شماره سفارش', 'Copy reference')}
+                </Button>
+                {order.lines.some((l) => l.lineKind === 'ordinary') && (
+                  <Button type="button" variant="outline" disabled={reordering} onClick={reorderItems}>
+                    <RotateCcw size={15} aria-hidden="true" />
+                    {text('سفارش مجدد', 'Buy again')}
+                  </Button>
+                )}
+                <Button variant="outline" asChild>
+                  <Link href={`/support/tickets?orderRef=${encodeURIComponent(order.summary.reference)}`}>
+                    <Headphones size={15} aria-hidden="true" />
+                    {text('پشتیبانی این سفارش', 'Order support')}
+                  </Link>
+                </Button>
+              </div>
               {order.summary.state === 'AwaitingPayment' || expired ? (
                 <div className="notice">
                   <p>
@@ -389,6 +569,27 @@ function OrdersView({ id }: { id?: string }) {
                     </div>
                   </div>
                 ))}
+              {order.events.length > 0 && (
+                <details className="order-timeline-details">
+                  <summary>
+                    {text('تاریخچهٔ رویدادهای سفارش', 'Order activity timeline')} (
+                    {digits(order.events.length)})
+                  </summary>
+                  <ol className="order-timeline-list">
+                    {order.events.map((ev, idx) => {
+                      const label = eventReasonLabels[ev.reason]
+                        ? eventReasonLabels[ev.reason][locale === 'fa' ? 0 : 1]
+                        : status(ev.state);
+                      return (
+                        <li key={`${ev.at}:${idx}`}>
+                          <span>{label}</span>
+                          <time dateTime={ev.at}>{date(ev.at)}</time>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </details>
+              )}
             </section>
             <section className="card-panel">
               <h2>{text('اقلام ثبت‌شده', 'Order items')}</h2>

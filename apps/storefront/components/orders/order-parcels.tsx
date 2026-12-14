@@ -1,7 +1,7 @@
 'use client';
 import { advanceRequestGeneration } from '@sayman/web-shared/lib/data/request-generation.ts';
 import { useEffect, useRef, useState } from 'react';
-import { Truck } from 'lucide-react';
+import { Check, Copy, Truck } from 'lucide-react';
 import { useCustomerSession } from '../auth/auth-provider';
 import { useI18n } from '../navigation/locale-provider';
 import { Button } from '../shared/ui';
@@ -36,7 +36,8 @@ export function CustomerFulfillmentCard({ orderId }: { orderId: string }) {
       value: ParcelDetail;
     } | null>(null),
     [detailBusy, setDetailBusy] = useState(false),
-    [detailFailed, setDetailFailed] = useState(false);
+    [detailFailed, setDetailFailed] = useState(false),
+    [copiedTrack, setCopiedTrack] = useState('');
   const generation = useRef(0),
     detailGeneration = useRef(0);
   useEffect(() => {
@@ -188,6 +189,26 @@ export function CustomerFulfillmentCard({ orderId }: { orderId: string }) {
                     <p>
                       {text('شمارهٔ رهگیری گزارش‌شده', 'Reported tracking number')}:{' '}
                       <bdi>{s.trackingNumber ?? text('ثبت نشده', 'Not recorded')}</bdi>
+                      {s.trackingNumber && (
+                        <button
+                          type="button"
+                          className="tracking-copy-btn"
+                          onClick={() => {
+                            void navigator.clipboard?.writeText(s.trackingNumber!);
+                            setCopiedTrack(s.id);
+                            setTimeout(() => setCopiedTrack(''), 1800);
+                          }}
+                        >
+                          {copiedTrack === s.id ? (
+                            <Check size={12} aria-hidden="true" />
+                          ) : (
+                            <Copy size={12} aria-hidden="true" />
+                          )}
+                          {copiedTrack === s.id
+                            ? text('کپی شد', 'Copied')
+                            : text('کپی کد رهگیری', 'Copy')}
+                        </button>
+                      )}
                     </p>
                   </>
                 )}
