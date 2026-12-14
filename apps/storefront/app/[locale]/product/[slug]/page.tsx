@@ -157,6 +157,7 @@ async function RelatedProducts({
   snapshot: Awaited<ReturnType<typeof serverI18n>>;
 }) {
   const { t, locale, site } = snapshot;
+  const isUsedProduct = product.variants.some((item) => item.usedCondition);
   let related: Product[];
   try {
     const page = await getCatalogPage(
@@ -164,7 +165,8 @@ async function RelatedProducts({
       {
         categoryId: product.category,
         pageSize: 5,
-        condition: site.appearance?.showUsedProducts === false ? 'new' : undefined,
+        condition:
+          isUsedProduct && site.appearance?.showUsedProducts !== false ? 'used' : 'new',
       },
       AbortSignal.timeout(1500),
     );

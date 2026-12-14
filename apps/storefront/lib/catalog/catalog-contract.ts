@@ -80,8 +80,11 @@ export const catalogInputSchema = z
   .refine((v) => !v.attributes.length || !!v.categoryId)
   .refine((v) => unique(v.attributes.map((a) => a.key)));
 export type CatalogQuery = z.infer<typeof catalogInputSchema>;
-export function catalogBrowseCondition(query: Pick<CatalogQuery, 'condition' | 'query'>) {
-  return query.condition ?? (query.query?.trim() ? undefined : 'new');
+export function catalogBrowseCondition(
+  query: Pick<CatalogQuery, 'condition' | 'query' | 'categoryId'>,
+) {
+  if (query.categoryId) return 'new' as const;
+  return query.condition === 'used' ? ('used' as const) : ('new' as const);
 }
 export const lookupInputSchema = z
   .object({

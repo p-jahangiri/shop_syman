@@ -24,6 +24,7 @@ import {
   PackageCheck,
   Star,
   SlidersHorizontal,
+  TicketPercent,
 } from 'lucide-react';
 import type { DynamicMenuConfigData } from '../api/contracts/dynamic-workspace';
 export type Page =
@@ -45,6 +46,7 @@ export type Page =
   | 'finance'
   | 'charges'
   | 'orders'
+  | 'coupons'
   | 'returns'
   | 'content'
   | 'audit'
@@ -103,6 +105,7 @@ export const navigation: {
   },
   { id: 'charges', label: 'ارسال و مالیات', icon: Calculator, permission: 'finance.read' },
   { id: 'orders', label: 'سفارش‌ها و رزرو', icon: PackageCheck, permission: 'sales.read' },
+  { id: 'coupons', label: 'کدهای تخفیف', icon: TicketPercent, permission: 'sales.read' },
   { id: 'returns', label: 'درخواست‌های مرجوعی', icon: RotateCcw, permission: 'sales.read' },
   { id: 'reviews', label: 'دیدگاه‌های مشتریان', icon: Star, permission: 'cms.read' },
   {
@@ -129,7 +132,7 @@ export const navigationGroups = [
   {
     id: 'sales',
     label: 'فروش و مشتریان',
-    pages: ['orders', 'returns', 'customers', 'tickets', 'reviews'],
+    pages: ['orders', 'coupons', 'returns', 'customers', 'tickets', 'reviews'],
   },
   {
     id: 'catalog',

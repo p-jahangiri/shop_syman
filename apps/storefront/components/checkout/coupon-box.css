@@ -1,0 +1,125 @@
+.coupon-box {
+  margin-block: 14px;
+  padding: 12px 14px;
+  border: 1px dashed color-mix(in oklch, var(--primary) 42%, var(--border));
+  border-radius: var(--sf-radius-small, 12px);
+  background: color-mix(in oklch, var(--sf-tint, var(--surface-soft)) 65%, var(--surface));
+}
+.coupon-box-header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 9px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--foreground);
+}
+.coupon-box-header svg {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+.coupon-box-form {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+.coupon-box-form input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--foreground);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  direction: ltr;
+  text-align: center;
+}
+.coupon-box-form input:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -1px;
+  border-color: var(--primary);
+}
+.coupon-box-form button {
+  flex-shrink: 0;
+  min-height: 40px;
+  padding-inline: 16px;
+  border-radius: 10px;
+  background: var(--primary-fill);
+  color: var(--primary-foreground);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.16s ease, opacity 0.16s ease;
+}
+.coupon-box-form button:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+.coupon-box-form button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.coupon-box-applied {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: color-mix(in oklch, var(--primary) 12%, var(--surface));
+  border: 1px solid color-mix(in oklch, var(--primary) 40%, var(--border));
+}
+.coupon-box-applied-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.coupon-box-applied-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--primary);
+}
+.coupon-box-applied-code code {
+  font-family: 'JetBrains Mono', monospace;
+  direction: ltr;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.coupon-box-applied-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.coupon-box-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.coupon-box-remove:hover {
+  color: var(--danger, #dc2626);
+  border-color: var(--danger, #dc2626);
+}
+.coupon-box-error {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--danger, #dc2626);
+  font-weight: 500;
+}

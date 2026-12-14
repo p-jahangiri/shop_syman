@@ -73,6 +73,8 @@ export function Catalog({
   const [query, setQuery] = useState(serverQuery);
   const intended = useRef(serverQuery);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
+  const sortRef = useRef<HTMLDivElement>(null);
   const [shareUrl, setShareUrl] = useState('');
   const [copied, setCopied] = useState(false);
   const shareTrigger = useRef<HTMLButtonElement>(null);
@@ -80,6 +82,34 @@ export function Catalog({
   const [prices, setPrices] = useState(() => priceInputs(serverQuery));
   const [brandSearch, setBrandSearch] = useState('');
   const [categorySearch, setCategorySearch] = useState('');
+  useEffect(() => {
+    if (!sortOpen) return;
+    function onPointerDown(event: MouseEvent) {
+      if (sortRef.current && !sortRef.current.contains(event.target as Node)) {
+        setSortOpen(false);
+      }
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setSortOpen(false);
+    }
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [sortOpen]);
+  const sortOptions: { value: CatalogQuery['sort']; label: string }[] = [
+    { value: 'selected', label: text('منتخب فروشگاه', 'Store selection') },
+    { value: 'most-visited', label: text('پربازدیدترین', 'Most viewed') },
+    { value: 'newest', label: t('جدیدترین') },
+    { value: 'best-selling', label: text('پرفروش‌ترین', 'Best selling') },
+    { value: 'price-asc', label: t('ارزان‌ترین') },
+    { value: 'price-desc', label: t('گران‌ترین') },
+    { value: 'most-discounted', label: text('بیشترین تخفیف', 'Biggest discount') },
+  ];
+  const activeSortLabel =
+    sortOptions.find((option) => option.value === query.sort)?.label ?? sortOptions[0].label;
   const serverKey = queryKey(serverQuery);
   useEffect(() => {
     if (pending) return;
@@ -173,8 +203,8 @@ export function Catalog({
     setBrandSearch('');
   }, [query.categoryId, query.condition]);
   const category = categories.find((c) => c.key === query.categoryId);
-  const condition = catalogBrowseCondition(query);
-  const usedCatalog = query.condition === 'used';
+  const condition = showUsedProducts ? catalogBrowseCondition(query) : 'new';
+  const usedCatalog = condition === 'used';
   const usedTitle = text('کالاهای کارکرده', 'Used products');
   const CatalogIcon = query.query ? Search : usedCatalog ? PackageCheck : Boxes;
   const count =
@@ -201,7 +231,7 @@ export function Catalog({
   const isLeafCategory = Boolean(
     query.categoryId && (!subcategoriesOfActive || subcategoriesOfActive.length === 0),
   );
-  const showCategoryFilterSection = !isLeafCategory;
+  const showCategoryFilterSection = !usedCatalog && !isLeafCategory;
 
   const orderedCategories = useMemo(() => {
     if (query.categoryId) {
@@ -243,26 +273,6 @@ export function Catalog({
           </button>
         )}
       </div>
-      {showUsedProducts && (
-        <nav className="facet-pills" aria-label={text('وضعیت کالا', 'Product condition')}>
-          <Link
-            className="condition-option"
-            aria-current={condition === 'new' ? 'page' : undefined}
-            href="/catalog"
-          >
-            <Boxes size={16} aria-hidden="true" />
-            {text('کالاهای نو', 'New products')}
-          </Link>
-          <Link
-            className="condition-option"
-            aria-current={condition === 'used' ? 'page' : undefined}
-            href="/catalog?condition=used"
-          >
-            <PackageCheck size={16} aria-hidden="true" />
-            {text('کالاهای کارکرده', 'Used products')}
-          </Link>
-        </nav>
-      )}
       {showCategoryFilterSection && (
         <CatalogFilterSection
           className="filter-category-section"
@@ -315,7 +325,9 @@ export function Catalog({
                 key={c.key}
                 aria-pressed={category?.key === c.key}
                 className={category?.key === c.key ? 'category-filter active' : 'category-filter'}
-                style={c.isChild ? { paddingRight: '1.75rem', fontSize: '0.9em' } : undefined}
+                style={
+                  c.isChild ? { paddingInlineStart: '1.75rem', fontSize: '0.9em' } : undefined
+                }
                 onClick={() => selectCategory(c.key)}
               >
                 <span className="category-option-icon">
@@ -518,28 +530,53 @@ export function Catalog({
                 {t('فیلترها')}
                 {count > 0 && <span>{digits(count)}</span>}
               </button>
-              <label className="sorting">
+              <div className="sorting" ref={sortRef}>
                 <span className="catalog-sort-label">{text('ترتیب نمایش', 'Sort by')}</span>
-                <span className="catalog-sort-control">
-                  <select
+                <div className="catalog-sort-control">
+                  <button
+                    type="button"
+                    className="catalog-sort-trigger"
                     disabled={pending}
                     aria-label={t('مرتب‌سازی محصولات')}
-                    value={query.sort}
-                    onChange={(e) => update({ sort: e.target.value as CatalogQuery['sort'] })}
+                    aria-haspopup="listbox"
+                    aria-expanded={sortOpen}
+                    onClick={() => setSortOpen((open) => !open)}
                   >
-                    <option value="selected">{text('منتخب فروشگاه', 'Store selection')}</option>
-                    <option value="most-visited">{text('پربازدیدترین', 'Most viewed')}</option>
-                    <option value="newest">{t('جدیدترین')}</option>
-                    <option value="best-selling">{text('پرفروش‌ترین', 'Best selling')}</option>
-                    <option value="price-asc">{t('ارزان‌ترین')}</option>
-                    <option value="price-desc">{t('گران‌ترین')}</option>
-                    <option value="most-discounted">
-                      {text('بیشترین تخفیف', 'Biggest discount')}
-                    </option>
-                  </select>
-                  <ChevronDown size={15} aria-hidden="true" />
-                </span>
-              </label>
+                    <span className="catalog-sort-value">{activeSortLabel}</span>
+                    <ChevronDown
+                      size={15}
+                      className={sortOpen ? 'rotated' : undefined}
+                      aria-hidden="true"
+                    />
+                  </button>
+                  {sortOpen && (
+                    <ul
+                      role="listbox"
+                      className="catalog-sort-menu"
+                      aria-label={t('مرتب‌سازی محصولات')}
+                    >
+                      {sortOptions.map((option) => {
+                        const selected = query.sort === option.value;
+                        return (
+                          <li key={option.value} role="option" aria-selected={selected}>
+                            <button
+                              type="button"
+                              className={selected ? 'active' : undefined}
+                              onClick={() => {
+                                setSortOpen(false);
+                                update({ sort: option.value });
+                              }}
+                            >
+                              <span>{option.label}</span>
+                              {selected && <Check size={14} aria-hidden="true" />}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              </div>
               <div
                 className="catalog-density-toggle"
                 role="group"

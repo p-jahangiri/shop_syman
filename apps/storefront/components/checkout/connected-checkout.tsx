@@ -43,6 +43,8 @@ import {
 } from '@/lib/orders/order-capacity-message';
 import { TemporaryOrderForm } from './temporary-order-form';
 import { AcceptedQuoteReview } from './accepted-quote-review';
+import { CouponBox } from './coupon-box';
+import { readStoredCouponCode, type CouponAppliedSummary } from '@/lib/checkout/coupon-client';
 import { OrderV2Form } from '../orders/order-v2-form';
 import { AcceptedOrderPreparation } from './accepted-order-preparation';
 import { readOrderV2Attempt } from '@/lib/orders/order-v2-journal';
@@ -179,6 +181,8 @@ function QuoteReview() {
   } | null>(null);
   const [methodId, setMethodId] = useState(''),
     [planId, setPlanId] = useState('');
+  const [couponCode, setCouponCode] = useState(() => readStoredCouponCode());
+  const [appliedCoupon, setAppliedCoupon] = useState<CouponAppliedSummary | null>(null);
   const [saved, setSaved] = useState<{
       cart: ServerCart;
       choice: string;
@@ -210,7 +214,13 @@ function QuoteReview() {
     void requestQuote(
       auth.store.fetch,
       locale,
-      { cartVersion: serverCart.version!, methodId: null, planId: null, requestId: null },
+      {
+        cartVersion: serverCart.version!,
+        methodId: null,
+        planId: null,
+        requestId: null,
+        couponCode: couponCode || null,
+      },
       abort.signal,
     )
       .then((data) => {
@@ -233,7 +243,7 @@ function QuoteReview() {
       controller.current?.abort();
       advanceRequestGeneration(generation);
     };
-  }, [serverCart, ready, cartIssue, cartBusy, locale, auth.store, attempt]);
+  }, [serverCart, ready, cartIssue, cartBusy, locale, auth.store, attempt, couponCode]);
   useEffect(() => {
     if (!saved) return;
     setNow(Date.now());
@@ -252,7 +262,7 @@ function QuoteReview() {
     method?.kind === 'cheque'
       ? (data?.plans.find((p) => p.id === planId) ?? data?.plans[0])
       : undefined;
-  const choice = `${serverCart?.version}:${method?.id ?? ''}:${plan?.id ?? ''}`;
+  const choice = `${serverCart?.version}:${method?.id ?? ''}:${plan?.id ?? ''}:${couponCode}`;
   const calculation =
     method && saved?.cart === serverCart && saved.choice === choice ? saved.data : null;
   const expired = calculation ? quoteExpired(calculation, now || Date.now()) : false;
@@ -304,6 +314,7 @@ function QuoteReview() {
           methodId: method.id,
           planId: plan?.id ?? null,
           requestId: pending.current.requestId,
+          couponCode: couponCode || null,
         },
         abort.signal,
       );
@@ -709,6 +720,29 @@ function QuoteReview() {
                         : amount(display!.taxRial)}
                   </span>
                 </div>
+                <CouponBox
+                  lines={(display?.lines ?? []).map((l) => ({
+                    variantId: l.variantId,
+                    quantity: l.quantity,
+                  }))}
+                  purchaseMethodKind={method?.kind ?? null}
+                  shippingRial={display?.shippingRial ?? null}
+                  applied={(display?.coupon as CouponAppliedSummary | null | undefined) ?? appliedCoupon}
+                  onApplied={(coupon, code) => {
+                    setAppliedCoupon(coupon);
+                    setCouponCode(code);
+                    setSaved(null);
+                    pending.current = null;
+                  }}
+                />
+                {display?.coupon && BigInt(display.coupon.discountRial) > 0n && (
+                  <div className="info-row" style={{ color: 'var(--primary)' }}>
+                    <span>
+                      {text(`تخفیف (${display.coupon.code})`, `Discount (${display.coupon.code})`)}
+                    </span>
+                    <strong>− {amount(display.coupon.discountRial)}</strong>
+                  </div>
+                )}
                 <div className="rule" />
                 <div className="info-row">
                   <span>

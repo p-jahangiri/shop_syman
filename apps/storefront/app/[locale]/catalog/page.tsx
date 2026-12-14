@@ -52,19 +52,21 @@ export default async function CatalogPage({
     );
   }
   if (query.categoryId && !categories.some((c) => c.key === query.categoryId)) notFound();
+  const effectiveQuery =
+    query.categoryId && query.condition === 'used' ? { ...query, condition: undefined } : query;
   const showUsedProducts = site.appearance?.showUsedProducts !== false;
-  if (!showUsedProducts && query.condition === 'used') notFound();
+  if (!showUsedProducts && effectiveQuery.condition === 'used') notFound();
   try {
-    const condition = showUsedProducts ? catalogBrowseCondition(query) : 'new';
+    const condition = showUsedProducts ? catalogBrowseCondition(effectiveQuery) : 'new';
     const [page, facets] = await Promise.all([
-      getCatalogSearch(locale, { ...query, condition }),
-      getCatalogFilters(locale, query.categoryId, undefined, condition),
+      getCatalogSearch(locale, { ...effectiveQuery, condition }),
+      getCatalogFilters(locale, effectiveQuery.categoryId, undefined, condition),
     ]);
     return (
       <>
         <Catalog
           key={locale}
-          query={query}
+          query={effectiveQuery}
           page={page}
           facets={facets}
           suggestion={page.suggestion}
@@ -73,7 +75,7 @@ export default async function CatalogPage({
           <BudgetFinderLink locale={locale} />
           <GuideLink
             locale={locale}
-            slug={query.condition === 'used' ? 'used-device-checklist' : 'compare-products'}
+            slug={condition === 'used' ? 'used-device-checklist' : 'compare-products'}
           />
         </div>
       </>

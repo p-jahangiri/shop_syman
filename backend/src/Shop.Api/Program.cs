@@ -237,6 +237,8 @@ builder.Services.AddScoped<ISourcingNoteProtection,SourcingNoteProtection>();bui
 builder.Services.AddSingleton(new SourcingRequestOptions(builder.Configuration.GetValue<int?>("Sourcing:MaxOpenRequestsPerOwner")??20));
 builder.Services.AddScoped<IMarketSourcingReader>(s=>new MarketSourcingReader(s.GetRequiredService<MarketDbContext>(),s.GetRequiredService<ICatalogSourcingReader>(),s.GetRequiredService<TimeProvider>(),builder.Environment.IsDevelopment()));
 builder.Services.AddScoped(s=>new SourcingRequestService(s.GetRequiredService<MarketDbContext>(),s.GetRequiredService<IMarketSourcingReader>(),s.GetRequiredService<ISourcingCart>(),s.GetRequiredService<ISourcingNoteProtection>(),s.GetRequiredService<TimeProvider>(),s.GetRequiredService<SourcingRequestOptions>(),builder.Environment.IsDevelopment(),s.GetRequiredService<ISourcingPurchaseLifecycle>()));
+builder.Services.AddScoped<ICouponUserPhoneReader, IdentityCouponUserPhoneReader>();
+builder.Services.AddScoped<CouponService>();
 builder.Services.AddScoped<CheckoutQuoteService>();
 builder.Services.AddScoped(s=>ActivatorUtilities.CreateInstance<CheckoutQuoteV4Service>(s,builder.Environment.IsDevelopment()));
 builder.Services.AddScoped(s=>ActivatorUtilities.CreateInstance<CheckoutQuoteV5Service>(s,builder.Environment.IsDevelopment()));
@@ -607,6 +609,7 @@ admin.MapCustomerDirectory(adminOrigins);
 admin.MapAdminStock();
 admin.MapAdminSerials();
 admin.MapAdminProducts();
+app.MapCoupons(admin, origins);
 admin.MapGet("/catalog/return-defaults/{locale}", async (string locale, ContentService content, CancellationToken ct) => {
     if (locale is not ("fa" or "en")) return Results.BadRequest();
     var site = await content.ReadAsync("site", locale, ct); var categories = await content.ReadAsync(CategoryReturnGuidance.DocumentKey, locale, ct);

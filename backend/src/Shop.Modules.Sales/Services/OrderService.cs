@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Shop.SharedKernel;
 
 namespace Shop.Modules.Sales;
-public sealed class OrderService(SalesDbContext db, CartService carts, CheckoutQuoteService quotes, CheckoutOrderSettingsService settings, IStockReservations reservations, TimeProvider clock, IStockOrderReservationsV2? reservationsV2 = null)
+public sealed class OrderService(SalesDbContext db, CartService carts, CheckoutQuoteService quotes, CheckoutOrderSettingsService settings, IStockReservations reservations, TimeProvider clock, IStockOrderReservationsV2? reservationsV2 = null, CouponService? coupons = null)
 {
     public async Task<CreateOrderResult> CreateAsync(string ownerId, CreateOrderInput supplied, CancellationToken ct)
     {
@@ -40,9 +40,14 @@ public sealed class OrderService(SalesDbContext db, CartService carts, CheckoutQ
         try{hold=await reservations.HoldAsync(new(owner,id,id,snapshot.Lines.Select(l=>new StockReservationLine(l.VariantId,l.Quantity)).ToArray(),TimeSpan.FromMinutes(policy.ReservationMinutes)),ct);}
         catch(BusinessException e)when(e.Code=="insufficient_stock"){throw new BusinessException("cart_review_conflict","An item or quantity changed. Review your cart first.");}
         if (hold.State != StockReservationState.Active) throw new BusinessException("reservation_state_conflict", "The new order reservation is unavailable.");
-        var row = new SalesOrder { Id = id, OwnerId = owner, RequestId = input.RequestId, PayloadHash = hash, QuoteId = input.QuoteId, PricingFingerprint = validated.Stored.PricingFingerprint, Locale = snapshot.Locale, State = OrderState.AwaitingPayment, ReservationId = hold.Id, CreatedAt = hold.CreatedAt, ChangedAt = hold.CreatedAt, ExpiresAt = hold.ExpiresAt, ContactName = input.ContactName, ContactPhone = input.ContactPhone, CountryCode = input.Delivery?.CountryCode, Province = input.Delivery?.Province, City = input.Delivery?.City, Address = input.Delivery?.Address, PostalCode = input.Delivery?.PostalCode, ShippingRequired = snapshot.ShippingRequired, Note = input.Note!, MethodId = snapshot.SelectedMethod!.Id, MethodName = snapshot.SelectedMethod.Name, ShippingName = snapshot.ChargeRules!.ShippingName, ItemsSubtotalRial = Parse(snapshot.ItemsSubtotalRial), GoodsTotalRial = Parse(snapshot.GoodsTotalRial), ShippingRial = Parse(snapshot.ShippingRial!), TaxRial = snapshot.TaxRial is null ? null : Parse(snapshot.TaxRial), TaxBreakdownKnown = snapshot.ChargeRules!.TaxMode != "included_unitemized", PayableTotalRial = Parse(snapshot.PayableTotalRial!), TaxIncluded = snapshot.ChargeRules.TaxIncluded, QuoteSnapshotJson = validated.Stored.ResponseJson,
+        var row = new SalesOrder { Id = id, OwnerId = owner, RequestId = input.RequestId, PayloadHash = hash, QuoteId = input.QuoteId, PricingFingerprint = validated.Stored.PricingFingerprint, Locale = snapshot.Locale, State = OrderState.AwaitingPayment, ReservationId = hold.Id, CreatedAt = hold.CreatedAt, ChangedAt = hold.CreatedAt, ExpiresAt = hold.ExpiresAt, ContactName = input.ContactName, ContactPhone = input.ContactPhone, CountryCode = input.Delivery?.CountryCode, Province = input.Delivery?.Province, City = input.Delivery?.City, Address = input.Delivery?.Address, PostalCode = input.Delivery?.PostalCode, ShippingRequired = snapshot.ShippingRequired, Note = input.Note!, MethodId = snapshot.SelectedMethod!.Id, MethodName = snapshot.SelectedMethod.Name, ShippingName = snapshot.ChargeRules!.ShippingName, ItemsSubtotalRial = Parse(snapshot.ItemsSubtotalRial), GoodsTotalRial = Parse(snapshot.GoodsTotalRial), ShippingRial = Parse(snapshot.ShippingRial!), TaxRial = snapshot.TaxRial is null ? null : Parse(snapshot.TaxRial), TaxBreakdownKnown = snapshot.ChargeRules!.TaxMode != "included_unitemized", PayableTotalRial = Parse(snapshot.PayableTotalRial!), TaxIncluded = snapshot.ChargeRules.TaxIncluded, CouponCode = snapshot.Coupon?.Code, CouponId = snapshot.Coupon?.Id, CouponDiscountRial = snapshot.Coupon is null ? 0L : Parse(snapshot.Coupon.DiscountRial), QuoteSnapshotJson = validated.Stored.ResponseJson,
             Lines = snapshot.Lines.Select(l => new SalesOrderLine { OrderId = id, VariantId = l.VariantId, ProductId = l.ProductId, SellerId = l.SellerId, Sku = l.Sku, Name = l.Name, Label = l.Label, Warranty = l.Warranty, PriceVersion = l.PriceVersion!, IsDigital = l.IsDigital, Quantity = l.Quantity, UnitPriceRial = Parse(l.UnitPriceRial), LineTotalRial = Parse(l.LineTotalRial) }).ToList() };
-        Event(row, owner, "temporary_order_created"); db.Orders.Add(row); await db.SaveChangesAsync(ct);
+        Event(row, owner, "temporary_order_created"); db.Orders.Add(row);
+        if (snapshot.Coupon is not null && coupons is not null)
+        {
+            await coupons.ReserveForOrderAsync(snapshot.Coupon.Id, snapshot.Coupon.Code, id, owner, Parse(snapshot.Coupon.DiscountRial), Parse(snapshot.Coupon.ShippingDiscountRial), Parse(snapshot.ItemsSubtotalRial), ct);
+        }
+        await db.SaveChangesAsync(ct);
         await carts.ConsumeAsync(owner, snapshot.CartVersion, ct); return new(Detail(row), false);
     }
     public async Task<OrderDetailData> ReadAsync(string ownerId, string orderId, CancellationToken ct)
@@ -62,7 +67,9 @@ public sealed class OrderService(SalesDbContext db, CartService carts, CheckoutQ
         if (version != Convert.ToBase64String(row.Version)) throw new BusinessException("version_conflict", "The order changed. Reload before cancelling.");
         var hold = await reservations.ReleaseAsync(owner, row.ReservationId, actor, ct);
         row.State = hold.State == StockReservationState.Expired ? OrderState.Expired : hold.State == StockReservationState.Released ? OrderState.Cancelled : throw new BusinessException("reservation_state_conflict", "The order reservation cannot be released.");
-        row.ChangedAt = clock.GetUtcNow(); Event(row, actor, row.State == OrderState.Expired ? "reservation_expired" : "unpaid_order_cancelled"); await db.SaveChangesAsync(ct); return await PaymentDetailAsync(row,ct);
+        row.ChangedAt = clock.GetUtcNow(); Event(row, actor, row.State == OrderState.Expired ? "reservation_expired" : "unpaid_order_cancelled");
+        if (coupons is not null) await coupons.ReleaseForOrderAsync(row.Id, ct);
+        await db.SaveChangesAsync(ct); return await PaymentDetailAsync(row,ct);
     }
     public async Task<OrderPageData> ListAsync(string? ownerId, string? cursor, CancellationToken ct)
     {
@@ -86,7 +93,9 @@ public sealed class OrderService(SalesDbContext db, CartService carts, CheckoutQ
             _ => throw new BusinessException("order_contract_upgrade_required","Use the versioned order lifecycle contract.")
         };
         if (holdState is not (StockReservationState.Expired or StockReservationState.Released)) throw new BusinessException("reservation_state_conflict", "An allocated order cannot expire as unpaid.");
-        row.State = OrderState.Expired; row.ChangedAt = clock.GetUtcNow(); Event(row, "order-expiry", "reservation_expired"); await db.SaveChangesAsync(ct); return true;
+        row.State = OrderState.Expired; row.ChangedAt = clock.GetUtcNow(); Event(row, "order-expiry", "reservation_expired");
+        if (coupons is not null) await coupons.ReleaseForOrderAsync(row.Id, ct);
+        await db.SaveChangesAsync(ct); return true;
     }
     private OrderState EffectiveState(SalesOrder row) => row.State == OrderState.AwaitingPayment && row.ExpiresAt <= clock.GetUtcNow() ? OrderState.Expired : row.State;
     private OrderSummaryData Summary(SalesOrder row, int count, bool staff = false) => new(row.Id, "SM-" + Money(row.Number), row.Locale, EffectiveState(row).ToString(), row.CreatedAt, row.ExpiresAt, Money(row.PayableTotalRial), count, Convert.ToBase64String(row.Version), staff ? row.OwnerId : null);

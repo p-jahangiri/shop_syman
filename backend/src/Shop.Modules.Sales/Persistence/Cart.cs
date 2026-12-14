@@ -91,6 +91,7 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         CheckoutChargePolicyModel.Configure(b);
         CheckoutOrderSettingsModel.Configure(b);
         SalesOrderModel.Configure(b);
+        CouponModel.Configure(b);
         SalesSmsSignalModel.Configure(b);
         SalesOrderV2Model.Configure(b);
         OrderShipmentModel.Configure(b);

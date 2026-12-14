@@ -216,7 +216,7 @@ export function Header() {
     const timer = setTimeout(() => {
       searchProducts(
         locale,
-        { query: term, pageSize: 4, condition: showUsed ? undefined : 'new' },
+        { query: term, pageSize: 4, condition: 'new' },
         controller.signal,
       )
         .then((page) => {
@@ -671,10 +671,13 @@ export function Footer() {
   );
 }
 export function MobileNav() {
-  const { t, locale } = useI18n();
+  const { t, digits, locale } = useI18n();
   const pathname = usePathname();
-  const { cart, serverCart } = useShop();
-  const cartHasItems = serverCart ? cartV2HasBuyLines(serverCart) : cart.length > 0;
+  const { cart, serverCart, ready } = useShop();
+  const cartCount = serverCart
+    ? cartV2BuyCount(serverCart)
+    : cart.reduce((s, x) => s + x.quantity, 0);
+  const cartHasItems = ready && (serverCart ? cartV2HasBuyLines(serverCart) : cart.length > 0);
   const destinations = [
     { href: '/', label: t('خانه'), Icon: Home },
     { href: '/catalog', label: t('دسته‌ها'), Icon: Grid2X2 },
@@ -692,11 +695,19 @@ export function MobileNav() {
             href={href}
             className={active ? 'active' : undefined}
             aria-current={active ? 'page' : undefined}
-            aria-label={href === '/cart' ? t('سبد خرید') : undefined}
+            aria-label={
+              href === '/cart'
+                ? t('سبد خرید{0}', [cartCount > 0 ? t('، {0} کالا', [digits(cartCount)]) : ''])
+                : undefined
+            }
           >
             <span className="mobile-nav-icon">
               <Icon size={20} aria-hidden="true" />
-              {href === '/cart' && cartHasItems && <i className="cart-has-items" />}
+              {href === '/cart' && cartHasItems && cartCount > 0 && (
+                <span className="mobile-cart-badge" aria-hidden="true">
+                  {cartCount > 99 ? `${digits(99)}+` : digits(cartCount)}
+                </span>
+              )}
             </span>
             {label}
           </Link>

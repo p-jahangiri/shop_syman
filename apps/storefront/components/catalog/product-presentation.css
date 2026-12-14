@@ -150,46 +150,144 @@
 }
 @media (max-width: 600px) {
   .storefront-design .product-card .product-card-head {
-    gap: 1px;
-    padding-inline: 5px 0;
+    gap: 2px;
+    padding-block: 4px 2px;
+    padding-inline: 8px 4px;
   }
   .storefront-design .product-card-head > span {
     font-size: 0.66rem;
     line-height: 1.25;
-    white-space: normal;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .storefront-design .product-card-actions {
+    gap: 1px;
+  }
+  .storefront-design .product-card-actions .icon-button {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+  }
+  .storefront-design .product-card-actions .icon-button svg {
+    width: 15px;
+    height: 15px;
+  }
+  .storefront-design .product-card .product-picture {
+    margin: 0 6px;
+    border-radius: 13px;
+  }
+  .storefront-design .product-card .product-picture > a {
+    padding: 8px 8px 6px;
   }
   .storefront-design .product-card .product-picture img {
-    aspect-ratio: 1.35;
+    aspect-ratio: 1.45;
+    max-height: 108px;
+    width: 100%;
+    object-fit: contain;
   }
-  .storefront-design .product-card .product-info {
-    padding-inline: 9px;
+  .storefront-design .product-card.compact .product-picture img {
+    aspect-ratio: 1.55;
+    max-height: 92px;
+  }
+  .storefront-design .product-card .product-badge {
+    top: 5px;
+    inset-inline-start: 6px;
+    font-size: 8.5px;
+    padding: 2px 6px;
+    border-radius: 6px;
+  }
+  .storefront-design .product-card .product-info,
+  .storefront-design .catalog-results .product-card .product-info {
+    padding: 7px 9px 9px;
+  }
+  .storefront-design .product-card .product-name,
+  .storefront-design .catalog-results .product-card .product-name {
+    font-size: 11.5px;
+    line-height: 1.48;
+    min-height: 0;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
   .storefront-design .product-card-variant {
-    flex-wrap: wrap;
-    gap: 3px 5px;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 4px;
+    margin-block: 3px 6px;
   }
-}
-@media (max-width: 480px) {
+  .storefront-design .product-card-variant .product-subtitle {
+    font-size: 10px;
+    line-height: 1.35;
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .storefront-design .product-card-condition {
+    margin-block-end: 5px;
+    padding: 1px 6px;
+    font-size: 0.62rem;
+  }
+  .storefront-design .product-card-video {
+    min-height: 28px;
+    margin-block: 0 4px;
+    font-size: 10.5px;
+  }
   .storefront-design .product-card .product-price-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: end;
-    gap: 0 5px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 6px;
+    padding-top: 7px;
+    margin-top: auto;
+    min-height: 0;
   }
-  .storefront-design .product-card-cost,
+  .storefront-design .product-card-cost {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+    gap: 1px;
+  }
+  .storefront-design .product-card .old-price {
+    height: auto;
+    min-height: 14px;
+    font-size: 9px;
+    line-height: 1.25;
+    gap: 4px;
+  }
   .storefront-design .product-card-amount {
-    display: contents;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 3px;
+    row-gap: 0;
   }
-  .storefront-design .product-card .old-price,
-  .storefront-design .product-card .price {
-    grid-column: 1 / -1;
-  }
-  .storefront-design .product-card .add-circle {
-    grid-column: 2;
+  .storefront-design .product-card .price,
+  .storefront-design .catalog-results .product-card .price {
+    font-size: 12.5px;
+    font-weight: 800;
+    line-height: 1.25;
+    letter-spacing: -0.3px;
+    white-space: nowrap;
   }
   .storefront-design .product-card-currency {
-    align-self: center;
+    font-size: 9px;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+  .storefront-design .product-card .add-circle,
+  .storefront-design .catalog-results .product-card .add-circle {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    flex-shrink: 0;
+  }
+  .storefront-design .product-card .add-circle svg {
+    width: 17px;
+    height: 17px;
   }
 }
 :root[dir='rtl'] .product-card-details svg {

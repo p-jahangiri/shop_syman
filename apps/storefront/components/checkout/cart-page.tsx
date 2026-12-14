@@ -1,8 +1,10 @@
 'use client';
 
+import { useState } from 'react';
 import { ArrowLeft, ChevronLeft, Info, ReceiptText, ShoppingBag, Tag } from 'lucide-react';
 import { cartDisplayTotals } from '@/lib/checkout/cart-display';
 import { cartV2BuyCount, cartV2HasBuyLines } from '@/lib/checkout/cart-v2-contract';
+import type { CouponAppliedSummary } from '@/lib/checkout/coupon-client';
 import { useI18n, useStorefront } from '../navigation/locale-provider';
 import Link from '../navigation/localized-link';
 import { useShop } from '../providers/shop-provider';
@@ -12,12 +14,14 @@ import { CartCommandNotice } from './cart-command-notice';
 import { CartLines } from './cart-lines';
 import { CartSavedItems } from './cart-saved-items';
 import { CartCheckoutLink } from './cart-summary';
+import { CouponBox } from './coupon-box';
 import './cart-workspace.css';
 
 export function CartPage() {
   const { locale, t, digits, toman } = useI18n();
   const { products } = useStorefront();
   const { cart, ready, serverCart, loadError } = useShop();
+  const [appliedCoupon, setAppliedCoupon] = useState<CouponAppliedSummary | null>(null);
   const text = (fa: string, en: string) => (locale === 'fa' ? fa : en);
   const count = serverCart
     ? cartV2BuyCount(serverCart)
@@ -25,6 +29,9 @@ export function CartPage() {
   const nonempty = serverCart ? cartV2HasBuyLines(serverCart) : cart.length > 0;
   const attentionCount = serverCart?.ordinaryLines.filter((line) => line.issue).length ?? 0;
   const totals = !loadError && cartDisplayTotals(cart, products, serverCart);
+  const couponDiscount = appliedCoupon ? BigInt(appliedCoupon.discountRial) : 0n;
+  const netTotal = totals ? (totals.total > couponDiscount ? totals.total - couponDiscount : 0n) : null;
+  const couponLines = cart.map((line) => ({ variantId: line.variantId, quantity: line.quantity }));
   const amount = (value: bigint) => (
     <>
       <bdi>{toman(value)}</bdi> <small>{t('تومان')}</small>
@@ -120,11 +127,27 @@ export function CartPage() {
                       </div>
                     </>
                   )}
+                  {appliedCoupon && couponDiscount > 0n && (
+                    <div className="cart-workspace-savings">
+                      <dt>
+                        <Tag size={16} aria-hidden="true" />{' '}
+                        {text(`کد تخفیف (${appliedCoupon.code})`, `Discount (${appliedCoupon.code})`)}
+                      </dt>
+                      <dd>− {amount(couponDiscount)}</dd>
+                    </div>
+                  )}
                   <div className="cart-workspace-total">
                     <dt>{text('مجموع سبد خرید', 'Cart subtotal')}</dt>
-                    <dd>{totals ? amount(totals.total) : text('نیاز به بررسی', 'Needs review')}</dd>
+                    <dd>{netTotal !== null ? amount(netTotal) : text('نیاز به بررسی', 'Needs review')}</dd>
                   </div>
                 </dl>
+                {!serverCart?.offerLines.length && (
+                  <CouponBox
+                    lines={couponLines}
+                    applied={appliedCoupon}
+                    onApplied={(c) => setAppliedCoupon(c)}
+                  />
+                )}
                 <CartCheckoutLink />
                 <p className="cart-workspace-note">
                   <Info size={17} aria-hidden="true" />

@@ -190,6 +190,7 @@ const ChargesPage = lazy(() =>
   import('../pages/finance/charges').then((module) => ({ default: module.ChargesPage })),
 );
 const OrdersPage = lazy(() => import('../pages/orders/orders'));
+const CouponsPage = lazy(() => import('../pages/orders/coupons'));
 const storefrontUrl = (import.meta.env.VITE_STOREFRONT_URL ?? 'http://127.0.0.1:3000').replace(
   /\/$/,
   '',
@@ -1074,6 +1075,15 @@ export function App() {
                 <ChargesPage writable={can('finance.write')} />
               ) : visiblePage === 'returns' ? (
                 <ReturnsPage viewerId={session.user.id} writable={can('sales.write')} />
+              ) : visiblePage === 'coupons' ? (
+                <Suspense fallback={<Busy />}>
+                  <CouponsPage
+                    writable={can('sales.write')}
+                    onOpenOrder={
+                      can('sales.read') ? (ref) => navigate('orders', { ref }) : undefined
+                    }
+                  />
+                </Suspense>
               ) : visiblePage === 'orders' ? (
                 <Suspense fallback={<Busy />}>
                   <OrdersPage

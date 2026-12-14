@@ -47,6 +47,8 @@ internal static class DatabaseRegistration
             options.UseSqlServer(connectionString, sql => sql
                 .MigrationsAssembly(typeof(Program).Assembly.FullName)
                 .MigrationsHistoryTable("__EFMigrationsHistory", schema));
+            options.ConfigureWarnings(w =>
+                w.Log(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning));
         });
     }
 }

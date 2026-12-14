@@ -24,7 +24,7 @@ public sealed partial class CheckoutQuoteService
         if (cart.Version != quote.CartVersion || cart.Lines.Length == 0) throw new BusinessException("cart_version_conflict", "Your cart changed after the quote.");
         // Recalculate without saving or renewing a quote. Only the original,
         // immutable snapshot is returned after current terms match it exactly.
-        var current = await CalculateAsync(snapshot.Locale, new(quote.CartVersion, snapshot.SelectedMethod.Id, snapshot.SelectedPlan?.Id, null), cart, quote.Id, quote.CreatedAt, quote.ExpiresAt, false, ct);
+        var current = await CalculateAsync(snapshot.Locale, new(quote.CartVersion, snapshot.SelectedMethod.Id, snapshot.SelectedPlan?.Id, null, quote.CouponCode), cart, ownerId, quote.Id, quote.CreatedAt, quote.ExpiresAt, false, ct);
         if (current.PricingFingerprint != quote.PricingFingerprint) throw new BusinessException("quote_changed_conflict", "Price, purchase conditions or checkout settings changed. Calculate again.");
         if(credit)CreditOrderEligibility.Require(await orderSettings.ReadAsync(ct),current.SelectedMethod,current.SelectedPlan,current.PayableTotalRial,current.Blockers);
         else if (current.TemporaryOrder?.CanCreate != true) throw new BusinessException("temporary_order_unavailable_conflict", "This purchase method or its charges are not ready for a temporary order.");

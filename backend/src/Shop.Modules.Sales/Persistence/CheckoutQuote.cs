@@ -26,6 +26,9 @@ public sealed class CheckoutQuote
     public long? TaxableBaseRial { get; set; }
     public int? TaxRateBasisPoints { get; set; }
     public bool TaxIncluded { get; set; }
+    public string? CouponCode { get; set; }
+    public string? CouponId { get; set; }
+    public long CouponDiscountRial { get; set; }
     public string ResponseJson { get; set; } = "";
     // NULL is retained for pre-marker Quote1–3 history; new writers are explicit.
     public int? ContractVersion { get; set; }
@@ -57,9 +60,9 @@ public sealed class CheckoutQuoteInstallment
     public int MonthOffset { get; set; }
     public long AmountRial { get; set; }
 }
-public sealed record CheckoutQuoteInput(string? CartVersion, string? MethodId, string? PlanId, string? RequestId);
+public sealed record CheckoutQuoteInput(string? CartVersion, string? MethodId, string? PlanId, string? RequestId, string? CouponCode = null);
 public sealed record QuoteLineData(string VariantId, string ProductId, string SellerId, string CategoryId, string Sku, string Name, string Label, string Warranty, bool IsDigital, int Quantity, string UnitPriceRial, string LineTotalRial, string? PriceVersion = null,[property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]UsedItemConditionData? UsedCondition=null);
-public sealed record CheckoutQuoteData(int SchemaVersion, string Locale, string? QuoteId, string CartVersion, string PricingFingerprint, DateTimeOffset CreatedAt, DateTimeOffset? ExpiresAt, QuoteLineData[] Lines, string ItemsSubtotalRial, string MarkupRial, string DownPaymentRial, string GoodsTotalRial, bool ShippingRequired, string? ShippingRial, string? TaxRial, string? PayableTotalRial, PurchaseMethodData[] Methods, CreditPlanData[] Plans, PurchaseMethodData? SelectedMethod, CreditPlanData? SelectedPlan, ChequeAmount[] Installments, bool RequiresApproval, bool CanPlaceOrder, string[] Blockers, QuoteChargeRules? ChargeRules = null, TemporaryOrderOption? TemporaryOrder = null);
+public sealed record CheckoutQuoteData(int SchemaVersion, string Locale, string? QuoteId, string CartVersion, string PricingFingerprint, DateTimeOffset CreatedAt, DateTimeOffset? ExpiresAt, QuoteLineData[] Lines, string ItemsSubtotalRial, string MarkupRial, string DownPaymentRial, string GoodsTotalRial, bool ShippingRequired, string? ShippingRial, string? TaxRial, string? PayableTotalRial, PurchaseMethodData[] Methods, CreditPlanData[] Plans, PurchaseMethodData? SelectedMethod, CreditPlanData? SelectedPlan, ChequeAmount[] Installments, bool RequiresApproval, bool CanPlaceOrder, string[] Blockers, QuoteChargeRules? ChargeRules = null, TemporaryOrderOption? TemporaryOrder = null, [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CouponAppliedSummary? Coupon = null);
 internal static class CheckoutQuoteModel
 {
     public static void Configure(ModelBuilder b)
@@ -69,6 +72,7 @@ internal static class CheckoutQuoteModel
             e.HasKey(x => x.Id); e.Property(x => x.Id).HasMaxLength(32); e.Property(x => x.ActorKey).HasMaxLength(64).IsUnicode(false); e.Property(x => x.RequestId).HasMaxLength(32); e.Property(x => x.PayloadHash).HasMaxLength(64).IsUnicode(false); e.Property(x => x.CartId).HasMaxLength(32); e.Property(x => x.CartVersion).HasMaxLength(12); e.Property(x => x.PricingFingerprint).HasMaxLength(64).IsUnicode(false);
             e.HasIndex(x => new { x.ActorKey, x.RequestId }).IsUnique(); e.HasIndex(x => x.ExpiresAt);
             e.Property(x => x.ChargePolicyVersion).HasMaxLength(12); e.Property(x => x.ShippingMode).HasMaxLength(16).IsUnicode(false); e.Property(x => x.TaxMode).HasMaxLength(24).IsUnicode(false);
+            e.Property(x => x.CouponCode).HasMaxLength(64); e.Property(x => x.CouponId).HasMaxLength(32).IsUnicode(false); e.Property(x => x.CouponDiscountRial).HasDefaultValue(0L);
             e.ToTable(t => t.HasCheckConstraint("CK_Quote_Tax", "([TaxableBaseRial] IS NULL OR [TaxableBaseRial]>=0) AND ([TaxRateBasisPoints] IS NULL OR [TaxRateBasisPoints] BETWEEN 1 AND 10000)"));
             e.HasMany(x => x.Lines).WithOne().HasForeignKey(x => x.QuoteId).OnDelete(DeleteBehavior.Cascade); e.HasMany(x => x.Installments).WithOne().HasForeignKey(x => x.QuoteId).OnDelete(DeleteBehavior.Cascade);
         });

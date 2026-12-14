@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Shop.SharedKernel;
 
 namespace Shop.Modules.Sales;
-public sealed partial class CheckoutQuoteService(SalesDbContext db, CartService carts, ICheckoutCatalogReader catalog, IInventoryReader inventory, IPurchaseConfiguration purchasing, CheckoutChargePolicyService chargePolicies, CheckoutOrderSettingsService orderSettings, TimeProvider clock)
+public sealed partial class CheckoutQuoteService(SalesDbContext db, CartService carts, ICheckoutCatalogReader catalog, IInventoryReader inventory, IPurchaseConfiguration purchasing, CheckoutChargePolicyService chargePolicies, CheckoutOrderSettingsService orderSettings, TimeProvider clock, CouponService? coupons = null)
 {
     private static readonly JsonSerializerOptions SnapshotJson = new() { NumberHandling = JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString };
     public async Task<CheckoutQuoteData> CreateAsync(CartIdentity identity, string locale, CheckoutQuoteInput input, CancellationToken ct)
@@ -17,9 +17,10 @@ public sealed partial class CheckoutQuoteService(SalesDbContext db, CartService 
         if (locale is not ("fa" or "en") || !OptionalId(input.MethodId) || !OptionalId(input.PlanId)) throw new BusinessException("invalid_quote", "Use a supported locale and bounded method/plan identifiers.");
         if (identity.OwnerId is null && identity.GuestToken is null) throw new BusinessException("empty_cart", "Add items to your cart first.");
         var actor = CartService.ActorKey(identity); var methodId = input.MethodId?.ToLowerInvariant(); var planId = input.PlanId?.ToLowerInvariant();
+        var normalizedCoupon = string.IsNullOrWhiteSpace(input.CouponCode) ? null : CouponEvaluator.NormalizeCode(input.CouponCode);
         if (methodId is null && planId is not null) throw new BusinessException("invalid_quote", "Select a purchase method before a plan.");
         var requestId = methodId is null ? null : Guid.TryParse(input.RequestId, out var parsed) && parsed != Guid.Empty ? parsed.ToString("N") : throw new BusinessException("invalid_quote", "A UUID request id is required for a saved quote.");
-        var payloadHash = Hash(JsonSerializer.Serialize(new { Locale = locale, input.CartVersion, MethodId = methodId, PlanId = planId }));
+        var payloadHash = Hash(JsonSerializer.Serialize(new { Locale = locale, input.CartVersion, MethodId = methodId, PlanId = planId, CouponCode = normalizedCoupon }));
         if (db.Database.CurrentTransaction is not { } transaction || transaction.GetDbTransaction().IsolationLevel != IsolationLevel.Serializable) throw new InvalidOperationException("Checkout quotes require a Serializable transaction coordinated by the composition root.");
         // Validate the current guest lifecycle even on replay. A consumed or
         // expired guest token must not reopen an earlier private snapshot.
@@ -39,18 +40,18 @@ public sealed partial class CheckoutQuoteService(SalesDbContext db, CartService 
         if (cart.Id is null || cart.Version is null || cart.Lines.Length == 0) throw new BusinessException("empty_cart", "Add items to your cart first.");
         if (input.CartVersion != cart.Version) throw new BusinessException("cart_version_conflict", "The cart changed. Reload before requesting a quote.");
         var now = clock.GetUtcNow(); var quoteId = methodId is null ? null : Guid.NewGuid().ToString("N");
-        var result = await CalculateAsync(locale, input with { MethodId = methodId, PlanId = planId }, cart, quoteId, now, quoteId is null ? null : now.AddMinutes(5), true, ct);
+        var result = await CalculateAsync(locale, input with { MethodId = methodId, PlanId = planId, CouponCode = normalizedCoupon }, cart, identity.OwnerId, quoteId, now, quoteId is null ? null : now.AddMinutes(5), true, ct);
         var json = JsonSerializer.Serialize(result, SnapshotJson);
         if (Encoding.Unicode.GetByteCount(json) > 1048576 || Encoding.UTF8.GetByteCount(json) > 524288) throw new BusinessException("quote_configuration_limit", "The quote snapshot is too large.");
         if (quoteId is not null) {
-            db.Quotes.Add(new() { Id = quoteId, ContractVersion = 3, ActorKey = actor, RequestId = requestId!, PayloadHash = payloadHash, CartId = cart.Id, CartVersion = cart.Version, PricingFingerprint = result.PricingFingerprint, CreatedAt = now, ExpiresAt = result.ExpiresAt!.Value, ItemsSubtotalRial = Parse(result.ItemsSubtotalRial), MarkupRial = Parse(result.MarkupRial), DownPaymentRial = Parse(result.DownPaymentRial), GoodsTotalRial = Parse(result.GoodsTotalRial), ShippingRial = result.ShippingRial is null ? null : Parse(result.ShippingRial), TaxRial = result.TaxRial is null ? null : Parse(result.TaxRial), PayableTotalRial = result.PayableTotalRial is null ? null : Parse(result.PayableTotalRial), ChargePolicyVersion = result.ChargeRules!.Version, ShippingMode = result.ChargeRules.ShippingMode, TaxMode = result.ChargeRules.TaxMode, TaxRateBasisPoints = result.ChargeRules.TaxRateBasisPoints, TaxableBaseRial = result.ChargeRules.TaxableBaseRial is null ? null : Parse(result.ChargeRules.TaxableBaseRial), TaxIncluded = result.ChargeRules.TaxIncluded, ResponseJson = json,
+            db.Quotes.Add(new() { Id = quoteId, ContractVersion = 3, ActorKey = actor, RequestId = requestId!, PayloadHash = payloadHash, CartId = cart.Id, CartVersion = cart.Version, PricingFingerprint = result.PricingFingerprint, CreatedAt = now, ExpiresAt = result.ExpiresAt!.Value, ItemsSubtotalRial = Parse(result.ItemsSubtotalRial), MarkupRial = Parse(result.MarkupRial), DownPaymentRial = Parse(result.DownPaymentRial), GoodsTotalRial = Parse(result.GoodsTotalRial), ShippingRial = result.ShippingRial is null ? null : Parse(result.ShippingRial), TaxRial = result.TaxRial is null ? null : Parse(result.TaxRial), PayableTotalRial = result.PayableTotalRial is null ? null : Parse(result.PayableTotalRial), ChargePolicyVersion = result.ChargeRules!.Version, ShippingMode = result.ChargeRules.ShippingMode, TaxMode = result.ChargeRules.TaxMode, TaxRateBasisPoints = result.ChargeRules.TaxRateBasisPoints, TaxableBaseRial = result.ChargeRules.TaxableBaseRial is null ? null : Parse(result.ChargeRules.TaxableBaseRial), TaxIncluded = result.ChargeRules.TaxIncluded, CouponCode = result.Coupon?.Code, CouponId = result.Coupon?.Id, CouponDiscountRial = result.Coupon is null ? 0L : Parse(result.Coupon.DiscountRial), ResponseJson = json,
                 Lines = result.Lines.Select(l => new CheckoutQuoteLine { QuoteId = quoteId, VariantId = l.VariantId, ProductId = l.ProductId, SellerId = l.SellerId, CategoryId = l.CategoryId, Sku = l.Sku, Name = l.Name, Label = l.Label, Warranty = l.Warranty, PriceVersion = l.PriceVersion!, IsDigital = l.IsDigital, Quantity = l.Quantity, UnitPriceRial = long.Parse(l.UnitPriceRial, CultureInfo.InvariantCulture), LineTotalRial = long.Parse(l.LineTotalRial, CultureInfo.InvariantCulture) }).ToList(),
                 Installments = result.Installments.Select(i => new CheckoutQuoteInstallment { QuoteId = quoteId, Sequence = i.Sequence, MonthOffset = i.MonthOffset, AmountRial = long.Parse(i.AmountRial, CultureInfo.InvariantCulture) }).ToList() });
             await db.SaveChangesAsync(ct);
         }
         return result;
     }
-    private async Task<CheckoutQuoteData> CalculateAsync(string locale, CheckoutQuoteInput input, (string? Id, string? Version, CartLineInput[] Lines) cart, string? quoteId, DateTimeOffset now, DateTimeOffset? expires, bool checkInventory, CancellationToken ct)
+    private async Task<CheckoutQuoteData> CalculateAsync(string locale, CheckoutQuoteInput input, (string? Id, string? Version, CartLineInput[] Lines) cart, string? ownerId, string? quoteId, DateTimeOffset now, DateTimeOffset? expires, bool checkInventory, CancellationToken ct)
     {
         if (cart.Id is null || cart.Version is null || cart.Lines.Length == 0) throw new BusinessException("empty_cart", "Add items to your cart first.");
         var methodId = input.MethodId; var planId = input.PlanId;
@@ -74,15 +75,37 @@ public sealed partial class CheckoutQuoteService(SalesDbContext db, CartService 
         var plans = choice.Plans; var methods = choice.Methods; var method = choice.Method; var plan = choice.Plan; var calculation = choice.Amounts;
         var shippingRequired = lines.Any(l => !l.IsDigital);
         var charges = CheckoutChargeCalculator.Calculate(subtotal, calculation.GoodsTotalRial, shippingRequired, await chargePolicies.ReadAsync(ct), locale);
+        CouponAppliedSummary? appliedCoupon = null;
+        long? effectiveShipping = charges.ShippingRial;
+        long? effectivePayable = charges.PayableTotalRial;
+        if (!string.IsNullOrWhiteSpace(input.CouponCode) && coupons is not null)
+        {
+            var couponLines = cart.Lines.Select(l =>
+            {
+                var v = variants[l.VariantId].Variant;
+                return new CouponLineContext(
+                    v.Id, v.ProductId, v.CategoryId, v.BrandId, v.BrandName,
+                    l.Quantity, v.PriceRial, checked(v.PriceRial * l.Quantity),
+                    v.CompareAtPriceRial is { } cap && cap > v.PriceRial);
+            }).ToArray();
+            var (coupon, eval) = await coupons.EvaluateForQuoteAsync(
+                input.CouponCode, ownerId, method?.Kind, charges.ShippingRial ?? 0L, couponLines, ct);
+            appliedCoupon = new CouponAppliedSummary(
+                coupon.Id, coupon.Code, coupon.Title, coupon.DiscountType, coupon.DiscountPercent,
+                Money(eval.DiscountRial), Money(eval.ShippingDiscountRial),
+                Money(eval.EligibleSubtotalRial), eval.EligibleQuantity, coupon.DiscountType == "free_shipping");
+            if (effectivePayable is { } payable)
+                effectivePayable = Math.Max(0L, payable - eval.DiscountRial);
+        }
         var settings = await orderSettings.ReadAsync(ct);
-        var temporary = CheckoutOrderSettingsService.Option(settings, method, charges.PayableTotalRial is null ? null : Money(charges.PayableTotalRial.Value));
-        var fingerprint = Hash(JsonSerializer.Serialize(new { Lines = lines, Variants = variants.Values.OrderBy(x => x.Variant.Id, StringComparer.Ordinal).ToArray(), Method = method, Plan = plan, ChargeRules = charges.Rules, temporary.SettingsVersion }, SnapshotJson));
+        var temporary = CheckoutOrderSettingsService.Option(settings, method, effectivePayable is null ? null : Money(effectivePayable.Value));
+        var fingerprint = Hash(JsonSerializer.Serialize(new { Lines = lines, Variants = variants.Values.OrderBy(x => x.Variant.Id, StringComparer.Ordinal).ToArray(), Method = method, Plan = plan, ChargeRules = charges.Rules, temporary.SettingsVersion, Coupon = appliedCoupon }, SnapshotJson));
         var blockers = new List<string>();
         if (charges.TaxRial is null && charges.Rules.TaxMode != "included_unitemized") blockers.Add(charges.Rules.TaxMode == "unconfigured" ? "tax_unconfigured" : "tax_basis_unavailable");
-        if (charges.ShippingRial is null) blockers.Add("shipping_unconfigured");
+        if (effectiveShipping is null) blockers.Add("shipping_unconfigured");
         if (method is null) blockers.Add(methods.Length == 0 ? "no_purchase_method" : "method_required");
         else { blockers.Add(method.Kind switch { "cheque" => "credit_approval_required", "installment" => "installment_provider_unconfigured", _ => "gateway_unconfigured" }); if (method.RequiresApproval && method.Kind != "cheque") blockers.Add("approval_required"); }
-        var result = new CheckoutQuoteData(3, locale, quoteId, cart.Version, fingerprint, now, expires, lines, Money(subtotal), Money(calculation.MarkupRial), Money(calculation.DownPaymentRial), Money(calculation.GoodsTotalRial), shippingRequired, charges.ShippingRial is null ? null : Money(charges.ShippingRial.Value), charges.TaxRial is null ? null : Money(charges.TaxRial.Value), charges.PayableTotalRial is null ? null : Money(charges.PayableTotalRial.Value), methods, plans, method, plan, calculation.Installments, method?.RequiresApproval == true || method?.Kind == "cheque", blockers.Count == 0, blockers.ToArray(), charges.Rules, temporary);
+        var result = new CheckoutQuoteData(3, locale, quoteId, cart.Version, fingerprint, now, expires, lines, Money(subtotal), Money(calculation.MarkupRial), Money(calculation.DownPaymentRial), Money(calculation.GoodsTotalRial), shippingRequired, effectiveShipping is null ? null : Money(effectiveShipping.Value), charges.TaxRial is null ? null : Money(charges.TaxRial.Value), effectivePayable is null ? null : Money(effectivePayable.Value), methods, plans, method, plan, calculation.Installments, method?.RequiresApproval == true || method?.Kind == "cheque", blockers.Count == 0, blockers.ToArray(), charges.Rules, temporary, appliedCoupon);
         return result;
     }
     private static long Parse(string value) => long.Parse(value, CultureInfo.InvariantCulture);

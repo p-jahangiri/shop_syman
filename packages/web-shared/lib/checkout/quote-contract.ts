@@ -14,6 +14,7 @@ export const quoteInputSchema = z
     methodId: optional(id),
     planId: optional(id),
     requestId: optional(z.uuid().refine((v) => v !== '00000000-0000-0000-0000-000000000000')),
+    couponCode: z.string().max(64).nullish(),
   })
   .strict()
   .refine((v) => (!v.planId || !!v.methodId) && (!v.methodId || !!v.requestId));
@@ -83,6 +84,20 @@ const chargeRules = z
     taxIncluded: z.boolean(),
   })
   .strict();
+const couponAppliedSchema = z
+  .object({
+    id: z.string().max(64),
+    code: z.string().max(64),
+    title: z.string().max(200),
+    discountType: z.enum(['percentage', 'fixed_cart', 'fixed_item', 'free_shipping']),
+    discountPercent: z.number().int().min(1).max(100).nullish(),
+    discountRial: money,
+    shippingDiscountRial: money,
+    eligibleSubtotalRial: money,
+    eligibleQuantity: z.number().int().min(0),
+    freeShipping: z.boolean(),
+  })
+  .strict();
 export const quoteSnapshotSchema = z
   .object({
     schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]),
@@ -131,6 +146,7 @@ export const quoteSnapshotSchema = z
         })
         .strict(),
     ),
+    coupon: couponAppliedSchema.nullish(),
   })
   .strict()
   .refine((q) => {
@@ -276,14 +292,15 @@ export const quoteSnapshotSchema = z
       }
       if (q.taxRial !== tax) return false;
     }
-    const expected =
+    const couponDiscount = q.coupon ? BigInt(q.coupon.discountRial) : 0n;
+    const rawExpected =
       q.shippingRial === null || (q.taxRial === null && rules?.taxMode !== 'included_unitemized')
         ? null
-        : (
-            BigInt(q.goodsTotalRial) +
-            BigInt(q.shippingRial) +
-            (rules?.taxIncluded ? 0n : BigInt(q.taxRial!))
-          ).toString();
+        : BigInt(q.goodsTotalRial) +
+          BigInt(q.shippingRial) +
+          (rules?.taxIncluded ? 0n : BigInt(q.taxRial!)) -
+          couponDiscount;
+    const expected = rawExpected === null ? null : (rawExpected < 0n ? 0n : rawExpected).toString();
     return q.payableTotalRial === expected;
   });
 export type CheckoutQuote = z.infer<typeof quoteSnapshotSchema>;
