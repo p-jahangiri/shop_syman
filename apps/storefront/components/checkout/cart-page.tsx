@@ -1,10 +1,20 @@
 'use client';
 
 import { useState } from 'react';
-import { ArrowLeft, ChevronLeft, Info, ReceiptText, ShoppingBag, Tag } from 'lucide-react';
+import {
+  ArrowLeft,
+  ChevronLeft,
+  Clock3,
+  Info,
+  ReceiptText,
+  ShieldCheck,
+  ShoppingBag,
+  Tag,
+  Trash2,
+} from 'lucide-react';
 import { cartDisplayTotals } from '@/lib/checkout/cart-display';
 import { cartV2BuyCount, cartV2HasBuyLines } from '@/lib/checkout/cart-v2-contract';
-import type { CouponAppliedSummary } from '@/lib/checkout/coupon-client';
+import { writeStoredCouponCode, type CouponAppliedSummary } from '@/lib/checkout/coupon-client';
 import { useI18n, useStorefront } from '../navigation/locale-provider';
 import Link from '../navigation/localized-link';
 import { useShop } from '../providers/shop-provider';
@@ -20,8 +30,9 @@ import './cart-workspace.css';
 export function CartPage() {
   const { locale, t, digits, toman } = useI18n();
   const { products } = useStorefront();
-  const { cart, ready, serverCart, loadError } = useShop();
+  const { cart, ready, serverCart, loadError, clearCart, cartBusy, cartIssue } = useShop();
   const [appliedCoupon, setAppliedCoupon] = useState<CouponAppliedSummary | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
   const text = (fa: string, en: string) => (locale === 'fa' ? fa : en);
   const count = serverCart
     ? cartV2BuyCount(serverCart)
@@ -75,14 +86,53 @@ export function CartPage() {
       ) : (
         <>
           {nonempty ? (
-            <div className="cart-workspace-layout">
+            <>
+              <div className="cart-workspace-layout">
               <div className="cart-workspace-sections">
                 {cart.length > attentionCount && (
                   <section
                     className="cart-workspace-panel cart-workspace-items"
                     aria-labelledby="cart-items-heading"
                   >
-                    <h2 id="cart-items-heading">{text('کالاهای سبد', 'Items in your cart')}</h2>
+                    <div className="cart-workspace-items-head">
+                      <h2 id="cart-items-heading">{text('کالاهای سبد', 'Items in your cart')}</h2>
+                      {cart.length > 0 &&
+                        (!confirmClear ? (
+                          <button
+                            type="button"
+                            className="text-button muted cart-clear-trigger"
+                            disabled={cartBusy || loadError}
+                            onClick={() => setConfirmClear(true)}
+                          >
+                            <Trash2 size={14} aria-hidden="true" />
+                            {text('خالی کردن سبد', 'Clear cart')}
+                          </button>
+                        ) : (
+                          <div className="cart-clear-confirm">
+                            <span>{text('همهٔ کالاها حذف شوند؟', 'Remove all items?')}</span>
+                            <button
+                              type="button"
+                              className="cart-clear-yes"
+                              disabled={cartBusy}
+                              onClick={() => {
+                                writeStoredCouponCode(null);
+                                setAppliedCoupon(null);
+                                setConfirmClear(false);
+                                clearCart();
+                              }}
+                            >
+                              {text('بله، حذف شود', 'Yes, clear')}
+                            </button>
+                            <button
+                              type="button"
+                              className="cart-clear-no"
+                              onClick={() => setConfirmClear(false)}
+                            >
+                              {text('انصراف', 'Cancel')}
+                            </button>
+                          </div>
+                        ))}
+                    </div>
                     <CartLines workspace />
                   </section>
                 )}
@@ -149,6 +199,16 @@ export function CartPage() {
                   />
                 )}
                 <CartCheckoutLink />
+                <ul className="cart-trust-list" aria-label={text('تضمین‌های خرید', 'Purchase guarantees')}>
+                  <li>
+                    <ShieldCheck size={15} aria-hidden="true" />
+                    <span>{text('تضمین اصالت و سلامت کالا', 'Verified authentic products')}</span>
+                  </li>
+                  <li>
+                    <Clock3 size={15} aria-hidden="true" />
+                    <span>{text('رزرو آنی موجودی هنگام ثبت سفارش', 'Instant stock hold at checkout')}</span>
+                  </li>
+                </ul>
                 <p className="cart-workspace-note">
                   <Info size={17} aria-hidden="true" />
                   <span>
@@ -160,6 +220,25 @@ export function CartPage() {
                 </p>
               </aside>
             </div>
+            {netTotal !== null && !serverCart?.offerLines.length && (
+              <div className="cart-mobile-sticky-cta">
+                <div className="cart-mobile-sticky-total">
+                  <span>{text('مبلغ قابل پرداخت', 'Subtotal')}</span>
+                  <strong>{amount(netTotal)}</strong>
+                </div>
+                {cartIssue || cartBusy || !ready || (serverCart && !serverCart.canCheckout) ? (
+                  <Button disabled>{t('ادامهٔ فرایند خرید')}</Button>
+                ) : (
+                  <Button asChild>
+                    <Link href="/checkout">
+                      {t('ادامهٔ فرایند خرید')}
+                      <ArrowLeft size={16} aria-hidden="true" />
+                    </Link>
+                  </Button>
+                )}
+              </div>
+            )}
+            </>
           ) : (
             <section className="cart-workspace-panel empty-state">
               <ShoppingBag size={36} aria-hidden="true" />

@@ -185,6 +185,7 @@ function printOrderInvoice(o: OrderDetail, stateLabel: string) {
       <div class="summary-row"><span>جمع کالاها:</span><span>${escapeHtml(amount(o.itemsSubtotalRial))}</span></div>
       <div class="summary-row"><span>هزینهٔ ارسال:</span><span>${escapeHtml(amount(o.shippingRial))}</span></div>
       <div class="summary-row"><span>مالیات:</span><span>${escapeHtml(amount(o.taxRial))}</span></div>
+      ${o.couponCode && o.couponDiscountRial && BigInt(o.couponDiscountRial) > 0n ? `<div class="summary-row"><span>کد تخفیف (${escapeHtml(o.couponCode)}):</span><span>− ${escapeHtml(amount(o.couponDiscountRial))}</span></div>` : ''}
       <div class="summary-row summary-total"><span>مبلغ قابل پرداخت:</span><span>${escapeHtml(amount(o.payableTotalRial))}</span></div>
     </div>
   </div>
@@ -1024,6 +1025,14 @@ function OrderDetails({
               </dd>
               <dt>{o.taxIncluded ? 'مالیات داخل قیمت' : 'مالیات'}</dt>
               <dd>{hasUnitemizedTax(o) ? unitemizedTaxLabel('fa') : amount(o.taxRial)}</dd>
+              {o.couponCode && o.couponDiscountRial && BigInt(o.couponDiscountRial) > 0n && (
+                <>
+                  <dt>کد تخفیف ({o.couponCode})</dt>
+                  <dd style={{ color: 'var(--success, #16a34a)', fontWeight: 700 }}>
+                    − {amount(o.couponDiscountRial)}
+                  </dd>
+                </>
+              )}
             </dl>
           </section>
           <details className="sales-section">

@@ -109,6 +109,8 @@ export const orderDetailSchema = z
       'credit_settlement_pending',
       'credit_manual_authorization',
     ]),
+    couponCode: z.string().max(64).nullish(),
+    couponDiscountRial: money.nullish(),
   })
   .strict()
   .refine((v) => {
@@ -135,10 +137,13 @@ export const orderDetailSchema = z
       BigInt(v.goodsTotalRial) < BigInt(v.itemsSubtotalRial)
     )
       return false;
-    return (
-      BigInt(v.payableTotalRial) ===
-      BigInt(v.goodsTotalRial) + BigInt(v.shippingRial) + (v.taxIncluded ? 0n : BigInt(v.taxRial!))
-    );
+    const couponDiscount = v.couponDiscountRial ? BigInt(v.couponDiscountRial) : 0n;
+    const rawExpected =
+      BigInt(v.goodsTotalRial) +
+      BigInt(v.shippingRial) +
+      (v.taxIncluded ? 0n : BigInt(v.taxRial!)) -
+      couponDiscount;
+    return BigInt(v.payableTotalRial) === (rawExpected < 0n ? 0n : rawExpected);
   });
 export type OrderDetail = z.infer<typeof orderDetailSchema>;
 export const createOrderResultSchema = z

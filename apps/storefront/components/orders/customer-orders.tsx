@@ -330,6 +330,19 @@ function OrdersView({ id }: { id?: string }) {
               <p className="small-note">
                 {text('تاریخ ثبت', 'Created')}: {date(order.summary.createdAt)} · {order.methodName}
               </p>
+              {order.summary.state === 'AwaitingPayment' && !expired && (
+                <p className="notice" role="status">
+                  {(() => {
+                    const leftSec = Math.max(
+                      0,
+                      Math.floor((Date.parse(order.summary.expiresAt) - (now || Date.now())) / 1000),
+                    );
+                    const mins = Math.floor(leftSec / 60);
+                    const secs = leftSec % 60;
+                    return `${text('زمان باقی‌مانده تا انقضای رزرو موجودی:', 'Time left before stock hold expires:')} ${digits(String(mins).padStart(2, '0'))}:${digits(String(secs).padStart(2, '0'))}`;
+                  })()}
+                </p>
+              )}
               {order.canCancel &&
                 !expired &&
                 (!confirm ? (
@@ -481,6 +494,17 @@ function OrdersView({ id }: { id?: string }) {
                   : text('مالیات', 'Tax'),
                 value: hasUnitemizedTax(order) ? unitemizedTaxLabel(locale) : amount(order.taxRial),
               },
+              ...(order.couponCode && order.couponDiscountRial && BigInt(order.couponDiscountRial) > 0n
+                ? [
+                    {
+                      label: text(
+                        `کد تخفیف (${order.couponCode})`,
+                        `Discount (${order.couponCode})`,
+                      ),
+                      value: `− ${amount(order.couponDiscountRial)}`,
+                    },
+                  ]
+                : []),
               {
                 label: hasPostpaidShipping(order)
                   ? text('مبلغ سفارش نزد فروشگاه', 'Store order total')

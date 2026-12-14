@@ -125,10 +125,13 @@ export const orderDetailV2Schema = z
       BigInt(v.goodsTotalRial) < BigInt(v.itemsSubtotalRial)
     )
       return false;
-    return (
-      BigInt(v.payableTotalRial) ===
-      BigInt(v.goodsTotalRial) + BigInt(v.shippingRial) + (v.taxIncluded ? 0n : BigInt(v.taxRial!))
-    );
+    const couponDiscount = v.couponDiscountRial ? BigInt(v.couponDiscountRial) : 0n;
+    const rawExpected =
+      BigInt(v.goodsTotalRial) +
+      BigInt(v.shippingRial) +
+      (v.taxIncluded ? 0n : BigInt(v.taxRial!)) -
+      couponDiscount;
+    return BigInt(v.payableTotalRial) === (rawExpected < 0n ? 0n : rawExpected);
   });
 export const createOrderResultV2Schema = z
   .object({ order: orderDetailV2Schema, replayed: z.boolean() })

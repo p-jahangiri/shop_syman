@@ -9,6 +9,7 @@ import { SavedAddressPicker } from '../address/saved-address-picker';
 import { useShop } from '../providers/shop-context';
 import { addressOrderFields } from '@/lib/address/address-contract';
 import { createOrder } from '@/lib/orders/order-client';
+import { writeStoredCouponCode } from '@/lib/checkout/coupon-client';
 import { CartError, isCartReviewConflict } from '@/lib/checkout/cart-client';
 import {
   digitalOrderCapacityMessage,
@@ -125,6 +126,7 @@ export function TemporaryOrderForm({
       if (!mounted.current) return;
       pending.current = null;
       setUncertain(false);
+      writeStoredCouponCode(null);
       router.push(`/orders/${result.order.summary.id}`);
       onCreated();
     } catch (e) {

@@ -44,7 +44,11 @@ import {
 import { TemporaryOrderForm } from './temporary-order-form';
 import { AcceptedQuoteReview } from './accepted-quote-review';
 import { CouponBox } from './coupon-box';
-import { readStoredCouponCode, type CouponAppliedSummary } from '@/lib/checkout/coupon-client';
+import {
+  readStoredCouponCode,
+  writeStoredCouponCode,
+  type CouponAppliedSummary,
+} from '@/lib/checkout/coupon-client';
 import { OrderV2Form } from '../orders/order-v2-form';
 import { AcceptedOrderPreparation } from './accepted-order-preparation';
 import { readOrderV2Attempt } from '@/lib/orders/order-v2-journal';
@@ -183,6 +187,7 @@ function QuoteReview() {
     [planId, setPlanId] = useState('');
   const [couponCode, setCouponCode] = useState(() => readStoredCouponCode());
   const [appliedCoupon, setAppliedCoupon] = useState<CouponAppliedSummary | null>(null);
+  const [couponWarning, setCouponWarning] = useState('');
   const [saved, setSaved] = useState<{
       cart: ServerCart;
       choice: string;
@@ -228,7 +233,18 @@ function QuoteReview() {
           setOverview({ cart: serverCart, data, failed: false });
       })
       .catch((error) => {
-        if (ticket === generation.current && !abort.signal.aborted)
+        if (ticket === generation.current && !abort.signal.aborted) {
+          if (couponCode && error instanceof CartError && error.code.startsWith('coupon_')) {
+            writeStoredCouponCode(null);
+            setAppliedCoupon(null);
+            setCouponCode('');
+            setCouponWarning(
+              locale === 'fa'
+                ? `کد تخفیف «${couponCode}» دیگر برای این سبد معتبر نبود و به‌صورت خودکار حذف شد.`
+                : `Discount code "${couponCode}" was no longer eligible and has been removed.`,
+            );
+            return;
+          }
           setOverview({
             cart: serverCart,
             data: null,
@@ -237,6 +253,7 @@ function QuoteReview() {
             capacity: isDigitalOrderCapacityError(error),
             metadata: isDigitalMetadataCapacityError(error),
           });
+        }
       });
     return () => {
       abort.abort();
@@ -626,6 +643,15 @@ function QuoteReview() {
                         locale === 'fa' ? 'fa-IR' : 'en-GB',
                         { hour: '2-digit', minute: '2-digit' },
                       )}
+                      {(() => {
+                        const leftSec = Math.max(
+                          0,
+                          Math.floor((Date.parse(calculation.expiresAt!) - (now || Date.now())) / 1000),
+                        );
+                        const mins = Math.floor(leftSec / 60);
+                        const secs = leftSec % 60;
+                        return ` (${digits(String(mins).padStart(2, '0'))}:${digits(String(secs).padStart(2, '0'))} ${text('باقی‌مانده', 'left')})`;
+                      })()}
                     </p>
                   )}
                   {calculation.selectedMethod?.kind === 'cheque' && (
@@ -720,6 +746,11 @@ function QuoteReview() {
                         : amount(display!.taxRial)}
                   </span>
                 </div>
+                {couponWarning && (
+                  <p className="notice" role="status" style={{ marginBlock: '8px' }}>
+                    {couponWarning}
+                  </p>
+                )}
                 <CouponBox
                   lines={(display?.lines ?? []).map((l) => ({
                     variantId: l.variantId,
@@ -729,6 +760,7 @@ function QuoteReview() {
                   shippingRial={display?.shippingRial ?? null}
                   applied={(display?.coupon as CouponAppliedSummary | null | undefined) ?? appliedCoupon}
                   onApplied={(coupon, code) => {
+                    setCouponWarning('');
                     setAppliedCoupon(coupon);
                     setCouponCode(code);
                     setSaved(null);

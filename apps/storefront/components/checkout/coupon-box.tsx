@@ -32,38 +32,49 @@ export function CouponBox({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  // Auto-restore stored coupon code on mount
+  const linesKey = lines
+    .map((l) => `${l.variantId}:${l.quantity}`)
+    .sort()
+    .join(',');
+
+  // Auto-restore & live re-validate whenever cart quantities or purchase method change
   useEffect(() => {
-    const stored = readStoredCouponCode();
-    if (!stored || applied || lines.length === 0) return;
-    setCodeInput(stored);
+    const activeCode = applied?.code || readStoredCouponCode();
+    if (!activeCode || lines.length === 0) return;
+    if (!codeInput) setCodeInput(activeCode);
     let active = true;
-    setBusy(true);
-    void validateCoupon(auth.store.fetch, {
-      code: stored,
-      locale,
-      purchaseMethodKind,
-      shippingRial,
-      lines,
-    })
-      .then((res) => {
-        if (!active) return;
-        if (res.valid && res.applied) {
-          setError('');
-          onApplied(res.applied, res.applied.code);
-        } else {
-          writeStoredCouponCode(null);
-          onApplied(null, '');
-        }
+    const timer = setTimeout(() => {
+      setBusy(true);
+      void validateCoupon(auth.store.fetch, {
+        code: activeCode,
+        locale,
+        purchaseMethodKind,
+        shippingRial,
+        lines,
       })
-      .finally(() => {
-        if (active) setBusy(false);
-      });
+        .then((res) => {
+          if (!active) return;
+          if (res.valid && res.applied) {
+            setError('');
+            onApplied(res.applied, res.applied.code);
+          } else {
+            writeStoredCouponCode(null);
+            onApplied(null, '');
+            if (applied) {
+              setError(locale === 'fa' ? res.messageFa : res.messageEn);
+            }
+          }
+        })
+        .finally(() => {
+          if (active) setBusy(false);
+        });
+    }, 220);
     return () => {
       active = false;
+      clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lines.length]);
+  }, [linesKey, purchaseMethodKind, shippingRial]);
 
   async function apply(e: React.FormEvent) {
     e.preventDefault();
