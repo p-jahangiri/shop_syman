@@ -3,11 +3,15 @@ import { UsedConditionReport } from '@sayman/web-shared/components/catalog/used-
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  Check,
   ChevronLeft,
   Copy,
   GitCompareArrows,
+  RefreshCw,
   Search,
   ShoppingBag,
+  Sparkles,
+  Trash2,
   X,
 } from 'lucide-react';
 import Link, { useRouter } from '../navigation/localized-link';
@@ -94,6 +98,27 @@ export function Compare({ query = {} }: { query?: ComparisonQuery }) {
       ? comparisonRows(columns, category, attributeDefinitions, attributeLabels)
       : [];
   const displayed = onlyDifferent ? rows.filter((row) => row.different) : rows;
+  const inStockPrices = columns
+    .filter((c) => c.variant && c.variant.stock > 0)
+    .map((c) => BigInt(c.variant!.priceRial));
+  const lowestPriceRial =
+    inStockPrices.length >= 2 && new Set(inStockPrices).size > 1
+      ? inStockPrices.reduce((min, price) => (price < min ? price : min), inStockPrices[0])
+      : null;
+  const cartQtyMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const line of shop.cart ?? []) map.set(line.variantId, line.quantity);
+    return map;
+  }, [shop.cart]);
+  function clearAll() {
+    setShareUrl('');
+    setCopied(false);
+    if (shared) {
+      router.replace('/compare');
+      return;
+    }
+    for (const id of [...ids]) shop.toggleCompare(id);
+  }
   const shareable =
     !pending &&
     !current?.error &&
@@ -220,11 +245,11 @@ export function Compare({ query = {} }: { query?: ComparisonQuery }) {
   return (
     <div className="container collection-page comparison-page">
       <div className="page-top">
-        <div className="breadcrumbs">
+        <nav className="breadcrumbs" aria-label={text('مسیر صفحه', 'Breadcrumb')}>
           <Link href="/">{t('سایمان')}</Link>
-          <ChevronLeft />
+          <ChevronLeft aria-hidden="true" />
           <span>{t('مقایسه')}</span>
-        </div>
+        </nav>
         <div className="page-title-row">
           <div>
             <span className="eyebrow">{t('کنار هم، واضح‌تر می‌بینی')}</span>
@@ -379,8 +404,13 @@ export function Compare({ query = {} }: { query?: ComparisonQuery }) {
               ))}
           </section>
           {pending ? (
-            <div className="card-panel" role="status">
-              {text('در حال دریافت مشخصات جاری…', 'Loading current specifications…')}
+            <div
+              className="comparison-skeleton-grid"
+              role="status"
+              aria-label={text('در حال دریافت مشخصات جاری…', 'Loading current specifications…')}
+            >
+              <div className="skeleton skeleton-card" />
+              <div className="skeleton skeleton-card" />
             </div>
           ) : current?.error ? (
             <div className="card-panel" role="alert">
@@ -406,7 +436,7 @@ export function Compare({ query = {} }: { query?: ComparisonQuery }) {
                   </p>
                   {missing.map((id, i) => (
                     <button key={id} type="button" onClick={() => remove(id)}>
-                      {text('حذف انتخاب در دسترس‌نبودنی', 'Remove unavailable selection')}{' '}
+                      {text('حذف انتخاب ناموجود', 'Remove unavailable selection')}{' '}
                       {digits(i + 1)}
                     </button>
                   ))}
@@ -425,20 +455,51 @@ export function Compare({ query = {} }: { query?: ComparisonQuery }) {
                   ))}
                 </div>
               ) : columns.length < 2 ? (
-                <div className="empty-state card-panel">
-                  <GitCompareArrows size={40} />
-                  <h2>{t('برای مقایسه، دو انتخاب لازم است')}</h2>
+                <div className="empty-state card-panel comparison-need-more">
+                  <GitCompareArrows size={40} aria-hidden="true" />
+                  <h2>
+                    {columns.length === 1
+                      ? text('یک محصول دیگر برای مقایسه انتخاب کنید', 'Select one more product to compare')
+                      : t('برای مقایسه، دو انتخاب لازم است')}
+                  </h2>
                   <p>
                     {text(
                       'از جست‌وجوی بالا یا علامت مقایسه کنار کالاها استفاده کنید.',
                       'Use the search above or the compare button on product cards.',
                     )}
                   </p>
-                  {columns.map((c) => (
-                    <button key={c.product.id} type="button" onClick={() => remove(c.product.id)}>
-                      {text('حذف', 'Remove')} {c.product.name}
-                    </button>
-                  ))}
+                  {columns.length === 1 && (
+                    <div className="comparison-single-preview">
+                      <Image
+                        src={
+                          productInspectionImages(
+                            columns[0].product,
+                            columns[0].variant?.usedCondition,
+                            locale,
+                          )[0].url
+                        }
+                        width={64}
+                        height={64}
+                        alt=""
+                      />
+                      <div>
+                        <strong>{columns[0].product.name}</strong>
+                        {columns[0].variant && (
+                          <span>
+                            {toman(columns[0].variant.priceRial)} {t('تومان')}
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className="comparison-single-remove"
+                        onClick={() => remove(columns[0].product.id)}
+                      >
+                        <X size={15} aria-hidden="true" />
+                        {text('حذف', 'Remove')}
+                      </button>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <>
@@ -457,12 +518,22 @@ export function Compare({ query = {} }: { query?: ComparisonQuery }) {
                     </Button>
                     <button
                       type="button"
+                      className="comparison-tool-btn"
                       onClick={() => {
                         router.refresh();
                         retry((n) => n + 1);
                       }}
                     >
+                      <RefreshCw size={14} aria-hidden="true" />
                       {text('تازه‌سازی مشخصات', 'Refresh specifications')}
+                    </button>
+                    <button
+                      type="button"
+                      className="comparison-tool-btn comparison-clear-btn"
+                      onClick={clearAll}
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                      {text('پاک کردن همه', 'Clear all')}
                     </button>
                   </div>
                   {shareUrl && (
@@ -558,9 +629,17 @@ export function Compare({ query = {} }: { query?: ComparisonQuery }) {
                               </label>
                               {variant ? (
                                 <>
-                                  <span>
+                                  <span className="comparison-price-main">
                                     {toman(variant.priceRial)} <small>{t('تومان')}</small>
                                   </span>
+                                  {lowestPriceRial !== null &&
+                                    variant.stock > 0 &&
+                                    BigInt(variant.priceRial) === lowestPriceRial && (
+                                      <span className="comparison-best-price">
+                                        <Sparkles size={12} aria-hidden="true" />
+                                        {text('بهترین قیمت', 'Best price')}
+                                      </span>
+                                    )}
                                   <small className="comparison-rial">
                                     <bdi>{digits(variant.priceRial)}</bdi> {text('ریال', 'rial')}
                                   </small>
@@ -573,22 +652,34 @@ export function Compare({ query = {} }: { query?: ComparisonQuery }) {
                                   )}
                                 </p>
                               )}
-                              <Button
-                                variant="outline"
-                                disabled={
-                                  !variant ||
-                                  variant.stock === 0 ||
-                                  shop.cartBusy ||
-                                  shop.loadError ||
-                                  !shop.ready
-                                }
-                                onClick={() => {
-                                  if (variant) shop.add(variant.id, 1, product);
-                                }}
-                              >
-                                {text('افزودن به سبد', 'Add to cart')}
-                                <ShoppingBag size={15} />
-                              </Button>
+                              {variant && (cartQtyMap.get(variant.id) ?? 0) > 0 ? (
+                                <Button asChild variant="outline" className="comparison-in-cart-btn">
+                                  <Link href="/cart">
+                                    <Check size={15} aria-hidden="true" />
+                                    {text(
+                                      `در سبد (${digits(cartQtyMap.get(variant.id)!)})`,
+                                      `In cart (${cartQtyMap.get(variant.id)})`,
+                                    )}
+                                  </Link>
+                                </Button>
+                              ) : (
+                                <Button
+                                  variant="outline"
+                                  disabled={
+                                    !variant ||
+                                    variant.stock === 0 ||
+                                    shop.cartBusy ||
+                                    shop.loadError ||
+                                    !shop.ready
+                                  }
+                                  onClick={() => {
+                                    if (variant) shop.add(variant.id, 1, product);
+                                  }}
+                                >
+                                  {text('افزودن به سبد', 'Add to cart')}
+                                  <ShoppingBag size={15} />
+                                </Button>
+                              )}
                             </th>
                           ))}
                         </tr>
@@ -612,11 +703,17 @@ export function Compare({ query = {} }: { query?: ComparisonQuery }) {
                           <th scope="row">{text('موجودی تنوع', 'Variant availability')}</th>
                           {columns.map((c) => (
                             <td key={c.product.id}>
-                              {!c.variant
-                                ? text('نامشخص', 'Unknown')
-                                : c.variant.stock > 0
-                                  ? text('موجود', 'In stock')
-                                  : text('ناموجود', 'Out of stock')}
+                              {!c.variant ? (
+                                <span className="comparison-unknown">{text('نامشخص', 'Unknown')}</span>
+                              ) : c.variant.stock > 0 ? (
+                                <span className="comparison-stock-pill" data-in-stock="true">
+                                  {text('موجود در انبار', 'In stock')}
+                                </span>
+                              ) : (
+                                <span className="comparison-stock-pill" data-in-stock="false">
+                                  {text('ناموجود', 'Out of stock')}
+                                </span>
+                              )}
                             </td>
                           ))}
                         </tr>
@@ -625,16 +722,19 @@ export function Compare({ query = {} }: { query?: ComparisonQuery }) {
                           {columns.map((c) => (
                             <td key={c.product.id}>
                               {c.variant ? (
-                                <UsedConditionReport
-                                  condition={c.variant.usedCondition}
-                                  locale={locale}
-                                />
+                                c.variant.usedCondition ? (
+                                  <UsedConditionReport
+                                    condition={c.variant.usedCondition}
+                                    locale={locale}
+                                  />
+                                ) : (
+                                  <span className="comparison-condition-new">
+                                    {text('آکبند / نو', 'Brand new')}
+                                  </span>
+                                )
                               ) : (
-                                text('نامشخص', 'Unknown')
+                                <span className="comparison-unknown">{text('نامشخص', 'Unknown')}</span>
                               )}
-                              {c.variant &&
-                                !c.variant.usedCondition &&
-                                text('گزارش کارکرده ندارد', 'No used-device report')}
                             </td>
                           ))}
                         </tr>

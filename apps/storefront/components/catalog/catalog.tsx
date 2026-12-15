@@ -649,7 +649,11 @@ export function Catalog({
                 ))}
                 {query.attributes.flatMap((a) =>
                   a.values.map((value) => (
-                    <button key={`${a.key}:${value}`} onClick={() => toggleAttribute(a.key, value)}>
+                    <button
+                      type="button"
+                      key={`${a.key}:${value}`}
+                      onClick={() => toggleAttribute(a.key, value)}
+                    >
                       {facetLabels[a.key]?.[value] ??
                         facets.attributes
                           .find((d) => d.key === a.key)
@@ -662,6 +666,7 @@ export function Catalog({
                 )}
                 {query.minPriceRial && (
                   <button
+                    type="button"
                     onClick={() => clearPrice('min')}
                     aria-label={text('حذف حداقل قیمت', 'Remove minimum price')}
                   >
@@ -671,6 +676,7 @@ export function Catalog({
                 )}
                 {query.maxPriceRial && (
                   <button
+                    type="button"
                     onClick={() => clearPrice('max')}
                     aria-label={text('حذف حداکثر قیمت', 'Remove maximum price')}
                   >
@@ -679,7 +685,7 @@ export function Catalog({
                   </button>
                 )}
                 {query.availableOnly && (
-                  <button onClick={() => update({ availableOnly: false })}>
+                  <button type="button" onClick={() => update({ availableOnly: false })}>
                     {t('فقط کالاهای موجود')}
                     <X size={12} />
                   </button>
