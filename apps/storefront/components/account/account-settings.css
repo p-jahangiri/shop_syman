@@ -169,7 +169,80 @@
 .customer-account-password-visibility:disabled {
   opacity: 0.5;
 }
+.customer-account-password-meter {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--sf-radius-small, 14px);
+  background: var(--surface);
+}
+.customer-account-password-meter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+}
+.customer-account-password-meter-head strong {
+  font-size: 12px;
+}
+.customer-account-password-meter[data-level='1'] .customer-account-password-meter-head strong {
+  color: #dc2626;
+}
+.customer-account-password-meter[data-level='2'] .customer-account-password-meter-head strong {
+  color: #d97706;
+}
+.customer-account-password-meter[data-level='3'] .customer-account-password-meter-head strong,
+.customer-account-password-meter[data-level='4'] .customer-account-password-meter-head strong {
+  color: #15803d;
+}
+.customer-account-password-bars {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.customer-account-password-bars span {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--sf-tint, var(--surface-soft));
+  transition: background-color 180ms ease;
+}
+.customer-account-password-meter[data-level='1'] .customer-account-password-bars span[data-active='true'] {
+  background: #dc2626;
+}
+.customer-account-password-meter[data-level='2'] .customer-account-password-bars span[data-active='true'] {
+  background: #d97706;
+}
+.customer-account-password-meter[data-level='3'] .customer-account-password-bars span[data-active='true'] {
+  background: #16a34a;
+}
+.customer-account-password-meter[data-level='4'] .customer-account-password-bars span[data-active='true'] {
+  background: #15803d;
+}
+.customer-account-password-checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.customer-account-password-checks li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.customer-account-password-checks li[data-ok='true'] {
+  color: #15803d;
+  font-weight: 600;
+}
 @media (max-width: 600px) {
+  .customer-account-password-checks {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .customer-account-setting-heading h2 {
     font-size: 17px;
   }

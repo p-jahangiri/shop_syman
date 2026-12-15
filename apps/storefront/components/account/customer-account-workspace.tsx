@@ -4,17 +4,21 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUpLeft,
   Bell,
+  CheckCircle2,
   ChevronLeft,
-  CircleHelp,
+  Circle,
   CreditCard,
   Clock3,
+  Headphones,
   Heart,
   LayoutDashboard,
   LogOut,
   MapPin,
+  MessageSquareText,
   Package,
   RefreshCw,
   Settings2,
+  ShoppingBag,
   Smartphone,
   ShieldCheck,
   UserRound,
@@ -77,7 +81,18 @@ export function CustomerAccountWorkspace({
   const owner = session.user.id;
   const revision = store.viewRevision();
   const id = useId();
-  const [view, setView] = useState<View>('overview');
+  const [view, setView] = useState<View>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const param = new URLSearchParams(window.location.search).get('view');
+        if (param === 'settings') return 'settings';
+      } catch {
+        // Ignore malformed query strings.
+      }
+    }
+    return 'overview';
+  });
+  const [confirmLogout, setConfirmLogout] = useState(false);
   const [overview, setOverview] = useState<Overview>(emptyOverview);
   const [profile, setProfile] = useState<CustomerAccountProfile | null>(null);
   const [profileStatus, setProfileStatus] = useState<
@@ -87,10 +102,22 @@ export function CustomerAccountWorkspace({
   const [profileAttempt, setProfileAttempt] = useState(0);
   const generation = useRef(0);
   const [now, setNow] = useState(0);
+  const selectView = (next: View) => {
+    setView(next);
+    setConfirmLogout(false);
+    if (typeof window !== 'undefined' && window.history?.replaceState) {
+      try {
+        const url = new URL(window.location.href);
+        if (next === 'settings') url.searchParams.set('view', 'settings');
+        else url.searchParams.delete('view');
+        window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+      } catch {
+        // Ignore history restrictions.
+      }
+    }
+  };
   useEffect(() => {
     setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 30000);
-    return () => clearInterval(timer);
   }, []);
   useEffect(() => {
     const current = ++generation.current;
@@ -164,41 +191,128 @@ export function CustomerAccountWorkspace({
         (order) => order.state === 'AwaitingPayment' && Date.parse(order.expiresAt) > now,
       )
     : undefined;
+  const hasOpenOrder = Boolean(openOrder);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), hasOpenOrder ? 1000 : 30000);
+    return () => clearInterval(timer);
+  }, [hasOpenOrder]);
+  const openOrderRemainingMs = openOrder ? Math.max(0, Date.parse(openOrder.expiresAt) - now) : 0;
+  const openOrderRemainingLabel = (() => {
+    if (!openOrder || openOrderRemainingMs <= 0) return '';
+    const totalSec = Math.floor(openOrderRemainingMs / 1000);
+    const hours = Math.floor(totalSec / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+    const pad = (n: number) => digits(String(n).padStart(2, '0'));
+    return hours > 0 ? `${pad(hours)}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
+  })();
   const addresses = overview.addresses.status === 'ready' ? overview.addresses.data : null;
   const unread = overview.notifications.status === 'ready' ? overview.notifications.data : null;
   const defaultAddress = addresses?.items.find((address) => address.isDefault);
   const wishlistReady = wishlistStatus?.ready && wishlistStatus.account && !wishlistStatus.failed;
+  const unreadTotal = unread ? BigInt(unread.total) : BigInt(0);
+  const unreadBadge =
+    unread && unreadTotal > BigInt(0)
+      ? unreadTotal > BigInt(99)
+        ? digits(99) + '+'
+        : digits(unread.total)
+      : null;
+  const readinessChecks =
+    profileStatus === 'ready' && profile
+      ? [
+          {
+            key: 'name',
+            done:
+              profile.displayName.trim().length >= 2 &&
+              profile.displayName.trim().toLowerCase() !== profile.userName.trim().toLowerCase(),
+            label: text('تکمیل نام نمایشی', 'Set your display name'),
+            action: 'settings' as const,
+          },
+          {
+            key: 'contact',
+            done: Boolean(profile.phoneNumberConfirmed || profile.emailConfirmed),
+            label: text('تأیید ایمیل یا شماره همراه', 'Verified email or mobile'),
+            action: 'settings' as const,
+          },
+          {
+            key: 'address',
+            done: Boolean(defaultAddress),
+            label: text('ثبت نشانی پیش‌فرض ارسال', 'Save a default delivery address'),
+            action: '/addresses' as const,
+          },
+          {
+            key: 'password',
+            done: profile.passwordEnabled,
+            label: text('امنیت رمز عبور فعال', 'Password protection active'),
+            action: 'settings' as const,
+          },
+        ]
+      : null;
+  const readinessCompleted = readinessChecks
+    ? readinessChecks.filter((item) => item.done).length
+    : 0;
+  const readinessPercent = readinessChecks
+    ? Math.round((readinessCompleted / readinessChecks.length) * 100)
+    : 0;
   const retry = () => setAttempt((value) => value + 1);
   const loading = Object.values(overview).some((section) => section.status === 'loading');
   const date = (value: string) =>
     new Intl.DateTimeFormat(locale === 'fa' ? 'fa-IR' : 'en-GB', { dateStyle: 'medium' }).format(
       new Date(value),
     );
-  const navigation = [
-    { href: '/orders', icon: Package, title: text('سفارش‌های من', 'My orders') },
+  const navigation: {
+    href: string;
+    icon: typeof Package;
+    title: string;
+    badge?: string | null;
+    accent?: boolean;
+    dot?: boolean;
+  }[] = [
+    {
+      href: '/orders',
+      icon: Package,
+      title: text('سفارش‌های من', 'My orders'),
+      dot: hasOpenOrder,
+    },
     { href: '/devices', icon: Smartphone, title: text('دستگاه‌های من', 'My devices') },
     {
       href: '/account/contributions',
-      icon: CircleHelp,
+      icon: MessageSquareText,
       title: text('دیدگاه‌ها و پرسش‌های من', 'My reviews and questions'),
     },
     {
       href: '/purchase-requests',
-      icon: CircleHelp,
+      icon: ShoppingBag,
       title: text('درخواست‌های خرید', 'Purchase requests'),
     },
-    { href: '/addresses', icon: MapPin, title: text('نشانی‌های من', 'My addresses') },
-    { href: '/wishlist', icon: Heart, title: text('علاقه‌مندی‌ها', 'Wishlist') },
-    { href: '/notifications', icon: Bell, title: text('اعلان‌ها و پیام‌ها', 'Notifications') },
+    {
+      href: '/addresses',
+      icon: MapPin,
+      title: text('نشانی‌های من', 'My addresses'),
+      badge: addresses && addresses.items.length > 0 ? digits(addresses.items.length) : null,
+    },
+    {
+      href: '/wishlist',
+      icon: Heart,
+      title: text('علاقه‌مندی‌ها', 'Wishlist'),
+      badge: wishlistReady && wishlist.length > 0 ? digits(wishlist.length) : null,
+    },
+    {
+      href: '/notifications',
+      icon: Bell,
+      title: text('اعلان‌ها و پیام‌ها', 'Notifications'),
+      badge: unreadBadge,
+      accent: Boolean(unreadBadge),
+    },
     { href: '/credit', icon: CreditCard, title: text('سوابق خرید چکی', 'Cheque history') },
     {
       href: '/support/tickets',
-      icon: CircleHelp,
+      icon: Headphones,
       title: text('درخواست‌های پشتیبانی', 'Support requests'),
     },
   ];
   const goSettings = () => {
-    setView('settings');
+    selectView('settings');
     document.getElementById(id + '-settings-tab')?.focus({ preventScroll: true });
   };
   return (
@@ -245,7 +359,7 @@ export function CustomerAccountWorkspace({
               aria-selected={view === key}
               aria-controls={id + '-' + key + '-panel'}
               tabIndex={view === key ? 0 : -1}
-              onClick={() => setView(key)}
+              onClick={() => selectView(key)}
             >
               <Icon size={19} />
               {label}
@@ -256,23 +370,61 @@ export function CustomerAccountWorkspace({
           className="customer-account-navigation"
           aria-label={text('بخش‌های حساب کاربری', 'Account sections')}
         >
-          {navigation.map(({ href, icon: Icon, title }) => (
+          {navigation.map(({ href, icon: Icon, title, badge, accent, dot }) => (
             <Link key={href} href={href}>
               <Icon size={18} />
-              <span>{title}</span>
+              <span className="customer-account-nav-title">{title}</span>
+              {dot && (
+                <span
+                  className="customer-account-nav-dot"
+                  aria-label={text('سفارش در انتظار پرداخت', 'Order awaiting payment')}
+                />
+              )}
+              {badge && (
+                <span className="customer-account-nav-badge" data-accent={accent || undefined}>
+                  {badge}
+                </span>
+              )}
               <ChevronLeft size={15} className="customer-account-direction" />
             </Link>
           ))}
         </nav>
-        <button
-          className="customer-account-logout"
-          type="button"
-          disabled={busy}
-          onClick={() => void onLogout()}
-        >
-          <LogOut size={18} />
-          {busy ? text('در حال خروج…', 'Signing out…') : text('خروج از حساب', 'Sign out')}
-        </button>
+        {confirmLogout ? (
+          <div className="customer-account-logout-confirm" role="group" aria-label={text('تأیید خروج از حساب', 'Confirm sign out')}>
+            <span>{text('از حساب خارج شوید؟', 'Sign out now?')}</span>
+            <div className="customer-account-logout-actions">
+              <button
+                type="button"
+                className="customer-account-logout-yes"
+                disabled={busy}
+                onClick={() => {
+                  setConfirmLogout(false);
+                  void onLogout();
+                }}
+              >
+                {busy ? text('در حال خروج…', 'Signing out…') : text('بله، خروج', 'Yes, sign out')}
+              </button>
+              <button
+                type="button"
+                className="customer-account-logout-no"
+                disabled={busy}
+                onClick={() => setConfirmLogout(false)}
+              >
+                {text('انصراف', 'Cancel')}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            className="customer-account-logout"
+            type="button"
+            disabled={busy}
+            onClick={() => setConfirmLogout(true)}
+          >
+            <LogOut size={18} />
+            {busy ? text('در حال خروج…', 'Signing out…') : text('خروج از حساب', 'Sign out')}
+          </button>
+        )}
         {error && (
           <p role="alert" className="field-error">
             {error}
@@ -330,6 +482,11 @@ export function CustomerAccountWorkspace({
                       timeZone: 'Asia/Tehran',
                     }).format(new Date(openOrder.expiresAt))}
                   </time>
+                  {openOrderRemainingLabel && (
+                    <span className="customer-account-resume-countdown" dir="ltr">
+                      {openOrderRemainingLabel}
+                    </span>
+                  )}
                 </p>
               </div>
               <Button asChild>
@@ -525,7 +682,7 @@ export function CustomerAccountWorkspace({
                 <ul className="customer-account-message-list">
                   {[
                     {
-                      icon: CircleHelp,
+                      icon: Headphones,
                       label: text('پیام‌های پشتیبانی', 'Support messages'),
                       count: unread.support,
                     },
@@ -547,6 +704,59 @@ export function CustomerAccountWorkspace({
               )}
             </section>
           </div>
+          {readinessChecks && (
+            <section
+              className="customer-account-card customer-account-readiness"
+              aria-labelledby={id + '-readiness'}
+            >
+              <div className="customer-account-readiness-head">
+                <div>
+                  <span className="customer-account-kicker">
+                    {text('آمادگی حساب برای خرید سریع', 'Account readiness')}
+                  </span>
+                  <h3 id={id + '-readiness'}>
+                    {readinessPercent === 100
+                      ? text('حساب شما کاملاً تکمیل و آماده است', 'Your account is complete and ready')
+                      : text('تکمیل اطلاعات حساب کاربری', 'Complete your account setup')}
+                  </h3>
+                </div>
+                <strong className="customer-account-readiness-pct">
+                  {digits(readinessPercent)}
+                  {locale === 'fa' ? '٪' : '%'}
+                </strong>
+              </div>
+              <div
+                className="customer-account-readiness-bar"
+                role="progressbar"
+                aria-valuenow={readinessPercent}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label={text('درصد تکمیل حساب کاربری', 'Account completion percentage')}
+              >
+                <span style={{ width: `${readinessPercent}%` }} />
+              </div>
+              <ul className="customer-account-readiness-list">
+                {readinessChecks.map((item) => (
+                  <li key={item.key} data-done={item.done || undefined}>
+                    {item.done ? (
+                      <CheckCircle2 size={16} aria-hidden="true" />
+                    ) : (
+                      <Circle size={16} aria-hidden="true" />
+                    )}
+                    <span>{item.label}</span>
+                    {!item.done &&
+                      (item.action === 'settings' ? (
+                        <button type="button" onClick={goSettings}>
+                          {text('تکمیل', 'Complete')}
+                        </button>
+                      ) : (
+                        <Link href={item.action}>{text('افزودن', 'Add')}</Link>
+                      ))}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <section className="customer-account-profile-strip">
             <span className="customer-account-profile-symbol">
               <ShieldCheck size={27} />

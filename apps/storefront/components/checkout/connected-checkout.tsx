@@ -762,19 +762,26 @@ function QuoteReview() {
                   onApplied={(coupon, code) => {
                     setCouponWarning('');
                     setAppliedCoupon(coupon);
-                    setCouponCode(code);
-                    setSaved(null);
-                    pending.current = null;
+                    if (code !== couponCode) {
+                      setCouponCode(code);
+                      setSaved(null);
+                      pending.current = null;
+                    }
                   }}
                 />
-                {display?.coupon && BigInt(display.coupon.discountRial) > 0n && (
-                  <div className="info-row" style={{ color: 'var(--primary)' }}>
-                    <span>
-                      {text(`تخفیف (${display.coupon.code})`, `Discount (${display.coupon.code})`)}
-                    </span>
-                    <strong>− {amount(display.coupon.discountRial)}</strong>
-                  </div>
-                )}
+                {display?.coupon &&
+                  (BigInt(display.coupon.discountRial) > 0n || display.coupon.freeShipping) && (
+                    <div className="info-row" style={{ color: 'var(--primary)' }}>
+                      <span>
+                        {text(`تخفیف (${display.coupon.code})`, `Discount (${display.coupon.code})`)}
+                      </span>
+                      <strong>
+                        {BigInt(display.coupon.discountRial) > 0n
+                          ? `− ${amount(display.coupon.discountRial)}`
+                          : text('ارسال رایگان', 'Free shipping')}
+                      </strong>
+                    </div>
+                  )}
                 <div className="rule" />
                 <div className="info-row">
                   <span>

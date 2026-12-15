@@ -34,8 +34,6 @@ export function printCustomerInvoice(
   locale: 'fa' | 'en',
 ) {
   if (typeof window === 'undefined') return;
-  const popup = window.open('', '_blank', 'width=860,height=920');
-  if (!popup) return;
 
   const isFa = locale === 'fa';
   const dir = isFa ? 'rtl' : 'ltr';
@@ -81,7 +79,7 @@ export function printCustomerInvoice(
       ? `<div class="sum-row discount"><span>${isFa ? `کد تخفیف (${escapeHtml(order.couponCode)})` : `Discount (${escapeHtml(order.couponCode)})`}</span><span>− ${escapeHtml(formatToman(order.couponDiscountRial, locale))}</span></div>`
       : '';
 
-  popup.document.write(`<!doctype html>
+  const html = `<!doctype html>
 <html lang="${locale}" dir="${dir}">
 <head>
   <meta charset="utf-8" />
@@ -166,6 +164,33 @@ export function printCustomerInvoice(
     <button onclick="window.print()">${isFa ? 'چاپ / ذخیره PDF' : 'Print / Save PDF'}</button>
   </div>
 </body>
-</html>`);
-  popup.document.close();
+</html>`;
+
+  const popup = window.open('', '_blank', 'width=860,height=920');
+  if (popup) {
+    popup.document.write(html);
+    popup.document.close();
+    return;
+  }
+  // Popup-blocker / mobile fallback: print directly from an isolated hidden iframe
+  const iframe = document.createElement('iframe');
+  iframe.style.position = 'fixed';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = '0';
+  iframe.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(iframe);
+  const doc = iframe.contentWindow?.document;
+  if (doc) {
+    doc.open();
+    doc.write(html);
+    doc.close();
+    setTimeout(() => {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+      setTimeout(() => iframe.remove(), 1500);
+    }, 150);
+  } else {
+    iframe.remove();
+  }
 }

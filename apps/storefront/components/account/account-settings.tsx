@@ -1,6 +1,15 @@
 'use client';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Check, Eye, EyeOff, KeyRound, RefreshCw, ShieldCheck, UserRound } from 'lucide-react';
+import {
+  Check,
+  Circle,
+  Eye,
+  EyeOff,
+  KeyRound,
+  RefreshCw,
+  ShieldCheck,
+  UserRound,
+} from 'lucide-react';
 import { useCustomerSession } from '../auth/auth-provider';
 import { useI18n } from '../navigation/locale-provider';
 import { Button } from '../shared/ui';
@@ -303,6 +312,57 @@ export function AccountSettings({
     }
   }
   const locked = busy !== null || relogin !== null;
+  const passwordChecks = [
+    {
+      key: 'length',
+      ok: newPassword.length >= 12,
+      label: text('دست‌کم ۱۲ نویسه', 'At least 12 characters'),
+    },
+    {
+      key: 'upper',
+      ok: /[A-Z]/.test(newPassword),
+      label: text('حرف بزرگ انگلیسی (A-Z)', 'Uppercase letter (A-Z)'),
+    },
+    {
+      key: 'lower',
+      ok: /[a-z]/.test(newPassword),
+      label: text('حرف کوچک انگلیسی (a-z)', 'Lowercase letter (a-z)'),
+    },
+    {
+      key: 'digit',
+      ok: /[0-9]/.test(newPassword),
+      label: text('عدد (0-9)', 'Number (0-9)'),
+    },
+    {
+      key: 'symbol',
+      ok: /[^A-Za-z0-9\s]/.test(newPassword),
+      label: text('نشانه (!@#$...)', 'Symbol (!@#$...)'),
+    },
+    {
+      key: 'match',
+      ok: confirmation.length > 0 && newPassword === confirmation,
+      label: text('مطابقت تکرار رمز', 'Confirmation matches'),
+    },
+  ];
+  const policyHits = passwordChecks.slice(0, 5).filter((item) => item.ok).length;
+  const strengthLevel =
+    newPassword.length === 0
+      ? 0
+      : policyHits <= 2
+        ? 1
+        : policyHits === 3
+          ? 2
+          : policyHits === 4
+            ? 3
+            : 4;
+  const strengthLabel =
+    strengthLevel === 1
+      ? text('ضعیف', 'Weak')
+      : strengthLevel === 2
+        ? text('متوسط', 'Fair')
+        : strengthLevel === 3
+          ? text('قوی', 'Strong')
+          : text('بسیار قوی', 'Very strong');
   const field = (
     id: string,
     label: string,
@@ -537,6 +597,31 @@ export function AccountSettings({
                 'new-password',
               )}
             </div>
+            {newPassword.length > 0 && (
+              <div
+                className="customer-account-password-meter"
+                aria-live="polite"
+                data-level={strengthLevel}
+              >
+                <div className="customer-account-password-meter-head">
+                  <span>{text('قدرت رمز جدید', 'Password strength')}</span>
+                  <strong>{strengthLabel}</strong>
+                </div>
+                <div className="customer-account-password-bars" aria-hidden="true">
+                  {[1, 2, 3, 4].map((segment) => (
+                    <span key={segment} data-active={strengthLevel >= segment || undefined} />
+                  ))}
+                </div>
+                <ul className="customer-account-password-checks">
+                  {passwordChecks.map((item) => (
+                    <li key={item.key} data-ok={item.ok || undefined}>
+                      {item.ok ? <Check size={14} aria-hidden="true" /> : <Circle size={14} aria-hidden="true" />}
+                      <span>{item.label}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <div className="customer-account-setting-actions">
               <Button type="submit" disabled={locked}>
                 {busy === 'password'

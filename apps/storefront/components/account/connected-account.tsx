@@ -5,7 +5,7 @@ import type { CustomerSession as Session } from '@/lib/account/customer-session'
 import { useRouter } from '../navigation/localized-link';
 import { useSearchParams } from 'next/navigation';
 import { accountReturnTo } from '@sayman/web-shared/lib/orders/order-form.ts';
-import { ShieldCheck, KeyRound, Smartphone, ArrowLeft } from 'lucide-react';
+import { ShieldCheck, KeyRound, Smartphone, ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { Button } from '../shared/ui';
 import { useI18n, useStorefront } from '../navigation/locale-provider';
 import { CustomerAccountWorkspace } from './customer-account-workspace';
@@ -33,6 +33,7 @@ export function ConnectedAccount() {
   const [busy, setBusy] = useState(false);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [passwordNotice, setPasswordNotice] = useState<'changed' | 'unknown' | null>(null);
@@ -55,6 +56,7 @@ export function ConnectedAccount() {
       const value = await store.login(identifier, password, pending?.accessToken, code);
       if (current !== generation.current) return;
       setPassword('');
+      setShowPassword(false);
       setCode('');
       if (value.requiresMfa) {
         if (value.requiresEnrollment) {
@@ -209,6 +211,7 @@ export function ConnectedAccount() {
                     setMethod('otp');
                     setError('');
                     setPassword('');
+                    setShowPassword(false);
                   }}
                   disabled={busy}
                 >
@@ -286,15 +289,32 @@ export function ConnectedAccount() {
                     </div>
                     <div className="field">
                       <label htmlFor="live-password">{t('رمز عبور')}</label>
-                      <input
-                        id="live-password"
-                        type="password"
-                        autoComplete="current-password"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        maxLength={128}
-                        required
-                      />
+                      <div className="login-password-wrap">
+                        <input
+                          id="live-password"
+                          type={showPassword ? 'text' : 'password'}
+                          dir="ltr"
+                          autoComplete="current-password"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          maxLength={128}
+                          required
+                        />
+                        <button
+                          type="button"
+                          className="login-password-toggle"
+                          aria-label={text(
+                            showPassword ? 'پنهان کردن رمز عبور' : 'نمایش رمز عبور',
+                            showPassword ? 'Hide password' : 'Show password',
+                          )}
+                          aria-controls="live-password"
+                          aria-pressed={showPassword}
+                          onClick={() => setShowPassword((value) => !value)}
+                          disabled={busy}
+                        >
+                          {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                        </button>
+                      </div>
                     </div>
                   </>
                 )}

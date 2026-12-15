@@ -5,8 +5,8 @@ import {
 } from '@sayman/web-shared/lib/support/ticket-file-download.ts';
 import { bindRealtimeTransport } from '@sayman/web-shared/lib/notifications/private-realtime-client.ts';
 import { usePrivateRealtime } from '@sayman/web-shared/components/notifications/private-realtime';
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { Headphones, Plus, ShoppingBag } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Copy, Headphones, Package, Plus, ShoppingBag } from 'lucide-react';
 import './customer-tickets.css';
 import { useCustomerSession } from '../auth/auth-provider';
 import { useI18n, useStorefront } from '../navigation/locale-provider';
@@ -32,7 +32,24 @@ export function CustomerTickets({
     base = shoppingRequest ? '/purchase-requests' : '/support/tickets',
     text = (fa: string, en: string) => (locale === 'fa' ? fa : en);
   const [compose, setCompose] = useState(Boolean(shoppingRequest?.product));
+  const [orderRef, setOrderRef] = useState<string | null>(null);
+  const [copiedRef, setCopiedRef] = useState(false);
   const composeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (shoppingRequest || typeof window === 'undefined') return;
+    const raw = new URLSearchParams(window.location.search).get('orderRef')?.trim() ?? '';
+    setOrderRef(/^SM-[A-Z0-9-]{1,24}$/i.test(raw) ? raw.toUpperCase() : null);
+  }, [shoppingRequest]);
+  async function copyOrderRef() {
+    if (!orderRef) return;
+    try {
+      await navigator.clipboard.writeText(orderRef);
+      setCopiedRef(true);
+      setTimeout(() => setCopiedRef(false), 1800);
+    } catch {
+      // Clipboard may be unavailable in restricted contexts.
+    }
+  }
   const transport = useCallback(
     async (path: string, init: RequestInit = {}) => {
       const owner = auth.store.snapshot().session?.user.id;
@@ -151,6 +168,26 @@ export function CustomerTickets({
               </a>
             ))}
         </div>
+        {orderRef && !shoppingRequest && (
+          <div className="customer-ticket-order-context" role="status">
+            <Package size={18} aria-hidden="true" />
+            <div>
+              <strong>
+                {text('پیگیری سفارش', 'Order follow-up')} <bdi dir="ltr">{orderRef}</bdi>
+              </strong>
+              <p>
+                {text(
+                  'برای رسیدگی سریع‌تر، شماره سفارش را در عنوان یا متن درخواست تازه ذکر کنید.',
+                  'Include this order reference in your new request subject or message for faster support.',
+                )}
+              </p>
+            </div>
+            <button type="button" className="button button-outline" onClick={() => void copyOrderRef()}>
+              {copiedRef ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+              {copiedRef ? text('کپی شد', 'Copied') : text('کپی شماره سفارش', 'Copy reference')}
+            </button>
+          </div>
+        )}
       </header>
       {dataSource !== 'api' ? (
         <p>

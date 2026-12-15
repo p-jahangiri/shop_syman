@@ -56,10 +56,19 @@ export function CouponBox({
           if (!active) return;
           if (res.valid && res.applied) {
             setError('');
-            onApplied(res.applied, res.applied.code);
+            if (
+              !applied ||
+              applied.code !== res.applied.code ||
+              applied.discountRial !== res.applied.discountRial ||
+              applied.shippingDiscountRial !== res.applied.shippingDiscountRial
+            ) {
+              onApplied(res.applied, res.applied.code);
+            }
           } else {
             writeStoredCouponCode(null);
-            onApplied(null, '');
+            if (applied || readStoredCouponCode()) {
+              onApplied(null, '');
+            }
             if (applied) {
               setError(locale === 'fa' ? res.messageFa : res.messageEn);
             }
