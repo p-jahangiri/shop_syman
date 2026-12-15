@@ -48,6 +48,13 @@ export default async function BlogIndex({ searchParams }: { searchParams: Promis
     };
   return (
     <div className="container blog-index">
+      <nav className="breadcrumbs" aria-label={text('مسیر صفحه', 'Breadcrumb')}>
+        <NextLink href={localeHref('/', locale)}>{snapshot.site.name}</NextLink>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">
+          {text('مجلهٔ ' + snapshot.site.name, snapshot.site.name + ' Journal')}
+        </span>
+      </nav>
       <header className="blog-heading">
         <p className="eyebrow">{text('از مجلهٔ فروشگاه', 'From the store journal')}</p>
         <h1>{text('مجلهٔ ' + snapshot.site.name, snapshot.site.name + ' Journal')}</h1>

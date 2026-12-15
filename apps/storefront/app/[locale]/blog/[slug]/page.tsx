@@ -50,6 +50,15 @@ export default async function Article({ params }: { params: Promise<{ slug: stri
     data = blogPostStructuredData(snapshot, p, locale);
   return (
     <div className="container blog-article">
+      <nav className="breadcrumbs" aria-label={text('مسیر صفحه', 'Breadcrumb')}>
+        <NextLink href={localeHref('/', locale)}>{snapshot.site.name}</NextLink>
+        <span aria-hidden="true">/</span>
+        <NextLink href={localeHref('/blog', locale)}>
+          {text('مجلهٔ ' + snapshot.site.name, snapshot.site.name + ' Journal')}
+        </NextLink>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">{p.title}</span>
+      </nav>
       <NextLink className="blog-back" href={localeHref('/blog', locale)}>
         {text('همهٔ مقاله‌ها', 'All articles')}
       </NextLink>

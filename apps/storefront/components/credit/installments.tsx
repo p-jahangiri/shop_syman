@@ -72,11 +72,11 @@ export function Installments() {
   return (
     <div className="container installments-page">
       <div className="page-top">
-        <div className="breadcrumbs">
+        <nav className="breadcrumbs" aria-label={text('مسیر صفحه', 'Breadcrumb')}>
           <Link href="/">{t('سایمان')}</Link>
-          <ChevronLeft />
+          <ChevronLeft aria-hidden="true" />
           <span>{t('خرید چکی')}</span>
-        </div>
+        </nav>
       </div>
       <section className="installment-intro">
         <div>
@@ -138,11 +138,36 @@ export function Installments() {
             <input
               id="installment-amount"
               inputMode="decimal"
+              dir="ltr"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               aria-invalid={!valid}
               aria-describedby={!valid ? 'amount-error' : undefined}
             />
+            {valid && (
+              <span className="installment-amount-preview">
+                {toman(amountRial)} {t('تومان')}
+              </span>
+            )}
+            <div className="installment-presets" role="group" aria-label={text('مبالغ پیشنهادی', 'Suggested amounts')}>
+              {[
+                ['20000000', text('۲۰ میلیون', '20M')],
+                ['40000000', text('۴۰ میلیون', '40M')],
+                ['70000000', text('۷۰ میلیون', '70M')],
+                ['100000000', text('۱۰۰ میلیون', '100M')],
+                ['150000000', text('۱۵۰ میلیون', '150M')],
+              ].map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  className="installment-preset-chip"
+                  aria-pressed={normalized === value}
+                  onClick={() => setAmount(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             {t(
               !valid && (
                 <span className="field-error" id="amount-error">
@@ -162,6 +187,7 @@ export function Installments() {
               {t(
                 plans.map((p) => (
                   <button
+                    type="button"
                     role="radio"
                     tabIndex={plan?.id === p.id ? 0 : -1}
                     aria-checked={plan?.id === p.id}
@@ -169,8 +195,7 @@ export function Installments() {
                     key={p.id}
                     onClick={() => setPlanId(p.id)}
                   >
-                    {t(digits(p.months))}
-                    <small>{t('ماهه')}</small>
+                    {t(digits(p.months))} <small>{t('ماهه')}</small>
                     {t(plan?.id === p.id && <Check size={14} />)}
                   </button>
                 )),
@@ -189,21 +214,21 @@ export function Installments() {
           {plan && (
             <div className="plan-details">
               <span>
-                {t('پیش‌پرداخت:')}
+                {t('پیش‌پرداخت:')}{' '}
                 <strong>
                   {t(digits(plan.downPaymentPercent))}
                   {t('٪ مبلغ کالا')}
                 </strong>
               </span>
               <span>
-                {t('افزودهٔ کل:')}
+                {t('افزودهٔ کل:')}{' '}
                 <strong>
                   {t(digits(plan.markupPercent))}
                   {t('٪ مانده پس از پیش‌پرداخت')}
                 </strong>
               </span>
               <span>
-                {t('فاصلهٔ چک‌ها:')}
+                {t('فاصلهٔ چک‌ها:')}{' '}
                 <strong>
                   {plan.intervalMonths === 1
                     ? t('ماهانه')
@@ -223,11 +248,10 @@ export function Installments() {
                 <div className="calculator-main">
                   <span>{t('مبلغ هر قسط، از')}</span>
                   <strong>
-                    {t(toman(quote.installments[0]))}
-                    <small>{t('تومان')}</small>
+                    {t(toman(quote.installments[0]))} <small>{t('تومان')}</small>
                   </strong>
                   <p>
-                    {t(digits(quote.installments.length))}
+                    {t(digits(quote.installments.length))}{' '}
                     {t('چک با فاصلهٔ {0} ماه، پس از پیش‌پرداخت', [digits(plan!.intervalMonths)])}
                   </p>
                 </div>
@@ -246,8 +270,7 @@ export function Installments() {
                 <div className="info-row">
                   <span>{text('هزینهٔ طرح', 'Plan cost')}</span>
                   <span>
-                    {t(toman(quote.markup))}
-                    {t('تومان')}
+                    {t(toman(quote.markup))} {t('تومان')}
                   </span>
                 </div>
                 <div className="rule" />
@@ -264,14 +287,11 @@ export function Installments() {
                       quote.installments.map((amount, index) => (
                         <div key={index}>
                           <span>
-                            {t('چک')}
-                            {t(digits(index + 1))}
-                            {t('\u00B7 ماه')}
+                            {t('چک')} {t(digits(index + 1))} {t('\u00B7 ماه')}{' '}
                             {t(digits((index + 1) * plan!.intervalMonths))}
                           </span>
                           <strong>
-                            {t(toman(amount))}
-                            {t('تومان')}
+                            {t(toman(amount))} {t('تومان')}
                           </strong>
                         </div>
                       )),
@@ -298,12 +318,22 @@ export function Installments() {
               </div>
             ),
           )}
-          <Button asChild className="full">
-            <Link href={product ? `/product/${product.slug}` : '/catalog'}>
-              {t(product ? t('برگشت به محصول') : t('پیدا کردن محصول دلخواه'))}
-              <ArrowLeft size={17} />
-            </Link>
-          </Button>
+          <div className="installment-result-actions">
+            <Button asChild className="full">
+              <Link href={product ? `/product/${product.slug}` : '/catalog'}>
+                {t(product ? t('برگشت به محصول') : t('پیدا کردن محصول دلخواه'))}
+                <ArrowLeft size={17} />
+              </Link>
+            </Button>
+            {!fixtureMode && (
+              <Button asChild variant="outline" className="full">
+                <Link href="/credit">
+                  <FileCheck2 size={16} aria-hidden="true" />
+                  {text('ثبت درخواست خرید چکی', 'Start cheque application')}
+                </Link>
+              </Button>
+            )}
+          </div>
         </div>
       </section>
       <section className="cheque-process">
