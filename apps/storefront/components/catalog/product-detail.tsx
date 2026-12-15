@@ -19,6 +19,7 @@ import {
   ArrowLeft,
   ArrowUpLeft,
   ChevronLeft,
+  ChevronRight,
   Heart,
   GitCompareArrows,
   Share2,
@@ -27,7 +28,11 @@ import {
   CalendarDays,
   WalletCards,
   Check,
+  Minus,
   Plus,
+  Search,
+  ShoppingBag,
+  Trash2,
   Umbrella,
   Expand,
   MessageCircle,
@@ -42,6 +47,7 @@ import {
   Camera,
   Battery,
   RotateCcw,
+  X,
 } from 'lucide-react';
 import { availablePurchaseMethods, eligibleChequePlans } from '@/lib/catalog/purchasing';
 import { phoneConfigurations } from '@/lib/catalog/phone-configurations';
@@ -157,9 +163,12 @@ export function ProductDetail({
         product.variants[0].id,
     ),
     [tab, setTab] = useState<string>(initialTab ?? 'specs'),
-    [gallery, setGallery] = useState({ key: '', view: 0, zoom: false });
+    [gallery, setGallery] = useState({ key: '', view: 0, zoom: false }),
+    [specQuery, setSpecQuery] = useState('');
   const {
+    cart,
     add,
+    quantity,
     wishlist,
     wishlistStatus,
     toggleWish,
@@ -171,6 +180,8 @@ export function ProductDetail({
     ready,
   } = useShop();
   const variant = product.variants.find((v) => v.id === variantId)!;
+  const cartQty = (cart ?? []).find((line) => line.variantId === variant.id)?.quantity ?? 0;
+  const lowStock = variant.stock > 0 && variant.stock <= 3 && !fixturePreview;
   const phone = phoneConfigurations(product);
   const phoneGroup = phone?.groups.find((group) => group.variants.includes(variant));
   const variantOptions = phoneGroup?.variants ?? product.variants;
@@ -314,6 +325,18 @@ export function ProductDetail({
     }
     return result;
   }, [specs, category.attributeRules, attributeLabels]);
+  const filteredSpecGroups = useMemo(() => {
+    const q = specQuery.trim().toLowerCase();
+    if (!q) return groupedSpecs;
+    return groupedSpecs
+      .map((group) => ({
+        title: group.title,
+        items: group.items.filter(([key, value]) =>
+          `${group.title} ${attributeLabels[key] ?? key} ${value}`.toLowerCase().includes(q),
+        ),
+      }))
+      .filter((group) => group.items.length > 0);
+  }, [groupedSpecs, specQuery, attributeLabels]);
   const featureOrder =
     product.category === 'phones'
       ? phoneFeatureOrder
@@ -338,16 +361,49 @@ export function ProductDetail({
       view: old.key === galleryKey ? old.view : 0,
       zoom: open,
     }));
+  const stepGallery = (delta: number) => {
+    if (images.length <= 1) return;
+    setGallery((old) => {
+      const currentView = old.key === galleryKey ? old.view : 0;
+      const nextView = (currentView + delta + images.length) % images.length;
+      return { key: galleryKey, view: nextView, zoom: old.zoom };
+    });
+  };
+  useEffect(() => {
+    if (!zoom || images.length <= 1 || typeof window === 'undefined') return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'ArrowLeft') stepGallery(fa ? 1 : -1);
+      else if (event.key === 'ArrowRight') stepGallery(fa ? -1 : 1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
   const [shareUrl, setShareUrl] = useState('');
   const shareButton = useRef<HTMLButtonElement>(null);
   const isIllustration = selectedImage.startsWith('/products/') && selectedImage.endsWith('.svg');
   const stockLabel = variant.stock
     ? fixturePreview
       ? t('موجود در پیش‌نمایش')
-      : fa
-        ? 'موجود'
-        : 'In stock'
+      : lowStock
+        ? fa
+          ? `تنها ${digits(variant.stock)} عدد در انبار باقی مانده`
+          : `Only ${variant.stock} left in stock`
+        : fa
+          ? 'موجود در انبار'
+          : 'In stock'
     : t('این تنوع ناموجود است');
+  function selectTab(next: string) {
+    setTab(next);
+    if (typeof window !== 'undefined' && window.history?.replaceState) {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('tab', next);
+        window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+      } catch {
+        // Ignore history restrictions.
+      }
+    }
+  }
   function selectVariant(id: string) {
     const url = new URL(window.location.href);
     url.searchParams.set('variant', id);
@@ -368,20 +424,22 @@ export function ProductDetail({
   return (
     <div className="container product-page">
       <div className="page-top">
-        <div className="breadcrumbs">
+        <nav className="breadcrumbs" aria-label={fa ? 'مسیر صفحه' : 'Breadcrumb'}>
           <Link href="/">{t('سایمان')}</Link>
-          <ChevronLeft />
+          <ChevronLeft aria-hidden="true" />
           <Link href={`/catalog?category=${category.key}`}>{t(category.name)}</Link>
-          <ChevronLeft />
+          <ChevronLeft aria-hidden="true" />
           <span dir="auto">{t(name)}</span>
-        </div>
+        </nav>
       </div>
       <section className="product-detail-grid">
         <div className="product-gallery">
           <div className="gallery-tools">
             <button
+              type="button"
               className={`icon-button ${wishlist.includes(product.id) ? 'is-active' : ''}`}
               aria-label={t('ذخیره در علاقه‌مندی‌ها')}
+              title={t('ذخیره در علاقه‌مندی‌ها')}
               aria-pressed={wishlist.includes(product.id)}
               disabled={wishlistStatus && (!wishlistStatus.ready || wishlistStatus.busy)}
               onClick={() => toggleWish(product.id, product)}
@@ -389,23 +447,28 @@ export function ProductDetail({
               <Heart size={20} fill={wishlist.includes(product.id) ? 'currentColor' : 'none'} />
             </button>
             <button
+              type="button"
               className={`icon-button ${compare.includes(product.id) ? 'is-active' : ''}`}
               aria-label={t('افزودن به مقایسه')}
+              title={t('افزودن به مقایسه')}
               aria-pressed={compare.includes(product.id)}
               onClick={() => toggleCompare(product.id, product, variant.id)}
             >
               <GitCompareArrows size={20} />
             </button>
             <button
+              type="button"
               className="icon-button"
               ref={shareButton}
               onClick={share}
               aria-label={fa ? 'کپی لینک این تنوع' : 'Copy variant link'}
+              title={fa ? 'کپی لینک این تنوع' : 'Copy variant link'}
             >
               <Share2 size={18} />
             </button>
           </div>
           <button
+            type="button"
             className="gallery-main"
             aria-label={t('بزرگنمایی تصویر محصول')}
             onClick={() => setZoom(true)}
@@ -442,6 +505,7 @@ export function ProductDetail({
             <div className="gallery-thumbnails">
               {images.map((photo, index) => (
                 <button
+                  type="button"
                   key={photo.url}
                   onClick={() => setGallery({ key: galleryKey, view: index, zoom: false })}
                   className={view === index ? 'active' : ''}
@@ -522,7 +586,12 @@ export function ProductDetail({
           )}
           <div className="detail-tags">
             {!example && product.badge && <span className="sample-label">{t(product.badge)}</span>}
-            <span className="detail-stock" data-in-stock={variant.stock > 0} aria-live="polite">
+            <span
+              className="detail-stock"
+              data-in-stock={variant.stock > 0}
+              data-low-stock={lowStock || undefined}
+              aria-live="polite"
+            >
               <i aria-hidden="true" />
               {stockLabel}
             </span>
@@ -625,7 +694,7 @@ export function ProductDetail({
                   );
                 })}
               </dl>
-              <a href="#product-tabs" onClick={() => setTab('specs')} className="text-link">
+              <a href="#product-tabs" onClick={() => selectTab('specs')} className="text-link">
                 {t('همهٔ مشخصات')}
                 <ArrowLeft size={14} />
               </a>
@@ -692,14 +761,47 @@ export function ProductDetail({
           </div>
           {t(
             variant.stock > 0 ? (
-              <Button
-                className="full"
-                disabled={!methods.length || cartBusy || loadError || !ready}
-                onClick={() => add(variant.id, 1, product)}
-              >
-                {t('افزودن به سبد خرید')}
-                <Plus size={18} />
-              </Button>
+              cartQty > 0 && quantity ? (
+                <div className="product-in-cart-box">
+                  <div className="product-cart-stepper" role="group" aria-label={fa ? 'تعداد در سبد خرید' : 'Quantity in cart'}>
+                    <button
+                      type="button"
+                      disabled={cartBusy || loadError || !ready}
+                      aria-label={cartQty === 1 ? (fa ? 'حذف از سبد خرید' : 'Remove from cart') : (fa ? 'کاهش تعداد' : 'Decrease quantity')}
+                      onClick={() => quantity(variant.id, cartQty - 1)}
+                    >
+                      {cartQty === 1 ? <Trash2 size={16} /> : <Minus size={16} />}
+                    </button>
+                    <span>
+                      <strong>{digits(cartQty)}</strong>{' '}
+                      <small>{fa ? 'در سبد شما' : 'in cart'}</small>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={cartBusy || loadError || !ready || cartQty >= variant.stock}
+                      aria-label={fa ? 'افزایش تعداد' : 'Increase quantity'}
+                      onClick={() => quantity(variant.id, cartQty + 1)}
+                    >
+                      <Plus size={16} />
+                    </button>
+                  </div>
+                  <Button asChild variant="outline" className="full">
+                    <Link href="/cart">
+                      <ShoppingBag size={16} aria-hidden="true" />
+                      {fa ? 'مشاهدهٔ سبد خرید' : 'View cart'}
+                    </Link>
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  className="full"
+                  disabled={!methods.length || cartBusy || loadError || !ready}
+                  onClick={() => add(variant.id, 1, product)}
+                >
+                  {t('افزودن به سبد خرید')}
+                  <Plus size={18} />
+                </Button>
+              )
             ) : (
               <>
                 <Button className="full" disabled>
@@ -830,6 +932,7 @@ export function ProductDetail({
               ...(questions ? [['questions', fa ? 'پرسش‌وپاسخ' : 'Questions & answers']] : []),
             ].map(([key, label]) => (
               <button
+                type="button"
                 key={key}
                 role="tab"
                 id={`product-tab-${key}`}
@@ -837,7 +940,7 @@ export function ProductDetail({
                 tabIndex={tab === key ? 0 : -1}
                 aria-selected={tab === key}
                 className={tab === key ? 'active' : ''}
-                onClick={() => setTab(key)}
+                onClick={() => selectTab(key)}
               >
                 {t(label)}
               </button>
@@ -853,10 +956,34 @@ export function ProductDetail({
           {t(
             tab === 'specs' ? (
               <>
-                <h2>{t('جزئیاتی برای انتخاب دقیق‌تر')}</h2>
-                {groupedSpecs.length > 0 ? (
+                <div className="product-specs-head">
+                  <h2>{t('جزئیاتی برای انتخاب دقیق‌تر')}</h2>
+                  {specs.length >= 8 && (
+                    <div className="product-spec-search">
+                      <Search size={15} aria-hidden="true" />
+                      <input
+                        type="search"
+                        value={specQuery}
+                        onChange={(event) => setSpecQuery(event.target.value)}
+                        placeholder={fa ? 'جستجو در مشخصات فنی…' : 'Search specifications…'}
+                        aria-label={fa ? 'جستجو در مشخصات فنی' : 'Search specifications'}
+                      />
+                      {specQuery && (
+                        <button
+                          type="button"
+                          className="product-spec-search-clear"
+                          aria-label={fa ? 'پاک کردن جستجو' : 'Clear search'}
+                          onClick={() => setSpecQuery('')}
+                        >
+                          <X size={14} />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+                {filteredSpecGroups.length > 0 ? (
                   <div className="spec-groups">
-                    {groupedSpecs.map((group) => (
+                    {filteredSpecGroups.map((group) => (
                       <div key={group.title} className="spec-group">
                         <h3 className="spec-group-title">
                           {fa
@@ -885,6 +1012,17 @@ export function ProductDetail({
                         </div>
                       </div>
                     ))}
+                  </div>
+                ) : specQuery.trim() ? (
+                  <div className="product-spec-empty">
+                    <p className="small-note">
+                      {fa
+                        ? 'مشخصه‌ای با این عبارت پیدا نشد.'
+                        : 'No specification matches your search.'}
+                    </p>
+                    <Button type="button" variant="outline" onClick={() => setSpecQuery('')}>
+                      {fa ? 'نمایش همهٔ مشخصات' : 'Show all specifications'}
+                    </Button>
                   </div>
                 ) : (
                   <p className="small-note">
@@ -990,27 +1128,105 @@ export function ProductDetail({
             {fixturePreview ? t('تومان \u00B7 قیمت نمونه') : locale === 'fa' ? 'تومان' : 'toman'}
           </small>
         </div>
-        <Button
-          disabled={!variant.stock || !methods.length || cartBusy || loadError || !ready}
-          onClick={() => add(variant.id, 1, product)}
-        >
-          {variant.stock === 0
-            ? stockLabel
-            : methods.length
-              ? t('افزودن به سبد')
-              : fa
-                ? 'خرید این تنوع فعال نیست'
-                : 'Purchasing is unavailable'}
-          <Plus size={17} />
-        </Button>
+        {variant.stock > 0 && cartQty > 0 && quantity ? (
+          <div className="mobile-cart-actions">
+            <div className="mobile-cart-stepper">
+              <button
+                type="button"
+                disabled={cartBusy || loadError || !ready}
+                aria-label={cartQty === 1 ? (fa ? 'حذف از سبد' : 'Remove') : (fa ? 'کاهش' : 'Decrease')}
+                onClick={() => quantity(variant.id, cartQty - 1)}
+              >
+                {cartQty === 1 ? <Trash2 size={15} /> : <Minus size={15} />}
+              </button>
+              <strong>{digits(cartQty)}</strong>
+              <button
+                type="button"
+                disabled={cartBusy || loadError || !ready || cartQty >= variant.stock}
+                aria-label={fa ? 'افزایش' : 'Increase'}
+                onClick={() => quantity(variant.id, cartQty + 1)}
+              >
+                <Plus size={15} />
+              </button>
+            </div>
+            <Button asChild>
+              <Link href="/cart">
+                <ShoppingBag size={16} aria-hidden="true" />
+                {fa ? 'سبد خرید' : 'Cart'}
+              </Link>
+            </Button>
+          </div>
+        ) : (
+          <Button
+            disabled={!variant.stock || !methods.length || cartBusy || loadError || !ready}
+            onClick={() => add(variant.id, 1, product)}
+          >
+            {variant.stock === 0
+              ? stockLabel
+              : methods.length
+                ? t('افزودن به سبد')
+                : fa
+                  ? 'خرید این تنوع فعال نیست'
+                  : 'Purchasing is unavailable'}
+            <Plus size={17} />
+          </Button>
+        )}
       </div>
       <Modal open={zoom} onOpenChange={setZoom} title={name}>
-        <Image
-          src={publicImageVariant(selectedImage, 'zoom')}
-          alt={selectedPhoto.alt}
-          width={700}
-          height={560}
-        />
+        <div className="product-zoom-stage">
+          {images.length > 1 && (
+            <button
+              type="button"
+              className="product-zoom-nav product-zoom-prev"
+              aria-label={fa ? 'تصویر قبلی' : 'Previous photo'}
+              onClick={() => stepGallery(-1)}
+            >
+              {fa ? <ChevronRight size={20} /> : <ChevronLeft size={20} />}
+            </button>
+          )}
+          <Image
+            src={publicImageVariant(selectedImage, 'zoom')}
+            alt={selectedPhoto.alt}
+            width={700}
+            height={560}
+          />
+          {images.length > 1 && (
+            <button
+              type="button"
+              className="product-zoom-nav product-zoom-next"
+              aria-label={fa ? 'تصویر بعدی' : 'Next photo'}
+              onClick={() => stepGallery(1)}
+            >
+              {fa ? <ChevronLeft size={20} /> : <ChevronRight size={20} />}
+            </button>
+          )}
+        </div>
+        {images.length > 1 && (
+          <div className="product-zoom-footer">
+            <span>
+              {digits(view + 1)} / {digits(images.length)}
+            </span>
+            <div className="product-zoom-thumbs">
+              {images.map((photo, index) => (
+                <button
+                  type="button"
+                  key={photo.url}
+                  className={view === index ? 'active' : ''}
+                  aria-label={t('تصویر {0} از {1}', [digits(index + 1), digits(images.length)])}
+                  aria-pressed={view === index}
+                  onClick={() => setGallery({ key: galleryKey, view: index, zoom: true })}
+                >
+                  <Image
+                    src={publicImageVariant(photo.url, 'thumb')}
+                    alt=""
+                    width={52}
+                    height={42}
+                  />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {isIllustration && (
           <p className="small-note">{fa ? 'تصویر شماتیک مدل' : 'Model illustration'}</p>
         )}
