@@ -7537,3 +7537,155 @@ body {
   background: var(--surface);
   color: var(--foreground);
 }
+
+/* Credit hub & cheque history polish */
+.credit-hub-page {
+  padding-block: 24px 64px;
+  display: grid;
+  gap: 1.15rem;
+}
+.credit-hub-header {
+  display: grid;
+  gap: 0.65rem;
+}
+.credit-hub-header-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.9rem;
+  padding: clamp(0.95rem, 2.2vw, 1.4rem);
+  border: 1px solid var(--border);
+  border-radius: var(--sf-radius, 22px);
+  background: color-mix(in oklch, var(--surface) 88%, var(--primary));
+}
+.credit-hub-header-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--primary);
+}
+.credit-hub-header-card h1 {
+  margin: 0;
+  font-size: clamp(1.15rem, 2.5vw, 1.65rem);
+  line-height: 1.5;
+}
+.credit-hub-header-card p {
+  margin: 0.2rem 0 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.credit-hub-guest {
+  padding: 1.5rem;
+  display: grid;
+  justify-items: start;
+  gap: 0.85rem;
+}
+.credit-hub-guest p {
+  margin: 0;
+  color: var(--muted);
+}
+.credit-hub-guest-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+.credit-history-panel,
+.credit-history-detail {
+  padding: clamp(1rem, 2vw, 1.4rem);
+  display: grid;
+  align-content: start;
+  gap: 0.9rem;
+}
+.credit-history-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 36px;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.credit-history-btn:hover:not(:disabled) {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.credit-history-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.credit-history-chip {
+  min-height: 34px;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.credit-history-chip[aria-pressed='true'] {
+  border-color: var(--primary);
+  background: var(--sf-tint-strong, var(--sf-tint));
+  color: var(--primary);
+  font-weight: 700;
+}
+.credit-quote-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.credit-quote-status-pill {
+  padding: 0.14rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--sf-tint);
+  color: var(--muted);
+}
+.credit-quote-status-pill[data-linked='true'] {
+  background: color-mix(in oklch, #15803d 14%, var(--surface));
+  color: #15803d;
+}
+.credit-quote-order-link {
+  display: inline-flex;
+  margin-block-start: 0.35rem;
+  font-size: 0.8rem;
+}
+.credit-history-empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 0.5rem;
+  padding: 1.5rem 1rem;
+  border: 1px dashed var(--border);
+  border-radius: 14px;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+.credit-history-empty svg {
+  color: var(--primary);
+  opacity: 0.75;
+}
+.credit-history-empty p {
+  margin: 0;
+}
+@media (max-width: 720px) {
+  .credit-hub-header-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .credit-hub-header-card > .button {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}

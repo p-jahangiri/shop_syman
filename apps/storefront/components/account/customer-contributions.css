@@ -1,11 +1,51 @@
 .contribution-page {
   padding-block: clamp(1rem, 3vw, 2rem) 3rem;
+  display: grid;
+  gap: 1rem;
 }
 .contribution-heading {
-  margin-block-end: 0.9rem;
+  display: grid;
+  gap: 0.65rem;
 }
-.contribution-heading h1 {
-  margin-block: 0.25rem 0;
+.contribution-header-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.9rem;
+  padding: clamp(0.95rem, 2.2vw, 1.4rem);
+  border: 1px solid var(--border);
+  border-radius: var(--sf-radius, 22px);
+  background: color-mix(in oklch, var(--surface) 88%, var(--primary));
+}
+.contribution-header-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--primary);
+}
+.contribution-header-card h1 {
+  margin: 0;
+  font-size: clamp(1.15rem, 2.5vw, 1.65rem);
+  line-height: 1.5;
+}
+.contribution-header-card p {
+  margin: 0.2rem 0 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.contribution-guest {
+  padding: 1.5rem;
+  display: grid;
+  justify-items: start;
+  gap: 0.85rem;
+}
+.contribution-guest p {
+  margin: 0;
+  color: var(--muted);
 }
 .contribution-workspace {
   border: 1px solid var(--border);
@@ -102,6 +142,80 @@
 .contribution-status[data-state='Pending'] {
   background: color-mix(in oklch, var(--surface) 88%, #bd8938);
 }
+.contribution-status[data-state='Rejected'] {
+  background: color-mix(in oklch, #dc2626 12%, var(--surface));
+  color: #dc2626;
+  border-color: color-mix(in oklch, #dc2626 30%, var(--border));
+}
+.contribution-status[data-state='Hidden'] {
+  color: var(--muted);
+}
+.contribution-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-block-end: 0.75rem;
+}
+.contribution-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.contribution-chip,
+.contribution-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 34px;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.contribution-chip[aria-pressed='true'] {
+  border-color: var(--primary);
+  background: var(--sf-tint-strong, var(--sf-tint));
+  color: var(--primary);
+  font-weight: 700;
+}
+.contribution-refresh-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.contribution-empty,
+.contribution-error {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 0.5rem;
+  padding: 1.6rem 1rem;
+  border: 1px dashed var(--border);
+  border-radius: 14px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.contribution-empty svg {
+  color: var(--primary);
+  opacity: 0.75;
+}
+.contribution-empty p,
+.contribution-error p {
+  margin: 0;
+}
+.contribution-skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 0.65rem;
+}
+.contribution-skeleton-grid .skeleton-card {
+  min-height: 150px;
+  border-radius: 0.75rem;
+}
 .contribution-card time {
   color: var(--muted);
   font-size: 0.75rem;
@@ -185,6 +299,15 @@
 }
 .contribution-panel > nav {
   margin-block-start: 0.55rem;
+}
+@media (max-width: 680px) {
+  .contribution-header-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .contribution-header-card > .button {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
 }
 @media (max-width: 600px) {
   .contribution-tabs {

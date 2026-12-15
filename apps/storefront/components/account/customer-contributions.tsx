@@ -1,7 +1,14 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { MessageSquareText, Package, PencilLine, Trash2 } from 'lucide-react';
+import {
+  ChevronLeft,
+  MessageSquareText,
+  Package,
+  PencilLine,
+  RefreshCw,
+  Trash2,
+} from 'lucide-react';
 import { useCustomerSession } from '../auth/auth-provider';
 import { useI18n } from '../navigation/locale-provider';
 import Link from '../navigation/localized-link';
@@ -59,22 +66,44 @@ export function CustomerContributions() {
   return (
     <section className="container contribution-page">
       <header className="contribution-heading">
-        <div>
-          <Link className="text-link" href="/account">
-            {fa ? 'حساب من' : 'My account'}
+        <nav className="breadcrumbs" aria-label={fa ? 'مسیر صفحه' : 'Breadcrumb'}>
+          <Link href="/account">{fa ? 'حساب کاربری' : 'My account'}</Link>
+          <ChevronLeft size={14} aria-hidden="true" />
+          <span>{fa ? 'دیدگاه‌ها و پرسش‌های من' : 'My reviews and questions'}</span>
+        </nav>
+        <div className="contribution-header-card">
+          <span className="contribution-header-icon" aria-hidden="true">
+            <MessageSquareText size={23} />
+          </span>
+          <div>
+            <h1>{fa ? 'دیدگاه‌ها و پرسش‌های من' : 'My reviews and questions'}</h1>
+            <p>
+              {fa
+                ? 'کالاهای در انتظار دیدگاه، نقدهای ثبت‌شده و پرسش‌های شما دربارهٔ محصولات.'
+                : 'Delivered products awaiting your review, your submitted reviews and product questions.'}
+            </p>
+          </div>
+          <Link href="/orders" className="button button-outline">
+            <Package size={16} aria-hidden="true" />
+            {fa ? 'سفارش‌های من' : 'My orders'}
           </Link>
-          <h1>{fa ? 'دیدگاه‌ها و پرسش‌های من' : 'My reviews and questions'}</h1>
         </div>
-        <MessageSquareText size={30} aria-hidden="true" />
       </header>
       {auth.status === 'member' && auth.session ? (
         <Workspace key={auth.session.user.id + ':' + locale} />
       ) : auth.status === 'restoring' ? (
         <p role="status">{fa ? 'در حال بررسی حساب…' : 'Checking your account…'}</p>
       ) : (
-        <Link className="button button-primary" href="/account?returnTo=%2Faccount%2Fcontributions">
-          {fa ? 'ورود به حساب' : 'Sign in'}
-        </Link>
+        <div className="card-panel contribution-guest">
+          <p>
+            {fa
+              ? 'برای مدیریت دیدگاه‌ها و پرسش‌هایتان وارد حساب کاربری شوید.'
+              : 'Sign in to manage your reviews and product questions.'}
+          </p>
+          <Link className="button button-primary" href="/account?returnTo=%2Faccount%2Fcontributions">
+            {fa ? 'ورود به حساب' : 'Sign in'}
+          </Link>
+        </div>
       )}
     </section>
   );
@@ -82,8 +111,30 @@ export function CustomerContributions() {
 
 function Workspace() {
   const { locale } = useI18n();
-  const [tab, setTab] = useState<ContributionSection>('pending');
+  const [tab, setTab] = useState<ContributionSection>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const param = new URLSearchParams(window.location.search).get('tab');
+        if (param === 'pending' || param === 'reviews' || param === 'questions') return param;
+      } catch {
+        // Ignore invalid query strings.
+      }
+    }
+    return 'pending';
+  });
   const id = useId();
+  const selectTab = (next: ContributionSection) => {
+    setTab(next);
+    if (typeof window !== 'undefined' && window.history?.replaceState) {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('tab', next);
+        window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+      } catch {
+        // Ignore history restrictions.
+      }
+    }
+  };
   return (
     <div className="contribution-workspace">
       <div
@@ -103,7 +154,7 @@ function Workspace() {
             aria-selected={key === tab}
             className={key === tab ? 'active' : ''}
             tabIndex={key === tab ? 0 : -1}
-            onClick={() => setTab(key)}
+            onClick={() => selectTab(key)}
           >
             {locale === 'fa' ? fa : en}
           </button>
@@ -181,11 +232,19 @@ function PageState({
 }) {
   const { locale } = useI18n();
   return busy ? (
-    <p role="status">{locale === 'fa' ? 'در حال دریافت…' : 'Loading…'}</p>
+    <div
+      className="contribution-skeleton-grid"
+      role="status"
+      aria-label={locale === 'fa' ? 'در حال دریافت…' : 'Loading…'}
+    >
+      <div className="skeleton skeleton-card" />
+      <div className="skeleton skeleton-card" />
+    </div>
   ) : error ? (
-    <div role="alert">
+    <div role="alert" className="contribution-error">
       <p>{locale === 'fa' ? 'اطلاعات دریافت نشد.' : 'Could not load this section.'}</p>
       <Button variant="outline" onClick={refresh}>
+        <RefreshCw size={15} aria-hidden="true" />
         {locale === 'fa' ? 'تلاش دوباره' : 'Try again'}
       </Button>
     </div>
@@ -250,7 +309,13 @@ function PendingContributions() {
           : 'Recently delivered items you haven’t reviewed yet.'}
       </p>
       {!page.result?.items.length && (
-        <p>{fa ? 'فعلاً کالایی در انتظار دیدگاه نیست.' : 'No items to review yet.'}</p>
+        <div className="contribution-empty">
+          <Package size={30} aria-hidden="true" />
+          <p>{fa ? 'فعلاً کالایی در انتظار دیدگاه نیست.' : 'No items to review yet.'}</p>
+          <Link href="/catalog" className="text-link">
+            {fa ? 'مشاهدهٔ محصولات فروشگاه' : 'Browse store products'}
+          </Link>
+        </div>
       )}
       <div className="contribution-pending-grid">
         {page.result?.items.map((product) => (
@@ -330,14 +395,62 @@ function ReviewContributions() {
   const { locale } = useI18n();
   const fa = locale === 'fa';
   const [removed, setRemoved] = useState<string[]>([]);
+  const [stateFilter, setStateFilter] = useState<'all' | 'Approved' | 'Pending' | 'Rejected'>('all');
   if (page.busy || page.error) return <PageState {...page} />;
-  const items =
+  const allItems =
     page.result?.items.filter((item) => !removed.includes(item.review.content.revisionId)) ?? [];
+  const items =
+    stateFilter === 'all'
+      ? allItems
+      : allItems.filter((item) => item.review.state === stateFilter);
   const next = page.result?.nextCursor;
   return (
     <>
       {removed.length > 0 && <p role="status">{fa ? 'دیدگاه حذف شد.' : 'Review removed.'}</p>}
-      {!items.length && <p>{fa ? 'در این صفحه دیدگاهی ندارید.' : 'No reviews on this page.'}</p>}
+      {allItems.length > 0 && (
+        <div className="contribution-filter-bar">
+          <div className="contribution-filter-chips" role="group" aria-label={fa ? 'فیلتر وضعیت دیدگاه‌ها' : 'Filter reviews'}>
+            {(
+              [
+                ['all', fa ? 'همه' : 'All'],
+                ['Approved', fa ? 'منتشرشده' : 'Published'],
+                ['Pending', fa ? 'در انتظار بررسی' : 'Pending'],
+                ['Rejected', fa ? 'ردشده' : 'Rejected'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                className="contribution-chip"
+                aria-pressed={stateFilter === key}
+                onClick={() => setStateFilter(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <button type="button" className="contribution-refresh-btn" onClick={page.refresh}>
+            <RefreshCw size={14} aria-hidden="true" />
+            {fa ? 'تازه‌سازی' : 'Refresh'}
+          </button>
+        </div>
+      )}
+      {!allItems.length ? (
+        <div className="contribution-empty">
+          <MessageSquareText size={30} aria-hidden="true" />
+          <p>{fa ? 'هنوز دیدگاهی ثبت نکرده‌اید.' : 'You have not posted any reviews yet.'}</p>
+          <Link href="/catalog" className="text-link">
+            {fa ? 'مشاهدهٔ محصولات' : 'Browse products'}
+          </Link>
+        </div>
+      ) : !items.length ? (
+        <div className="contribution-empty">
+          <p>{fa ? 'دیدگاهی با این وضعیت در این صفحه نیست.' : 'No reviews match this filter.'}</p>
+          <button type="button" className="text-link" onClick={() => setStateFilter('all')}>
+            {fa ? 'نمایش همه' : 'Show all'}
+          </button>
+        </div>
+      ) : null}
       <div className="contribution-list">
         {items.map(({ review, likes, dislikes, product }) => (
           <article className="contribution-card" key={review.id}>
@@ -490,17 +603,62 @@ function QuestionContributions() {
   const page = useContributionPage('questions');
   const { locale, digits } = useI18n();
   const fa = locale === 'fa';
+  const [statusFilter, setStatusFilter] = useState<'all' | 'published' | 'pending'>('all');
   if (page.busy || page.error) return <PageState {...page} />;
+  const allItems = page.result?.items ?? [];
+  const items = allItems.filter((item) =>
+    statusFilter === 'all' ? true : statusFilter === 'published' ? item.published : !item.published,
+  );
   const next = page.result?.nextCursor;
   return (
     <>
-      {!page.result?.items.length && (
-        <p>
-          {fa ? 'در این صفحه پرسشی دربارهٔ کالا ندارید.' : 'No product questions on this page.'}
-        </p>
+      {allItems.length > 0 && (
+        <div className="contribution-filter-bar">
+          <div className="contribution-filter-chips" role="group" aria-label={fa ? 'فیلتر پرسش‌ها' : 'Filter questions'}>
+            {(
+              [
+                ['all', fa ? 'همه' : 'All'],
+                ['published', fa ? 'منتشرشده' : 'Published'],
+                ['pending', fa ? 'در حال بررسی' : 'Pending'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                className="contribution-chip"
+                aria-pressed={statusFilter === key}
+                onClick={() => setStatusFilter(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <button type="button" className="contribution-refresh-btn" onClick={page.refresh}>
+            <RefreshCw size={14} aria-hidden="true" />
+            {fa ? 'تازه‌سازی' : 'Refresh'}
+          </button>
+        </div>
       )}
+      {!allItems.length ? (
+        <div className="contribution-empty">
+          <MessageSquareText size={30} aria-hidden="true" />
+          <p>
+            {fa ? 'در این صفحه پرسشی دربارهٔ کالا ندارید.' : 'No product questions on this page.'}
+          </p>
+          <Link href="/catalog" className="text-link">
+            {fa ? 'مشاهدهٔ محصولات' : 'Browse products'}
+          </Link>
+        </div>
+      ) : !items.length ? (
+        <div className="contribution-empty">
+          <p>{fa ? 'پرسشی با این وضعیت در این صفحه نیست.' : 'No questions match this filter.'}</p>
+          <button type="button" className="text-link" onClick={() => setStatusFilter('all')}>
+            {fa ? 'نمایش همه' : 'Show all'}
+          </button>
+        </div>
+      ) : null}
       <div className="contribution-list">
-        {page.result?.items.map((item) => (
+        {items.map((item) => (
           <article className="contribution-card" key={item.id}>
             <header className="contribution-card-header">
               <ProductHeader

@@ -179,3 +179,210 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* My Devices page polish */
+.devices-page {
+  display: grid;
+  gap: 1.15rem;
+}
+.devices-header {
+  display: grid;
+  gap: 0.65rem;
+}
+.devices-header-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.9rem;
+  padding: clamp(0.95rem, 2.2vw, 1.4rem);
+  border: 1px solid var(--border);
+  border-radius: var(--sf-radius, 22px);
+  background: color-mix(in oklch, var(--surface) 88%, var(--primary));
+}
+.devices-header-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--primary);
+}
+.devices-header-card h1 {
+  margin: 0;
+  font-size: clamp(1.15rem, 2.5vw, 1.65rem);
+  line-height: 1.5;
+}
+.devices-header-card p {
+  margin: 0.2rem 0 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.devices-guest-card,
+.devices-error-card {
+  padding: 1.4rem;
+  display: grid;
+  justify-items: start;
+  gap: 0.8rem;
+}
+.devices-guest-card p,
+.devices-error-card p {
+  margin: 0;
+  color: var(--muted);
+}
+.devices-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.devices-count-pill {
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.devices-search {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding-inline: 0.75rem;
+  min-height: 40px;
+  flex: 1 1 220px;
+  max-width: 340px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--muted);
+}
+.devices-search:focus-within {
+  border-color: var(--primary);
+}
+.devices-search input {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  width: 100%;
+  min-width: 0;
+  font-size: 0.84rem;
+  color: var(--foreground);
+}
+.devices-search input:focus {
+  outline: none;
+}
+.devices-search-clear {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: var(--muted);
+}
+.device-card {
+  padding: 1.25rem;
+  display: grid;
+  gap: 0.85rem;
+}
+.device-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+.device-card-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: var(--sf-tint);
+  color: var(--primary);
+  flex-shrink: 0;
+}
+.device-card-title {
+  min-width: 0;
+}
+.device-card-title h3 {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 800;
+}
+.device-card-variant {
+  margin: 0.2rem 0 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.device-card-meta {
+  display: grid;
+  gap: 0.45rem;
+  padding-block-start: 0.75rem;
+  border-block-start: 1px dashed var(--border);
+  font-size: 0.8rem;
+}
+.device-warranty-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--foreground);
+}
+.device-warranty-pill svg {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+.device-order-meta {
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+.device-card-actions {
+  margin: 0;
+}
+.device-card-actions .button {
+  min-height: 38px;
+  font-size: 0.8rem;
+}
+.devices-empty {
+  padding: 2rem 1.25rem;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 0.65rem;
+}
+.devices-empty > svg {
+  color: var(--primary);
+  opacity: 0.8;
+}
+.devices-empty h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.devices-empty p {
+  margin: 0;
+  color: var(--muted);
+  max-width: 44ch;
+  font-size: 0.85rem;
+}
+.device-skeleton {
+  min-height: 190px;
+  border-radius: 20px;
+}
+.devices-load-more {
+  display: flex;
+  justify-content: center;
+}
+@media (max-width: 680px) {
+  .devices-header-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .devices-header-card > .button {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .devices-search {
+    max-width: none;
+    flex-basis: 100%;
+  }
+}

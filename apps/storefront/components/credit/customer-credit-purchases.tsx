@@ -1,9 +1,11 @@
 'use client';
 import { advanceRequestGeneration } from '@sayman/web-shared/lib/data/request-generation.ts';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { ChevronLeft, CreditCard, FileText, History, RefreshCw } from 'lucide-react';
 import { useCustomerSession } from '../auth/auth-provider';
 import { useI18n, useStorefront } from '../navigation/locale-provider';
 import Link from '../navigation/localized-link';
+import { Button } from '../shared/ui';
 import {
   creditQuoteHistorySchema,
   type CreditQuoteHistory,
@@ -23,40 +25,62 @@ export function CustomerCreditPurchases() {
     { dataSource } = useStorefront(),
     text = (fa: string, en: string) => (locale === 'fa' ? fa : en);
   return (
-    <div className="container support-tickets-page">
-      <p>
-        <Link href="/account">{text('حساب کاربری', 'My account')}</Link> ·{' '}
-        <Link href="/credit">{text('پرونده‌های خرید چکی', 'Cheque applications')}</Link>
-      </p>
-      <h1>{text('محاسبات و سفارش‌های چکی من', 'My cheque calculations and orders')}</h1>
-      <p>
-        {text(
-          'محاسبات ثبت‌شده از حساب شما خوانده می‌شوند. تاریخچه، موجودی یا اعتبارِ قابل استفادهٔ فعلی را تضمین نمی‌کند؛ شرایط سفارش دوباره بررسی می‌شوند.',
-          'Recorded calculations are loaded from your account. History does not guarantee current stock or an unused scope; order conditions are checked again.',
-        )}
-      </p>
+    <div className="container support-tickets-page credit-hub-page">
+      <header className="credit-hub-header">
+        <nav className="breadcrumbs" aria-label={text('مسیر صفحه', 'Breadcrumb')}>
+          <Link href="/account">{text('حساب کاربری', 'My account')}</Link>
+          <ChevronLeft size={14} aria-hidden="true" />
+          <Link href="/credit">{text('پرونده‌های خرید چکی', 'Cheque applications')}</Link>
+          <ChevronLeft size={14} aria-hidden="true" />
+          <span>{text('محاسبات و سفارش‌های چکی', 'Calculations & orders')}</span>
+        </nav>
+        <div className="credit-hub-header-card">
+          <span className="credit-hub-header-icon" aria-hidden="true">
+            <History size={23} />
+          </span>
+          <div>
+            <h1>{text('محاسبات و سفارش‌های چکی من', 'My cheque calculations and orders')}</h1>
+            <p>
+              {text(
+                'محاسبات ثبت‌شده از حساب شما خوانده می‌شوند. شرایط موجودی و اعتبار هنگام ثبت سفارش دوباره بررسی می‌شود.',
+                'Recorded calculations are loaded from your account. Stock and eligibility are re-checked when placing an order.',
+              )}
+            </p>
+          </div>
+          <Link href="/credit" className="button button-outline">
+            <CreditCard size={16} aria-hidden="true" />
+            {text('پرونده‌های خرید چکی', 'Cheque applications')}
+          </Link>
+        </div>
+      </header>
       {dataSource !== 'api' ? (
-        <p>
-          {text(
-            'تاریخچهٔ خصوصی در پیش‌نمایش در دسترس نیست.',
-            'Private history is unavailable in preview.',
-          )}
-        </p>
+        <div className="card-panel credit-hub-guest">
+          <p>
+            {text(
+              'تاریخچهٔ خصوصی در پیش‌نمایش در دسترس نیست.',
+              'Private history is unavailable in preview.',
+            )}
+          </p>
+        </div>
       ) : auth.status === 'member' && auth.session ? (
         <CreditPurchaseHistory key={auth.session.user.id} owner={auth.session.user.id} />
       ) : auth.status === 'restoring' ? (
         <p role="status">{text('در حال بررسی حساب…', 'Checking your account…')}</p>
       ) : (
-        <section className="card-panel">
+        <section className="card-panel credit-hub-guest">
           <p>
             {text('برای مشاهدهٔ تاریخچهٔ خصوصی وارد شوید.', 'Sign in to view private history.')}
           </p>
-          <Link href="/account?returnTo=/credit/purchases">{text('ورود به حساب', 'Sign in')}</Link>
-          {auth.status === 'unavailable' && (
-            <button onClick={() => void auth.store.restore()}>
-              {text('بررسی دوبارهٔ حساب', 'Recheck account')}
-            </button>
-          )}
+          <div className="credit-hub-guest-actions">
+            {auth.status === 'unavailable' && (
+              <Button type="button" variant="outline" onClick={() => void auth.store.restore()}>
+                {text('بررسی دوبارهٔ حساب', 'Recheck account')}
+              </Button>
+            )}
+            <Button asChild>
+              <Link href="/account?returnTo=/credit/purchases">{text('ورود به حساب', 'Sign in')}</Link>
+            </Button>
+          </div>
         </section>
       )}
     </div>
@@ -82,7 +106,8 @@ function CreditPurchaseHistory({ owner }: { owner: string }) {
     [quoteBusy, setQuoteBusy] = useState(false),
     [quoteFailed, setQuoteFailed] = useState(false),
     [refresh, setRefresh] = useState(0),
-    [now, setNow] = useState(0);
+    [now, setNow] = useState(0),
+    [filter, setFilter] = useState<'all' | 'ordered' | 'historical'>('all');
   const generation = useRef(0),
     detailGeneration = useRef(0),
     abort = useRef<AbortController | null>(null);
@@ -195,6 +220,9 @@ function CreditPurchaseHistory({ owner }: { owner: string }) {
   const methodEnabled = purchaseMethods.some(
     (method) => method.kind === 'cheque' && method.id === methodId && method.enabled,
   );
+  const visibleItems = (page?.items ?? []).filter((item) =>
+    filter === 'all' ? true : filter === 'ordered' ? Boolean(item.orderId) : !item.orderId,
+  );
   return (
     <>
       {entry && recovery.current && (
@@ -203,16 +231,43 @@ function CreditPurchaseHistory({ owner }: { owner: string }) {
         </section>
       )}
       <div className="credit-quote-history-grid">
-        <section className="card-panel">
+        <section className="card-panel credit-history-panel">
           <div className="credit-quote-actions">
             <h2>{text('تاریخچهٔ محاسبات', 'Calculation history')}</h2>
-            <button disabled={busy || unresolved} onClick={() => setRefresh((n) => n + 1)}>
-              {text('دریافت تاریخچهٔ تازه', 'Refresh history')}
+            <button
+              type="button"
+              className="credit-history-btn"
+              disabled={busy || unresolved}
+              onClick={() => setRefresh((n) => n + 1)}
+            >
+              <RefreshCw size={14} aria-hidden="true" />
+              {text('تازه‌سازی', 'Refresh')}
             </button>
           </div>
+          {page && page.items.length > 0 && (
+            <div className="credit-history-filters" role="group" aria-label={text('فیلتر تاریخچه', 'Filter history')}>
+              {(
+                [
+                  ['all', text('همه', 'All')],
+                  ['ordered', text('متصل به سفارش', 'Linked to order')],
+                  ['historical', text('محاسبات تاریخی', 'Historical')],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className="credit-history-chip"
+                  aria-pressed={filter === key}
+                  onClick={() => setFilter(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           {busy && !page && <p role="status">{text('در حال دریافت…', 'Loading…')}</p>}
           {failed && (
-            <p role="alert">
+            <p role="alert" className="field-error">
               {text(
                 'تاریخچه خوانده نشد؛ دوباره دریافت کنید.',
                 'History could not be loaded. Refresh and retry.',
@@ -220,38 +275,49 @@ function CreditPurchaseHistory({ owner }: { owner: string }) {
             </p>
           )}
           {page?.items.length === 0 && (
-            <p>
-              {text('محاسبهٔ چکی ثبت‌شده‌ای ندارید.', 'You have no recorded cheque calculations.')}
+            <div className="credit-history-empty">
+              <FileText size={28} aria-hidden="true" />
+              <p>
+                {text('محاسبهٔ چکی ثبت‌شده‌ای ندارید.', 'You have no recorded cheque calculations.')}
+              </p>
+              <Link href="/credit" className="text-link">
+                {text('مشاهدهٔ پرونده‌های خرید چکی', 'View cheque applications')}
+              </Link>
+            </div>
+          )}
+          {page && page.items.length > 0 && visibleItems.length === 0 && (
+            <p className="small-note">
+              {text('موردی با این فیلتر پیدا نشد.', 'No calculations match this filter.')}
             </p>
           )}
           <ul className="credit-quote-history-list">
-            {page?.items.map((item) => (
+            {visibleItems.map((item) => (
               <li key={item.id}>
                 <button
+                  type="button"
                   disabled={unresolved}
                   aria-current={selected?.id === item.id ? 'page' : undefined}
                   onClick={() => setSelected({ ...item })}
                 >
-                  <strong lang={item.locale} dir={item.locale === 'fa' ? 'rtl' : 'ltr'}>
-                    {item.planName}
-                  </strong>
+                  <div className="credit-quote-item-head">
+                    <strong lang={item.locale} dir={item.locale === 'fa' ? 'rtl' : 'ltr'}>
+                      {item.planName}
+                    </strong>
+                    <span className="credit-quote-status-pill" data-linked={Boolean(item.orderId) || undefined}>
+                      {item.orderId
+                        ? text('متصل به سفارش', 'Ordered')
+                        : text('محاسبهٔ تاریخی', 'Historical')}
+                    </span>
+                  </div>
                   <span>
                     {date(item.createdAt)} ·{' '}
                     {item.payableTotalRial === null
                       ? text('مبلغ نهایی تعیین نشده', 'Final total unavailable')
                       : formatToman(item.payableTotalRial, locale) + ' ' + text('تومان', 'toman')}
                   </span>
-                  <small>
-                    {item.orderId
-                      ? text('به سفارش متصل شده', 'Linked to an order')
-                      : text(
-                          'محاسبهٔ تاریخی؛ وضعیت جاری جدا بررسی می‌شود',
-                          'Historical calculation; current eligibility is checked separately',
-                        )}
-                  </small>
                 </button>
                 {item.orderId && (
-                  <Link href={'/orders/' + item.orderId}>
+                  <Link href={'/orders/' + item.orderId} className="text-link credit-quote-order-link">
                     {text('مشاهدهٔ سفارش مربوط', 'Open related order')}
                   </Link>
                 )}
@@ -260,6 +326,8 @@ function CreditPurchaseHistory({ owner }: { owner: string }) {
           </ul>
           {page?.nextCursor && (
             <button
+              type="button"
+              className="credit-history-btn"
               disabled={busy || unresolved}
               onClick={() => void load(page.nextCursor, false, generation.current, page.items)}
             >
@@ -267,13 +335,13 @@ function CreditPurchaseHistory({ owner }: { owner: string }) {
             </button>
           )}
         </section>
-        <section className="card-panel">
+        <section className="card-panel credit-history-detail">
           {quoteBusy ? (
             <p role="status">
               {text('در حال دریافت نسخهٔ ثبت‌شده…', 'Loading retained calculation…')}
             </p>
           ) : quoteFailed ? (
-            <p role="alert">
+            <p role="alert" className="field-error">
               {text(
                 'نسخه خوانده نشد؛ دوباره از فهرست انتخاب کنید.',
                 'Calculation unavailable. Select it again.',
@@ -283,7 +351,7 @@ function CreditPurchaseHistory({ owner }: { owner: string }) {
             <>
               <CreditCheckoutQuoteSnapshot quote={quote} now={now || Date.now()} />
               {selected?.orderId ? (
-                <Link href={'/orders/' + selected.orderId}>
+                <Link href={'/orders/' + selected.orderId} className="button button-outline">
                   {text('مشاهدهٔ وضعیت سفارش مرتبط', 'View the related order status')}
                 </Link>
               ) : (
@@ -294,12 +362,15 @@ function CreditPurchaseHistory({ owner }: { owner: string }) {
               )}
             </>
           ) : (
-            <p>
-              {text(
-                'یک محاسبه را برای مشاهدهٔ نسخهٔ دقیق آن انتخاب کنید.',
-                'Choose a calculation to view its exact retained version.',
-              )}
-            </p>
+            <div className="credit-history-empty">
+              <History size={28} aria-hidden="true" />
+              <p>
+                {text(
+                  'یک محاسبه را از فهرست انتخاب کنید تا جزئیات کامل آن نمایش داده شود.',
+                  'Choose a calculation from the list to view its retained details.',
+                )}
+              </p>
+            </div>
           )}
         </section>
       </div>
