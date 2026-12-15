@@ -251,9 +251,16 @@
 }
 
 .cart-workspace-summary {
+  position: sticky;
+  top: var(--cart-summary-top, 148px);
+  align-self: start;
   background: color-mix(in srgb, var(--sf-panel) 78%, var(--sf-tint));
   border-block-start: 3px solid var(--primary);
   box-shadow: var(--sf-shadow);
+}
+
+:root[data-shop-sticky='false'] .cart-workspace-summary {
+  --cart-summary-top: 20px;
 }
 
 .cart-workspace-summary h2,
@@ -319,6 +326,9 @@
 @media (max-width: 900px) {
   .cart-workspace-layout {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .cart-workspace-summary {
+    position: static;
   }
 }
 

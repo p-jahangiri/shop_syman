@@ -1,6 +1,7 @@
 'use client';
 import { advanceRequestGeneration } from '@sayman/web-shared/lib/data/request-generation.ts';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { CheckCheck, RefreshCw, Smartphone } from 'lucide-react';
 import Link from '../navigation/localized-link';
 import { useRealtimeRefresh } from '@sayman/web-shared/components/notifications/private-realtime';
 import type { PrivateRealtimeClient } from '@sayman/web-shared/lib/notifications/private-realtime-client.ts';
@@ -99,83 +100,175 @@ export function CustomerPhoneInbox({
       if (ticket === generation.current) setReading(false);
     }
   }
+  const unreadVisible = useMemo(
+    () => (page?.items ?? []).filter((item) => !item.readAt),
+    [page],
+  );
+  async function markAllVisible() {
+    if (busy || reading || unreadVisible.length === 0) return;
+    const ticket = generation.current;
+    setReading(true);
+    try {
+      for (const item of unreadVisible) {
+        if (ticket !== generation.current) return;
+        readPhoneInboxAcknowledgement(
+          await transport('/api/notifications/phones/' + item.id + '/read', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}',
+            signal: controller.current?.signal,
+          }),
+          item.id,
+        );
+      }
+      if (ticket === generation.current) setRefresh((n) => n + 1);
+    } catch {
+      if (ticket === generation.current) setFailed(true);
+    } finally {
+      if (ticket === generation.current) setReading(false);
+    }
+  }
   return (
-    <section className="ticket-panel">
-      <div className="ticket-heading">
-        <h2>{text('موجودی گوشی و پیشنهادهای تأمین', 'Phone availability and sourcing quotes')}</h2>
-        <button disabled={busy || reading} onClick={() => setRefresh((n) => n + 1)}>
-          {text('تازه‌سازی', 'Refresh')}
-        </button>
+    <section className="notif-panel">
+      <div className="notif-panel-head">
+        <div className="notif-panel-title">
+          <span className="notif-panel-icon" aria-hidden="true">
+            <Smartphone size={19} />
+          </span>
+          <div>
+            <h2>{text('موجودی گوشی و پیشنهادهای تأمین', 'Phone availability & sourcing quotes')}</h2>
+            <p className="notif-panel-sub">
+              {text(
+                'قیمت نهایی و شرایط هر پیشنهاد را در صفحهٔ درخواست بررسی و تأیید کنید.',
+                'Review and accept the final price and terms on your request page.',
+              )}
+            </p>
+          </div>
+        </div>
+        <div className="notif-panel-actions">
+          {unreadVisible.length >= 2 && (
+            <button
+              type="button"
+              className="notif-btn notif-btn-primary"
+              disabled={busy || reading}
+              onClick={() => void markAllVisible()}
+            >
+              <CheckCheck size={15} aria-hidden="true" />
+              {text('همه خوانده شد', 'Mark all read')}
+            </button>
+          )}
+          <button
+            type="button"
+            className="notif-btn"
+            disabled={busy || reading}
+            onClick={() => setRefresh((n) => n + 1)}
+          >
+            <RefreshCw size={14} aria-hidden="true" />
+            {text('تازه‌سازی', 'Refresh')}
+          </button>
+        </div>
       </div>
-      <p>
-        {text(
-          'قیمت نهایی و شرایط را در صفحه درخواست بررسی و تأیید کنید.',
-          'Review and accept the final price and terms on your request page.',
-        )}
-      </p>
-      <label className="notification-filter">
-        <input
-          type="checkbox"
-          checked={unread}
-          disabled={busy || reading}
-          onChange={(e) => setUnread(e.target.checked)}
-        />
-        {text('فقط خوانده‌نشده‌ها', 'Unread only')}
-      </label>
+      <div className="notif-toolbar">
+        <label className="notif-filter-chip">
+          <input
+            type="checkbox"
+            checked={unread}
+            disabled={busy || reading}
+            onChange={(e) => setUnread(e.target.checked)}
+          />
+          {text('فقط خوانده‌نشده‌ها', 'Unread only')}
+        </label>
+        <p className="notif-tz-note">
+          {text('زمان‌ها به وقت تهران', 'Times in Tehran time')}
+        </p>
+      </div>
       {failed && (
-        <p role="alert">
+        <p role="alert" className="notif-alert">
           {text(
             'وضعیت اعلان‌ها مشخص نشد؛ تازه‌سازی کنید.',
             'Could not confirm notification state. Refresh to retry.',
           )}
         </p>
       )}
-      {busy && !page && <p role="status">{text('در حال دریافت…', 'Loading…')}</p>}
-      {page?.items.length === 0 && (
-        <p>{text('اعلانی در این بخش نیست.', 'There are no notifications here.')}</p>
+      {busy && !page && (
+        <p role="status" className="notif-item-meta">
+          {text('در حال دریافت…', 'Loading…')}
+        </p>
       )}
-      <ul className="notification-list">
-        {page?.items.map((i) => (
-          <li key={i.id} className={i.readAt ? 'read' : 'unread'}>
-            <div>
-              <h3>
-                {i.kind === 'phone_available'
-                  ? text('ترکیب انتخابی شما موجود شد', 'Your selected configuration is available')
-                  : text('پیشنهاد قیمت فروشگاه آماده است', 'Your store quote is ready')}
-              </h3>
-              <time dateTime={i.at}>
-                {new Intl.DateTimeFormat(locale === 'fa' ? 'fa-IR' : 'en-GB', {
-                  dateStyle: 'medium',
-                  timeStyle: 'short',
-                  timeZone: 'Asia/Tehran',
-                }).format(new Date(i.at))}
-              </time>
-            </div>
-            <div className="ticket-actions">
-              <Link
-                href={
-                  i.requestId
-                    ? '/sourcing/' + i.requestId
-                    : i.storeSlug
-                      ? '/product/' + i.storeSlug
-                      : '/market/' + i.listingId + '?configuration=' + i.configurationId
-                }
-              >
-                {i.requestId
-                  ? text('بررسی قیمت و شرایط', 'Review quote and terms')
-                  : text('بررسی موجودی فروشگاه', 'Review store offer')}
-              </Link>
-              {!i.readAt && (
-                <button disabled={busy || reading} onClick={() => void mark(i.id)}>
-                  {text('خوانده‌شده', 'Mark as read')}
-                </button>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
+      {page?.items.length === 0 && (
+        <div className="notif-empty">
+          <Smartphone size={28} aria-hidden="true" />
+          <p>
+            {text(
+              'اعلان موجودی یا پیشنهاد تأمینی در این بخش نیست.',
+              'There are no availability or sourcing notifications here.',
+            )}
+          </p>
+          <Link href="/market" className="text-link">
+            {text('مرور بازار گوشی و درخواست تأمین', 'Browse phone market & sourcing')}
+          </Link>
+        </div>
+      )}
+      {page && page.items.length > 0 && (
+        <ul className="notif-items">
+          {page.items.map((i) => (
+            <li key={i.id} className={`notif-item ${i.readAt ? 'read' : 'unread'}`}>
+              <div className="notif-item-body">
+                <div className="notif-item-top">
+                  <h3>
+                    {i.kind === 'phone_available'
+                      ? text('ترکیب انتخابی شما موجود شد', 'Your selected configuration is available')
+                      : text('پیشنهاد قیمت فروشگاه آماده است', 'Your store quote is ready')}
+                  </h3>
+                  <span className="notif-status-tag">
+                    {i.readAt ? text('خوانده‌شده', 'Read') : text('جدید', 'Unread')}
+                  </span>
+                </div>
+                <time dateTime={i.at}>
+                  {new Intl.DateTimeFormat(locale === 'fa' ? 'fa-IR' : 'en-GB', {
+                    dateStyle: 'medium',
+                    timeStyle: 'short',
+                    timeZone: 'Asia/Tehran',
+                  }).format(new Date(i.at))}
+                </time>
+              </div>
+              <div className="notif-item-actions">
+                <Link
+                  className="notif-btn notif-btn-primary"
+                  href={
+                    i.requestId
+                      ? '/sourcing/' + i.requestId
+                      : i.storeSlug
+                        ? '/product/' + i.storeSlug
+                        : '/market/' + i.listingId + '?configuration=' + i.configurationId
+                  }
+                >
+                  {i.requestId
+                    ? text('بررسی قیمت و شرایط', 'Review quote and terms')
+                    : text('بررسی موجودی فروشگاه', 'Review store offer')}
+                </Link>
+                {!i.readAt && (
+                  <button
+                    type="button"
+                    className="notif-btn"
+                    disabled={busy || reading}
+                    onClick={() => void mark(i.id)}
+                  >
+                    {text('خوانده شد', 'Mark as read')}
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
       {page?.nextCursor && (
-        <button disabled={busy || reading} onClick={() => void more()}>
+        <button
+          type="button"
+          className="notif-btn"
+          disabled={busy || reading}
+          onClick={() => void more()}
+        >
           {text('نمایش بیشتر', 'Load more')}
         </button>
       )}

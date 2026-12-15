@@ -2425,7 +2425,11 @@ textarea::placeholder {
 }
 .order-summary {
   position: sticky;
-  top: 20px;
+  top: var(--order-summary-top, 148px);
+  align-self: start;
+}
+:root[data-shop-sticky='false'] .order-summary {
+  --order-summary-top: 20px;
 }
 .order-summary h2 {
   font-size: 16px;
@@ -6173,11 +6177,82 @@ body {
   padding-block: 1rem;
   margin-block: 0.5rem 1rem;
   border-block-end: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.address-toolbar-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  flex: 1 1 260px;
 }
 .address-toolbar p {
   margin: 0;
   color: var(--muted);
   font-size: 0.85rem;
+  white-space: nowrap;
+}
+.address-search-box {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding-inline: 0.75rem;
+  min-height: 40px;
+  flex: 1 1 200px;
+  max-width: 320px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--muted);
+}
+.address-search-box:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 16%, transparent);
+}
+.address-search-box input {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  min-width: 0;
+  width: 100%;
+  min-height: 36px;
+  font-size: 0.84rem;
+  color: var(--foreground);
+}
+.address-search-box input:focus {
+  outline: none;
+}
+.address-search-clear {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.address-search-clear:hover {
+  background: var(--sf-tint);
+  color: var(--foreground);
+}
+.address-skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-block: 1rem;
+}
+.address-skeleton-grid .skeleton-card {
+  min-height: 200px;
+  border-radius: 22px;
+}
+.address-editor-anchor {
+  scroll-margin-top: 90px;
+  min-width: 0;
+}
+@media (max-width: 720px) {
+  .address-skeleton-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .address-layout {
   display: grid;
@@ -6267,11 +6342,35 @@ body {
   font-size: 0.78rem;
   color: var(--muted);
 }
-.address-card-postal span {
+.address-card-postal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.75rem;
+  margin-block: 0.65rem;
+  line-height: 1.8;
+}
+.address-map-saved-tag {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  margin-inline-start: 0.75rem;
+  color: var(--primary);
+}
+.address-copy-postal {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.18rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.72rem;
+  color: var(--muted);
+  background: var(--surface);
+  transition: border-color 140ms ease, color 140ms ease;
+}
+.address-copy-postal:hover {
+  border-color: var(--primary);
+  color: var(--primary);
 }
 .address-card-contact {
   display: flex;

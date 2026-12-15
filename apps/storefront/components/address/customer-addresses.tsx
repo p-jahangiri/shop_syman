@@ -1,6 +1,20 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { MapPin, Plus, RefreshCw, Pencil, Trash2, UserRound, Phone, Check } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  MapPin,
+  Plus,
+  RefreshCw,
+  Pencil,
+  Trash2,
+  UserRound,
+  Phone,
+  Check,
+  Copy,
+  Search,
+  Star,
+  X,
+  ChevronLeft,
+} from 'lucide-react';
 import { useCustomerSession } from '../auth/auth-provider';
 import { useI18n, useStorefront } from '../navigation/locale-provider';
 import Link from '../navigation/localized-link';
@@ -74,10 +88,74 @@ export function AddressBookPanel({ locale, fetcher }: { locale: 'fa' | 'en'; fet
     [editor, setEditor] = useState<SavedAddress | 'new' | null>(null),
     [confirm, setConfirm] = useState<string | null>(null),
     [revision, setRevision] = useState(0),
-    [uncertain, setUncertain] = useState(false);
+    [uncertain, setUncertain] = useState(false),
+    [query, setQuery] = useState(''),
+    [copiedPostal, setCopiedPostal] = useState<string | null>(null);
   const controller = useRef<AbortController | null>(null),
     mounted = useRef(true),
-    pending = useRef<Operation | null>(null);
+    pending = useRef<Operation | null>(null),
+    editorRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!editor || typeof window === 'undefined') return;
+    const id = window.requestAnimationFrame(() => {
+      editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [editor, revision]);
+  const sortedItems = useMemo(() => {
+    if (!book) return [];
+    const sorted = [...book.items].sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
+    const q = query.trim().toLowerCase();
+    if (!q) return sorted;
+    return sorted.filter((a) =>
+      [
+        a.label,
+        a.contactName,
+        a.contactPhone,
+        a.delivery.province,
+        a.delivery.city,
+        a.delivery.address,
+        a.delivery.postalCode,
+      ]
+        .join(' ')
+        .toLowerCase()
+        .includes(q),
+    );
+  }, [book, query]);
+  async function copyPostal(id: string, postalCode: string) {
+    try {
+      await navigator.clipboard.writeText(postalCode);
+      setCopiedPostal(id);
+      setTimeout(() => setCopiedPostal((cur) => (cur === id ? null : cur)), 1800);
+    } catch {
+      // Clipboard may be unavailable.
+    }
+  }
+  function makeDefaultNow(a: SavedAddress) {
+    if (a.isDefault || busy || uncertain || stale) return;
+    if (!a.details) {
+      setEditor(a);
+      setConfirm(null);
+      setError('');
+      setRevision((v) => v + 1);
+      return;
+    }
+    setConfirm(null);
+    setEditor(null);
+    void run({
+      kind: 'save',
+      id: a.id,
+      input: {
+        label: a.label,
+        contactName: a.contactName,
+        contactPhone: a.contactPhone,
+        delivery: a.delivery,
+        makeDefault: true,
+        version: a.version,
+        details: a.details,
+      },
+    });
+  }
   const load = useCallback(async () => {
     controller.current?.abort();
     const abort = new AbortController();
@@ -202,7 +280,11 @@ export function AddressBookPanel({ locale, fetcher }: { locale: 'fa' | 'en'; fet
     <div className="container address-page">
       <div className="page-top address-page-heading">
         <div>
-          <span className="eyebrow">{text('حساب کاربری', 'Account')}</span>
+          <nav className="breadcrumbs" aria-label={text('مسیر صفحه', 'Breadcrumb')}>
+            <Link href="/account">{text('حساب کاربری', 'Account')}</Link>
+            <ChevronLeft size={14} aria-hidden="true" />
+            <span>{text('نشانی‌های من', 'My addresses')}</span>
+          </nav>
           <h1>{text('نشانی‌های من', 'My addresses')}</h1>
           <p>
             {text(
@@ -244,14 +326,45 @@ export function AddressBookPanel({ locale, fetcher }: { locale: 'fa' | 'en'; fet
         </div>
       )}
       {busy && !book && (
-        <p role="status">{text('در حال دریافت نشانی‌ها…', 'Loading addresses…')}</p>
+        <div
+          className="address-skeleton-grid"
+          role="status"
+          aria-label={text('در حال دریافت نشانی‌ها…', 'Loading addresses…')}
+        >
+          <div className="skeleton skeleton-card" />
+          <div className="skeleton skeleton-card" />
+        </div>
       )}
       {book && (
         <>
           <div className="address-toolbar">
-            <p>
-              {digits(book.items.length)} / {digits(book.capacity)} {text('نشانی', 'addresses')}
-            </p>
+            <div className="address-toolbar-meta">
+              <p>
+                {digits(book.items.length)} / {digits(book.capacity)} {text('نشانی', 'addresses')}
+              </p>
+              {book.items.length >= 3 && (
+                <div className="address-search-box">
+                  <Search size={15} aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder={text('جستجو در نشانی‌ها…', 'Search addresses…')}
+                    aria-label={text('جستجو در نشانی‌های ذخیره‌شده', 'Search saved addresses')}
+                  />
+                  {query && (
+                    <button
+                      type="button"
+                      className="address-search-clear"
+                      aria-label={text('پاک کردن جستجو', 'Clear search')}
+                      onClick={() => setQuery('')}
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
             <Button
               type="button"
               disabled={busy || uncertain || stale || book.items.length >= book.capacity}
@@ -277,13 +390,40 @@ export function AddressBookPanel({ locale, fetcher }: { locale: 'fa' | 'en'; fet
                   <h2>{text('هنوز نشانی ذخیره نکرده‌اید', 'No saved addresses yet')}</h2>
                   <p>
                     {text(
-                      'می‌توانید هنگام خرید هم نشانی را دستی وارد کنید.',
-                      'You can also enter a delivery address manually at checkout.',
+                      'با ذخیرهٔ نشانی پیش‌فرض، هنگام خرید سریع‌تر و دقیق‌تر ثبت سفارش کنید.',
+                      'Save a default address for faster, more accurate checkout.',
                     )}
                   </p>
+                  <Button
+                    type="button"
+                    disabled={busy || uncertain || stale}
+                    onClick={() => {
+                      setEditor('new');
+                      setConfirm(null);
+                      setError('');
+                      setRevision((v) => v + 1);
+                    }}
+                  >
+                    <Plus size={16} />
+                    {text('افزودن اولین نشانی', 'Add your first address')}
+                  </Button>
+                </div>
+              ) : sortedItems.length === 0 ? (
+                <div className="address-empty empty-state">
+                  <Search />
+                  <h2>{text('نشانی با این عبارت پیدا نشد', 'No matching addresses')}</h2>
+                  <p>
+                    {text(
+                      'عبارت جستجو را تغییر دهید یا فیلتر را پاک کنید.',
+                      'Try another keyword or clear your search.',
+                    )}
+                  </p>
+                  <Button type="button" variant="outline" onClick={() => setQuery('')}>
+                    {text('نمایش همهٔ نشانی‌ها', 'Show all addresses')}
+                  </Button>
                 </div>
               ) : (
-                book.items.map((a) => (
+                sortedItems.map((a) => (
                   <article className={`address-card${a.isDefault ? ' is-default' : ''}`} key={a.id}>
                     <div className="address-card-heading">
                       <div className="address-card-title">
@@ -311,15 +451,26 @@ export function AddressBookPanel({ locale, fetcher }: { locale: 'fa' | 'en'; fet
                         {a.details.unit && ` · ${text('واحد', 'Unit')} ${a.details.unit}`}
                       </p>
                     )}
-                    <p className="address-card-postal">
-                      {text('کد پستی', 'Postal code')}: <bdi>{a.delivery.postalCode}</bdi>
+                    <div className="address-card-postal">
+                      <span>
+                        {text('کد پستی', 'Postal code')}: <bdi dir="ltr">{a.delivery.postalCode}</bdi>
+                      </span>
+                      <button
+                        type="button"
+                        className="address-copy-postal"
+                        onClick={() => void copyPostal(a.id, a.delivery.postalCode)}
+                        aria-label={text('کپی کد پستی', 'Copy postal code')}
+                      >
+                        {copiedPostal === a.id ? <Check size={13} /> : <Copy size={13} />}
+                        {copiedPostal === a.id ? text('کپی شد', 'Copied') : text('کپی', 'Copy')}
+                      </button>
                       {a.details?.latitude != null && (
-                        <span>
+                        <span className="address-map-saved-tag">
                           <MapPin size={13} />
                           {text('نقطهٔ نقشه ثبت شده', 'Map point saved')}
                         </span>
                       )}
-                    </p>
+                    </div>
                     <div className="address-card-contact">
                       <span>
                         <UserRound size={15} />
@@ -327,10 +478,21 @@ export function AddressBookPanel({ locale, fetcher }: { locale: 'fa' | 'en'; fet
                       </span>
                       <span>
                         <Phone size={15} />
-                        <bdi>{a.contactPhone}</bdi>
+                        <bdi dir="ltr">{a.contactPhone}</bdi>
                       </span>
                     </div>
                     <div className="order-action-row">
+                      {!a.isDefault && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={busy || uncertain || stale}
+                          onClick={() => makeDefaultNow(a)}
+                        >
+                          <Star size={15} />
+                          {text('تنظیم پیش‌فرض', 'Set default')}
+                        </Button>
+                      )}
                       <Button
                         type="button"
                         variant="outline"
@@ -393,26 +555,28 @@ export function AddressBookPanel({ locale, fetcher }: { locale: 'fa' | 'en'; fet
               )}
             </section>
             {editor && (
-              <AddressEditor
-                key={`${typeof editor === 'string' ? 'new' : editor.id}:${revision}`}
-                locale={locale}
-                value={editor === 'new' ? null : editor}
-                disabled={busy || uncertain || stale}
-                onCancel={() => {
-                  setEditor(null);
-                  setError('');
-                }}
-                onSave={(input) =>
-                  void run({
-                    kind: 'save',
-                    id:
-                      typeof editor === 'string'
-                        ? crypto.randomUUID().replaceAll('-', '')
-                        : editor.id,
-                    input,
-                  })
-                }
-              />
+              <div ref={editorRef} className="address-editor-anchor">
+                <AddressEditor
+                  key={`${typeof editor === 'string' ? 'new' : editor.id}:${revision}`}
+                  locale={locale}
+                  value={editor === 'new' ? null : editor}
+                  disabled={busy || uncertain || stale}
+                  onCancel={() => {
+                    setEditor(null);
+                    setError('');
+                  }}
+                  onSave={(input) =>
+                    void run({
+                      kind: 'save',
+                      id:
+                        typeof editor === 'string'
+                          ? crypto.randomUUID().replaceAll('-', '')
+                          : editor.id,
+                      input,
+                    })
+                  }
+                />
+              </div>
             )}
           </div>
         </>
